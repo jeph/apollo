@@ -12,7 +12,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-private const val STEP = "Going to the home screen"
+private const val LOOKING = "Looking at the screen"
 private val TAP_PLACE =
     AndroidAction.Tap(TapTarget.Point(PicturePoint(350, 700)), TapGesture.TAP)
 
@@ -45,7 +45,7 @@ class ControlPictureTest {
         val duringPicture = device.display.shown
         advanceUntilIdle()
 
-        assertEquals(listOf(STEP, STEP), listOf(whenAsked, duringPicture))
+        assertEquals(listOf(LOOKING, LOOKING), listOf(whenAsked, duringPicture))
         assertEquals(listOf(OPEN_BUTTON) to listOf(PICTURE), lists to pictures)
     }
 

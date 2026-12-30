@@ -100,9 +100,13 @@ private fun List<View>.hideFromScreen(onHidden: () -> Unit) {
 
 private fun View.hideFromScreen(onHidden: () -> Unit) {
     alpha = 0f
+    onceNextFrameShows(onHidden)
+}
+
+internal fun View.onceNextFrameShows(action: () -> Unit) {
     rootView.invalidate()
     val commit = SurfaceControl.Transaction()
-        .addTransactionCommittedListener(context.mainExecutor) { onHidden() }
+        .addTransactionCommittedListener(context.mainExecutor) { action() }
     doOnAttach { it.rootSurfaceControl?.applyTransactionOnDraw(commit) }
 }
 

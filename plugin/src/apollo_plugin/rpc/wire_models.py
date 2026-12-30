@@ -135,6 +135,7 @@ class WireAndroidActionKind(enum.StrEnum):
     TYPE = "type"
     SCROLL = "scroll"
     SWIPE = "swipe"
+    PINCH = "pinch"
     PRESS_KEY = "press_key"
     PERFORM = "perform"
 
@@ -585,6 +586,8 @@ class AndroidActionWire(ApolloWireModel):
     to_x: _OmitNone[int] = None
     to_y: _OmitNone[int] = None
     hold: _OmitNone[bool] = None
+    scale_percent: _OmitNone[int] = None
+    rotation: _OmitNone[int] = None
     key: _OmitNone[WireAndroidKey] = None
     name: _OmitNone[str] = None
     value: _OmitNone[str] = pydantic.Field(default=None, repr=False)
@@ -994,6 +997,28 @@ def _checked_jpeg(picture: bytes) -> bytes:
     return picture
 
 
+def _finger_gesture_from_domain(
+    action: android_domain.Swipe | android_domain.Pinch,
+) -> AndroidActionWire:
+    if isinstance(action, android_domain.Swipe):
+        return AndroidActionWire(
+            kind=WireAndroidActionKind.SWIPE,
+            x=action.start.x,
+            y=action.start.y,
+            to_x=action.end.x,
+            to_y=action.end.y,
+            hold=action.hold,
+        )
+    return AndroidActionWire(
+        kind=WireAndroidActionKind.PINCH,
+        element=action.element,
+        x=None if action.point is None else action.point.x,
+        y=None if action.point is None else action.point.y,
+        scale_percent=action.scale_percent,
+        rotation=action.rotation,
+    )
+
+
 def android_action_from_domain(action: android_domain.Action) -> AndroidActionWire:
     match action:
         case android_domain.OpenApp():
@@ -1031,15 +1056,8 @@ def android_action_from_domain(action: android_domain.Action) -> AndroidActionWi
                 direction=WireScrollDirection(action.direction.value),
                 element=action.element,
             )
-        case android_domain.Swipe():
-            wire = AndroidActionWire(
-                kind=WireAndroidActionKind.SWIPE,
-                x=action.start.x,
-                y=action.start.y,
-                to_x=action.end.x,
-                to_y=action.end.y,
-                hold=action.hold,
-            )
+        case android_domain.Swipe() | android_domain.Pinch():
+            wire = _finger_gesture_from_domain(action)
         case android_domain.PressKey():
             wire = AndroidActionWire(
                 kind=WireAndroidActionKind.PRESS_KEY,

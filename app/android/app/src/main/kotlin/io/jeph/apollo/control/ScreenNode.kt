@@ -8,6 +8,8 @@ internal data class ScreenArea(val left: Int, val top: Int, val right: Int, val 
     val size get() = width.toLong() * height
     val isEmpty get() = size == 0L
 
+    val middle get() = ScreenPoint((left + right) / 2, (top + bottom) / 2)
+
     fun contains(x: Int, y: Int) = x in left until right && y in top until bottom
 
     fun within(other: ScreenArea) = ScreenArea(

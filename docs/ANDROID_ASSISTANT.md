@@ -208,7 +208,7 @@ The plugin gives Hermes a tool for looking at the screen. Hermes uses it when a 
 
 ## Mobile control
 
-Hermes can also operate other apps while it works on something you asked in the assistant. It can open apps and links, tap, type, scroll and swipe, press Back or Home, and use actions an app offers, such as archiving a message. It is off until you turn it on.
+Hermes can also operate other apps while it works on something you asked in the assistant. It can open apps and links, tap, type, scroll, swipe and drag, zoom and rotate with two fingers, press Back or Home, and use actions an app offers, such as archiving a message. It is off until you turn it on.
 
 To turn it on, make Apollo the default assistant first. Then
 
@@ -221,6 +221,19 @@ It needs **Hermes can see my screen**. If you turn that off later, Hermes can't 
 ### While Hermes works
 
 - The assistant's sheet closes and the bubble stays. A small bar slides in and shows each step. It slides out when control ends.
+- Hermes shows on the screen what it does, in Apollo's accent colour. You see it a moment before each step:
+
+  | You see | Hermes |
+  |---|---|
+  | An outline around a button, field or row | taps it or types into it. A name on the outline is an action that the app offers there, such as **Archive** |
+  | A ring that closes in on a place | taps there |
+  | A ring that fills | holds its finger down |
+  | A dotted line with an arrow, then a trail | swipes or drags |
+  | Two rings with dotted lines | zooms or rotates with two fingers |
+  | A sign with arrows | scrolls that way |
+  | A glow along the edge of the screen | has just looked at the screen |
+
+  Opening an app or a link and keys such as Back show nothing but the step in the bar. None of this is in the pictures that Hermes gets, and you can touch right through it. With the device's animations off, it stands still.
 - The device is busy meanwhile. Hermes uses the same screen as you, not a copy in the background.
 - **Touching the screen** pauses Hermes. Tap **Resume** or **Stop** in the bar. Moving Apollo's bubble doesn't pause it.
 - **Stop** ends control until you ask something new. Hermes can still look at the screen and finish its answer.
@@ -245,7 +258,7 @@ Apollo refuses these. Hermes has to leave them to you.
 - Operate Apollo itself.
 - Operate Android's permission, installation and credential screens. Apollo knows them by their package name, so it could miss a phone maker's own version.
 - Type into password fields. It recognizes them by what Android or the field's name says.
-- Tap, type or swipe in Android's settings on a page that mentions Apollo.
+- Tap, type, swipe or pinch in Android's settings on a page that mentions Apollo.
 - Type in the notification shade.
 - Open links other than web, map, phone, text message and email links. A phone link opens the dialer and doesn't call.
 
@@ -441,6 +454,8 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Ending mobile control | Stop, the bubble on the X, a locked device, opening Apollo, stopping the answer, a lost connection and turning the service off each removed the bar. Nothing was done afterwards, and what Hermes was told was true |
 | Pausing mobile control | A touch paused it, also before the first step, and Resume went on. Touching the bar, the bubble or the sheet didn't pause it |
 | Mobile control in other apps | Lists that moved never led to a tap on the wrong row. Buttons of a playing song and a running stopwatch worked by number. Chrome's Incognito never gave a picture. If several apps could open a link, the choice stayed with the user |
+| What Hermes shows on the screen | On Android 16, every tool drew its mark where it acted, in Chrome, Maps, Settings and on the home screen. The same marks also worked in Chrome on Android 14 and 17 and in Maps on Android 17. None of it was in Hermes's pictures. Marks went when the user touched the screen, turned the device or switched the screen off. They worked in landscape, with a dark theme, large text and animations off, and an outline followed a button that moved. The time that a step waits for the screen to settle didn't get longer |
+| Zooming and rotating | On Android 16 and 17, Google Maps zoomed in and out and rotated both ways around the chosen place. On Android 14 and 17, a test page measured exactly the size and angle that Hermes had asked for |
 | Mobile control under the sheet | A first tap by place worked. A dialog, a menu and a drop-down list that were open in Chrome when the assistant came up were in the first list |
 | Mobile control in a release build | On Android 17, looking, tapping by number and by place, typing, pausing and stopping worked in a production build with shrunk code. It was changed only to accept the local test relay without TLS |
 | Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. |

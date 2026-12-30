@@ -109,6 +109,24 @@ void main() {
         {'kind': 'swipe', 'x': 1, 'y': 2, 'toX': 3, 'toY': 4, 'hold': true},
       ),
       (
+        const PinchAction(
+          element: null,
+          point: (x: 1, y: 2),
+          scalePercent: 250,
+          rotation: -90,
+        ),
+        {'kind': 'pinch', 'x': 1, 'y': 2, 'scalePercent': 250, 'rotation': -90},
+      ),
+      (
+        const PinchAction(
+          element: 5,
+          point: null,
+          scalePercent: 50,
+          rotation: 0,
+        ),
+        {'kind': 'pinch', 'element': 5, 'scalePercent': 50, 'rotation': 0},
+      ),
+      (
         const PressKeyAction(AndroidKey.back),
         {'kind': 'press_key', 'key': 'back'},
       ),

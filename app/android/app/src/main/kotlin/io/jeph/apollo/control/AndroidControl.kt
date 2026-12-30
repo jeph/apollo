@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+private const val LOOKING = "Looking at the screen"
+
 /** Controls the device for one task at a time. Everything runs on the thread of [scope]. */
 internal class AndroidControl(private val scope: CoroutineScope, private val tools: ControlTools) {
     private val ports = tools.ports
@@ -41,7 +43,7 @@ internal class AndroidControl(private val scope: CoroutineScope, private val too
     fun describe(task: String, reply: (ScreenDescription?) -> Unit) {
         if (!ports.presence.isAway) finish(AndroidControlError.CLOSED, task)
         if (task in endedTasks) return reply(null)
-        val _ = enter(task)
+        enter(task)?.look()
         val listing = tools.seen.startListing()
         val request = Request { reply(null) }
         start(request) { previous ->
@@ -49,6 +51,8 @@ internal class AndroidControl(private val scope: CoroutineScope, private val too
             val sight = listing.look()
             val isReadable = ports.presence.isAway && sight.screen.packageName != null
             val description = if (isReadable) tools.seen.share(sight) else null
+            // With a picture, the glow has to wait until it is taken.
+            if (isReadable && !listing.isPictured) ports.marks.glow()
             request.finish { reply(description) }
         }
     }
@@ -78,6 +82,7 @@ internal class AndroidControl(private val scope: CoroutineScope, private val too
         resting?.cancel()
         ended.forEach { it.job.cancel() }
         tools.seen.forget()
+        ports.marks.finish(isDone = false)
         ports.display.hide()
         watch(false)
         ended.forEach { it.abandon(error) }
@@ -141,9 +146,15 @@ internal class AndroidControl(private val scope: CoroutineScope, private val too
             }
         }
 
+        fun look() {
+            step = LOOKING
+            show()
+        }
+
         fun pause() {
             if (paused.value) return
             paused.value = true
+            ports.marks.finish(isDone = false)
             show()
         }
 

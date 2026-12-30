@@ -27,7 +27,7 @@ class AndroidControlTest {
         val device = deviceAfterListing()
 
         val answers = device.perform(TAP_OPEN)
-        runCurrent()
+        advanceTimeBy(MarkTiming.LEAD_MS + 1)
         device.show(button("Archive"))
         advanceUntilIdle()
 
@@ -157,7 +157,7 @@ class AndroidControlTest {
             val acting = CompletableDeferred<Attempt>()
             device.hands.answer = { acting.await() }
             val answers = device.perform(TAP_OPEN)
-            runCurrent()
+            advanceTimeBy(MarkTiming.LEAD_MS + 1)
             end(device)
             acting.complete(Attempt.Done)
             advanceUntilIdle()
@@ -172,7 +172,7 @@ class AndroidControlTest {
         val device = deviceAfterListing()
 
         val answers = device.perform(TAP_OPEN)
-        runCurrent()
+        advanceTimeBy(MarkTiming.LEAD_MS + 1)
         device.presence.isAway = false
         advanceUntilIdle()
 
@@ -288,7 +288,7 @@ class AndroidControlTest {
 
         val first = device.perform(TAP_OPEN)
         val second = device.perform(HOME_KEY)
-        runCurrent()
+        advanceTimeBy(MarkTiming.LEAD_MS + 1)
         val doneMeanwhile = device.hands.done.toList()
         acting.complete(Attempt.Done)
         advanceUntilIdle()

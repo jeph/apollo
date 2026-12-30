@@ -107,6 +107,26 @@ void main() {
         'Swiped in Maps',
         'Couldn’t swipe',
       ),
+      for (final (scale, rotation, running, done, failed) in [
+        (2.5, 0, 'Zooming in', 'Zoomed in', 'Couldn’t zoom in'),
+        (0.5, null, 'Zooming out', 'Zoomed out', 'Couldn’t zoom out'),
+        (null, -90, 'Rotating', 'Rotated', 'Couldn’t rotate'),
+        (
+          2,
+          45,
+          'Zooming in and rotating',
+          'Zoomed in and rotated',
+          'Couldn’t zoom in and rotate',
+        ),
+      ])
+        (
+          'mobile_pinch',
+          {'scale': ?scale, 'rotation': ?rotation, 'x': 471, 'y': 1147},
+          {'app': 'Maps', 'target': null},
+          running,
+          '$done in Maps',
+          failed,
+        ),
       for (final (key, running, done, failed) in [
         ('back', 'Going back', 'Went back', 'Couldn’t go back'),
         ('home', 'Going home', 'Went home', 'Couldn’t go home'),
@@ -179,6 +199,7 @@ void main() {
       ('mobile_type', 'Typing', 'Typed', 'type'),
       ('mobile_scroll', 'Scrolling', 'Scrolled', 'scroll'),
       ('mobile_swipe', 'Swiping', 'Swiped', 'swipe'),
+      ('mobile_pinch', 'Pinching', 'Pinched', 'pinch'),
       ('mobile_press_key', 'Pressing a key', 'Pressed a key', 'press a key'),
       (
         'mobile_perform_action',

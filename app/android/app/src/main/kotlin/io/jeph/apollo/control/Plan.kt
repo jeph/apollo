@@ -36,6 +36,7 @@ internal data class Plan(
             is AndroidAction.TypeText -> "Typing" + name?.let { " in$it" }.orEmpty()
             is AndroidAction.Scroll -> "Scrolling ${action.direction.name.lowercase()}"
             is AndroidAction.Swipe -> if (action.hold) "Dragging" else "Swiping"
+            is AndroidAction.Pinch -> action.pinching
             is AndroidAction.PressKey -> action.key.pressing
             is AndroidAction.Perform -> "Using “${action.name}”"
         }
@@ -47,6 +48,16 @@ private val TapGesture.doing
         TapGesture.TAP -> "Tapping"
         TapGesture.DOUBLE_TAP -> "Double-tapping"
         TapGesture.LONG_PRESS -> "Holding"
+    }
+
+private val AndroidAction.Pinch.pinching: String
+    get() {
+        val zooming = when {
+            scale > 1f -> "Zooming in"
+            scale < 1f -> "Zooming out"
+            else -> return "Rotating"
+        }
+        return if (rotation == 0) zooming else "$zooming and rotating"
     }
 
 private val AndroidKey.pressing

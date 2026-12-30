@@ -1,5 +1,6 @@
 package io.jeph.apollo.overlay
 
+import android.content.Context
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.widget.TextView
@@ -7,9 +8,12 @@ import androidx.core.view.updatePaddingRelative
 
 private const val FONTS = "flutter_assets/assets/fonts"
 
+internal fun Context.appFont(weight: String): Typeface =
+    Typeface.createFromAsset(assets, "$FONTS/PlusJakartaSans-$weight.ttf")
+
 /** Call it once per view, after its text size is set. */
 internal fun TextView.useAppFont(weight: String) {
-    typeface = Typeface.createFromAsset(context.assets, "$FONTS/PlusJakartaSans-$weight.ttf")
+    typeface = context.appFont(weight)
     includeFontPadding = false
     centreCapitals()
 }

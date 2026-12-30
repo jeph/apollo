@@ -27,6 +27,7 @@ internal val AndroidAction.worksOnScreen
         is AndroidAction.TypeText,
         is AndroidAction.Scroll,
         is AndroidAction.Swipe,
+        is AndroidAction.Pinch,
         is AndroidAction.Perform
         -> true
     }

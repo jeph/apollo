@@ -44,6 +44,14 @@ final class const SwipeAction({
   required final bool hold,
 }) extends AndroidAction;
 
+/// Without an element or a point, it is in the middle of the screen.
+final class const PinchAction({
+  required final int? element,
+  required final PicturePoint? point,
+  required final int scalePercent,
+  required final int rotation,
+}) extends AndroidAction;
+
 final class const PressKeyAction(final AndroidKey key) extends AndroidAction;
 
 final class const PerformElementAction(

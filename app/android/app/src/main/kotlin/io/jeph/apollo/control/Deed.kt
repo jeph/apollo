@@ -16,6 +16,9 @@ internal sealed interface Deed {
 
     data class Touch(val from: ScreenPoint, val to: ScreenPoint, val manner: TouchManner) : Deed
 
+    /** Each finger goes through its places at the same time as the other. */
+    data class Pinch(val fingers: List<List<ScreenPoint>>) : Deed
+
     data class Type(
         val field: ScreenElement,
         val wanted: AndroidAction.TypeText,
@@ -26,6 +29,14 @@ internal sealed interface Deed {
 
     data class Press(val key: AndroidKey) : Deed
 }
+
+/** Where fingers come down. */
+internal val Deed.fingertips: List<ScreenPoint>
+    get() = when (this) {
+        is Deed.Touch -> listOf(from)
+        is Deed.Pinch -> fingers.map { it.first() }
+        else -> emptyList()
+    }
 
 internal sealed interface Attempt {
     data object Done : Attempt

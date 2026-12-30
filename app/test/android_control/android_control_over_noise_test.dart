@@ -188,6 +188,18 @@ void main() {
         {'kind': 'swipe', 'x': 1, 'y': 2, 'to_x': 3, 'to_y': 4, 'hold': true},
         {'kind': 'swipe', 'x': 1, 'y': 2, 'toX': 3, 'toY': 4, 'hold': true},
       ),
+      (
+        {'kind': 'pinch', 'scale_percent': 250, 'rotation': -90},
+        {'kind': 'pinch', 'scalePercent': 250, 'rotation': -90},
+      ),
+      (
+        {'kind': 'pinch', 'element': 2, 'scale_percent': 50, 'rotation': 0},
+        {'kind': 'pinch', 'element': 2, 'scalePercent': 50, 'rotation': 0},
+      ),
+      (
+        {'kind': 'pinch', 'x': 1, 'y': 2, 'scale_percent': 100, 'rotation': 45},
+        {'kind': 'pinch', 'x': 1, 'y': 2, 'scalePercent': 100, 'rotation': 45},
+      ),
       for (final key in [
         'back',
         'home',
@@ -285,6 +297,8 @@ void main() {
       {'kind': 'scroll'},
       {'kind': 'scroll', 'direction': 'sideways'},
       {'kind': 'swipe', 'x': 1, 'y': 2, 'to_x': 3, 'hold': false},
+      {'kind': 'pinch', 'scale_percent': 200},
+      {'kind': 'pinch', 'x': 1, 'scale_percent': 200, 'rotation': 0},
       {'kind': 'press_key'},
       {'kind': 'perform', 'element': 4},
       {'kind': 'teleport'},

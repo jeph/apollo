@@ -91,6 +91,16 @@ class Swipe:
     hold: bool
 
 
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class Pinch:
+    """Without an element or a point, it is in the middle of the screen."""
+
+    element: int | None
+    point: PicturePoint | None
+    scale_percent: int
+    rotation: int
+
+
 @dataclasses.dataclass(frozen=True)
 class PressKey:
     key: AndroidKey
@@ -111,6 +121,7 @@ Action: TypeAlias = (
     | TypeText
     | Scroll
     | Swipe
+    | Pinch
     | PressKey
     | Perform
 )

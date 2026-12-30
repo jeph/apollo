@@ -39,8 +39,30 @@ internal interface ControlDisplay {
     /** Tells about touches of the user for as long as this is on, whatever is shown. */
     fun watchTouches(on: Boolean)
 
-    /** Keeps the overlay off [point]. Returns false if there is no room for that. */
-    suspend fun clear(point: ScreenPoint): Boolean
+    /** Keeps the overlay off [fingertips], or returns false. Also spares the [mark] if it can. */
+    suspend fun clear(fingertips: List<ScreenPoint>, mark: Mark?): Boolean
+}
+
+/** Shows on the screen what an action is done to. The screen can still be touched. */
+internal interface ControlMarks {
+    /** Shows what an action is about to be done to. */
+    fun announce(mark: Mark)
+
+    suspend fun awaitAnnounced()
+
+    /** The same target may have moved a little since it was announced. */
+    fun correct(mark: Mark)
+
+    fun begin()
+
+    /** Takes the mark away, also one that was only announced. */
+    fun finish(isDone: Boolean)
+
+    /** Shows that Hermes has just looked at the screen. */
+    fun glow()
+
+    /** Keeps every mark off the screen during [take]. */
+    suspend fun <T> withoutMarks(take: suspend () -> T): T
 }
 
 internal interface DevicePresence {
@@ -56,6 +78,7 @@ internal class ControlPorts(
     val hands: DeviceHands,
     val apps: DeviceApps,
     val display: ControlDisplay,
+    val marks: ControlMarks,
     val camera: DeviceCamera,
     val presence: DevicePresence
 )

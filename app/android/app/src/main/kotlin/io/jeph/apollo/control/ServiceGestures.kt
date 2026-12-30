@@ -6,6 +6,12 @@ import android.accessibilityservice.GestureDescription
 import android.accessibilityservice.GestureDescription.StrokeDescription
 import android.graphics.Path
 import android.view.ViewConfiguration
+import io.jeph.apollo.control.GestureTiming.BETWEEN_TAPS_MS
+import io.jeph.apollo.control.GestureTiming.DRAG_MS
+import io.jeph.apollo.control.GestureTiming.DROP_MS
+import io.jeph.apollo.control.GestureTiming.PINCH_MS
+import io.jeph.apollo.control.GestureTiming.SWIPE_MS
+import io.jeph.apollo.control.GestureTiming.TAP_MS
 import kotlin.coroutines.resume
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -13,17 +19,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-private const val TAP_MS = 60L
-private const val BETWEEN_TAPS_MS = 100L
-private const val HOLD_MARGIN_MS = 300L
-private const val SWIPE_MS = 400L
-private const val DRAG_MS = 900L
-private const val DROP_MS = 200L
 private const val NOT_TOUCHED = "Android refused the gesture."
 
 internal class ServiceGestures(private val service: AccessibilityService) {
-    private val holdMs get() = ViewConfiguration.getLongPressTimeout() + HOLD_MARGIN_MS
-
     suspend fun touch(touch: Deed.Touch): Attempt = when (touch.manner) {
         TouchManner.TAP -> dispatch(hold(touch.from, TAP_MS))
 
@@ -56,6 +54,17 @@ internal class ServiceGestures(private val service: AccessibilityService) {
         }
     }
 
+    /** Lets go when it is cancelled, or the fingers would stay on the screen. */
+    suspend fun pinch(pinch: Deed.Pinch): Attempt = withContext(NonCancellable) {
+        val moves = pinch.fingers.map { StrokeDescription(it.path(), 0, PINCH_MS, true) }
+        val moved = dispatch(*moves.toTypedArray())
+        if (moved != Attempt.Done) return@withContext moved
+        val rests = moves.zip(pinch.fingers) { move, finger ->
+            move.continueStroke(at(finger.last()), 0, DROP_MS, false)
+        }
+        dispatch(*rests.toTypedArray())
+    }
+
     private suspend fun dispatch(vararg strokes: StrokeDescription): Attempt =
         suspendCancellableCoroutine { waiting ->
             val callback = object : GestureResultCallback() {
@@ -71,6 +80,13 @@ internal class ServiceGestures(private val service: AccessibilityService) {
                 waiting.resume(Attempt.Refused(NOT_TOUCHED))
             }
         }
+}
+
+/** How long a finger stays down for a long press. */
+internal val holdMs get() = ViewConfiguration.getLongPressTimeout() + GestureTiming.HOLD_MARGIN_MS
+
+internal fun List<ScreenPoint>.path() = at(first()).also { path ->
+    drop(1).forEach { path.lineTo(it.x.toFloat(), it.y.toFloat()) }
 }
 
 private fun hold(point: ScreenPoint, durationMs: Long, startMs: Long = 0) =

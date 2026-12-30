@@ -189,6 +189,8 @@ final class AndroidActionWire {
     this.link,
     this.name,
     this.replace,
+    this.rotation,
+    this.scalePercent,
     this.submit,
     this.text,
     this.toX,
@@ -208,6 +210,8 @@ final class AndroidActionWire {
   final String? link;
   final String? name;
   final bool? replace;
+  final int? rotation;
+  final int? scalePercent;
   final bool? submit;
   final String? text;
   final int? toX;
@@ -232,6 +236,10 @@ final class AndroidActionWire {
       link: json['link'] == null ? null : json['link'] as String,
       name: json['name'] == null ? null : json['name'] as String,
       replace: json['replace'] == null ? null : json['replace'] as bool,
+      rotation: json['rotation'] == null ? null : json['rotation'] as int,
+      scalePercent: json['scale_percent'] == null
+          ? null
+          : json['scale_percent'] as int,
       submit: json['submit'] == null ? null : json['submit'] as bool,
       text: json['text'] == null ? null : json['text'] as String,
       toX: json['to_x'] == null ? null : json['to_x'] as int,
@@ -253,6 +261,8 @@ final class AndroidActionWire {
     if (link != null) 'link': link,
     if (name != null) 'name': name,
     if (replace != null) 'replace': replace,
+    if (rotation != null) 'rotation': rotation,
+    if (scalePercent != null) 'scale_percent': scalePercent,
     if (submit != null) 'submit': submit,
     if (text != null) 'text': text,
     if (toX != null) 'to_x': toX,
@@ -2763,6 +2773,7 @@ enum WireAndroidActionKind {
   TYPE('type'),
   SCROLL('scroll'),
   SWIPE('swipe'),
+  PINCH('pinch'),
   PRESS_KEY('press_key'),
   PERFORM('perform');
 
@@ -2776,6 +2787,7 @@ enum WireAndroidActionKind {
     'type' => WireAndroidActionKind.TYPE,
     'scroll' => WireAndroidActionKind.SCROLL,
     'swipe' => WireAndroidActionKind.SWIPE,
+    'pinch' => WireAndroidActionKind.PINCH,
     'press_key' => WireAndroidActionKind.PRESS_KEY,
     'perform' => WireAndroidActionKind.PERFORM,
     _ => throw const FormatException('Invalid WireAndroidActionKind'),

@@ -40,13 +40,17 @@ internal class ControlOverlay(
     private val slide = BarSlide(window)
     private var status: ControlStatus? = null
     private var pill: ControlPill? = null
-    private var avoided: Rect? = null
+    private var fingertips = emptyList<ScreenPoint>()
+    private var marked: ScreenArea? = null
     private val density get() = context.resources.displayMetrics.density
     private val area get() = windows.safeArea().toScreenArea()
     private val width get() = area.width.coerceAtMost((MAX_WIDTH_DP * density).roundToInt())
 
     /** Where the overlay is on the display, or null while nothing is shown. */
     private val bounds get() = window.box?.toRect()
+
+    /** Where nothing of Apollo or Android lies over apps. */
+    val clearArea get() = area.besides(window.box)
 
     /** Where any of it can be seen, also while it slides. */
     val reach get() = window.reach?.toRect()
@@ -64,31 +68,37 @@ internal class ControlOverlay(
     }
 
     override fun hide() {
-        avoided = null
+        forgetTarget()
         status = null
         slide.leave()
     }
 
     override fun watchTouches(on: Boolean) = touches.watch(on)
 
-    /** Keeps clear of [point] from now on, and waits until a gesture there passes the overlay. */
-    override suspend fun clear(point: ScreenPoint): Boolean {
-        avoided = Rect(point.x - FINGER, point.y - FINGER, point.x + FINGER, point.y + FINGER)
+    /** Keeps clear from now on, and waits until gestures at the [fingertips] pass the overlay. */
+    override suspend fun clear(fingertips: List<ScreenPoint>, mark: Mark?): Boolean {
+        this.fingertips = fingertips
+        marked = (mark as? Mark.Outline)?.area
         place()
-        if (window.box == null) return true
+        if (fingertips.isEmpty() || window.box == null) return true
         val hasMoved = withTimeoutOrNull(ControlTiming.OVERLAY_MOVES_MS) {
             suspendCancellableCoroutine { waiting ->
                 window.whenSettled { waiting.resume(true) }
             }
         }
-        return hasMoved == true && bounds?.contains(point.x, point.y) != true
+        return hasMoved == true && fingertips.none { bounds?.contains(it.x, it.y) == true }
     }
 
     private fun rebuild() {
         if (status == null) return
         pill = null
-        avoided = null
+        forgetTarget()
         render()
+    }
+
+    private fun forgetTarget() {
+        fingertips = emptyList()
+        marked = null
     }
 
     private fun render() {
@@ -111,7 +121,8 @@ internal class ControlOverlay(
         val box = placeOverlay(
             wanted = ScreenArea(left, top, left + width, top + content.measuredHeight),
             area = area,
-            avoided = (bubbles() + listOfNotNull(avoided)).map { it.toScreenArea() }
+            avoided = bubbles().map { it.toScreenArea() } + fingertips.map { it.touched },
+            spared = listOfNotNull(marked)
         )
         val display = windows.maximumWindowMetrics.bounds
         val edge = maxOf(area.top - display.top, display.bottom - area.bottom)
@@ -129,3 +140,6 @@ internal class ControlOverlay(
         if (!onApollo && !isOwn) listener.onUserTouched()
     }
 }
+
+private val ScreenPoint.touched
+    get() = ScreenArea(x - FINGER, y - FINGER, x + FINGER, y + FINGER)

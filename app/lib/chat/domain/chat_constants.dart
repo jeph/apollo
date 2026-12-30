@@ -30,6 +30,7 @@ const mobileTapToolName = 'mobile_tap';
 const mobileTypeToolName = 'mobile_type';
 const mobileScrollToolName = 'mobile_scroll';
 const mobileSwipeToolName = 'mobile_swipe';
+const mobilePinchToolName = 'mobile_pinch';
 const mobilePressKeyToolName = 'mobile_press_key';
 const mobilePerformActionToolName = 'mobile_perform_action';
 const skippedPromptAnswerLabel = 'Skipped';

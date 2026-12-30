@@ -18,7 +18,7 @@ internal class PictureTaker(private val scope: CoroutineScope, private val tools
         running++
         watch()
         val _ = scope.launch {
-            val taking = scope.async { ports.camera.take() }
+            val taking = scope.async { ports.marks.withoutMarks { ports.camera.take() } }
             val taken = withTimeoutOrNull(ControlTiming.PICTURE_TAKES_MS) { taking.await() }
             taking.cancel()
             val picture = when {
@@ -27,7 +27,7 @@ internal class PictureTaker(private val scope: CoroutineScope, private val tools
             }
             running--
             watch()
-            if (picture.image !is Jpeg) tools.seen.losePicture()
+            if (picture.image is Jpeg) ports.marks.glow() else tools.seen.losePicture()
             reply(picture)
         }
     }

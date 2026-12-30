@@ -571,6 +571,33 @@ AndroidAction _androidActionFromWire(AndroidActionWire wire) => switch (wire) {
     :final hold?,
   ) =>
     SwipeAction(from: (x: x, y: y), to: (x: toX, y: toY), hold: hold),
+  AndroidActionWire(
+    kind: WireAndroidActionKind.PINCH,
+    x: null,
+    y: null,
+    :final scalePercent?,
+    :final rotation?,
+  ) =>
+    PinchAction(
+      element: wire.element,
+      point: null,
+      scalePercent: scalePercent,
+      rotation: rotation,
+    ),
+  AndroidActionWire(
+    kind: WireAndroidActionKind.PINCH,
+    element: null,
+    :final x?,
+    :final y?,
+    :final scalePercent?,
+    :final rotation?,
+  ) =>
+    PinchAction(
+      element: null,
+      point: (x: x, y: y),
+      scalePercent: scalePercent,
+      rotation: rotation,
+    ),
   AndroidActionWire(kind: WireAndroidActionKind.PRESS_KEY, :final key?) =>
     PressKeyAction(_androidKeyFromWire(key)),
   AndroidActionWire(

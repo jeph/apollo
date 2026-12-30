@@ -43,6 +43,22 @@ class PlaceOverlayTest {
     }
 
     @Test
+    fun shouldMakeRoomForWhatIsMarkedUnlessAFingerNeedsIt() {
+        val marked = ScreenArea(10, 100, 410, 200)
+        val finger = ScreenArea(20, 850, 60, 890)
+
+        assertEquals(pillAtBottom, placeOverlay(pillAtTop, area, emptyList(), listOf(marked)))
+        assertEquals(
+            ScreenArea(10, 200, 410, 260),
+            placeOverlay(pillAtTop, area, listOf(finger), listOf(marked))
+        )
+        assertEquals(
+            pillAtTop,
+            placeOverlay(pillAtBottom, area, listOf(finger), listOf(ScreenArea(10, 0, 410, 1000)))
+        )
+    }
+
+    @Test
     fun shouldComeBackOntoTheScreenAfterItTurned() {
         val landscape = ScreenArea(100, 10, 900, 410)
         val wanted = ScreenArea(320, 840, 680, 900)

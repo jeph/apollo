@@ -300,6 +300,7 @@ class TestRegister:
             ("mobile_type", "apollo", ("apollo",)),
             ("mobile_scroll", "apollo", ("apollo",)),
             ("mobile_swipe", "apollo", ("apollo",)),
+            ("mobile_pinch", "apollo", ("apollo",)),
             ("mobile_press_key", "apollo", ("apollo",)),
             ("mobile_perform_action", "apollo", ("apollo",)),
         ]

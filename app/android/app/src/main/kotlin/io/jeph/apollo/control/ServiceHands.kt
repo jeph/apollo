@@ -44,6 +44,7 @@ internal class ServiceHands(
         is Deed.LongClick -> act(deed.element, AccessibilityAction.ACTION_LONG_CLICK.id)
         is Deed.Act -> act(deed.element, deed.actionId, deed.progress?.let(::progress))
         is Deed.Touch -> gestures.touch(deed)
+        is Deed.Pinch -> gestures.pinch(deed)
         is Deed.Type -> field(deed.field).type(deed.wanted, deed.result)
         is Deed.Submit -> attempt(NOT_SUBMITTED) { field(deed.field).send() }
         is Deed.Press -> attempt(NO_KEY) { service.performGlobalAction(deed.key.globalAction) }

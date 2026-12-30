@@ -16,6 +16,7 @@ class MobileTool(enum.StrEnum):
     TYPE = "mobile_type"
     SCROLL = "mobile_scroll"
     SWIPE = "mobile_swipe"
+    PINCH = "mobile_pinch"
     PRESS_KEY = "mobile_press_key"
     PERFORM_ACTION = "mobile_perform_action"
 

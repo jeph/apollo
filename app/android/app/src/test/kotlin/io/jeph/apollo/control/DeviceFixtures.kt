@@ -4,6 +4,7 @@ import io.jeph.apollo.assistant.Jpeg
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
@@ -59,6 +60,7 @@ internal class FakeHands : DeviceHands {
             is Deed.LongClick -> "long click ${deed.element.label}"
             is Deed.Act -> "act ${deed.actionId}"
             is Deed.Touch -> "${deed.manner} at ${deed.from.x},${deed.from.y}"
+            is Deed.Pinch -> "pinch ${deed.fingers.map { it.first() to it.last() }}"
             is Deed.Type -> "type ${deed.result.text}"
             is Deed.Submit -> "submit"
             is Deed.Press -> "press ${deed.key}"
@@ -105,7 +107,52 @@ internal class FakeDisplay : ControlDisplay {
         isWatchingTouches = on
     }
 
-    override suspend fun clear(point: ScreenPoint) = true
+    override suspend fun clear(fingertips: List<ScreenPoint>, mark: Mark?) = true
+}
+
+/** Takes as long to announce a mark as the real screen does. */
+internal class FakeMarks : ControlMarks {
+    val told = mutableListOf<String>()
+    var announced: Mark? = null
+        private set
+    var onAnnounced: () -> Unit = {}
+    private var hasWaited = true
+
+    override fun announce(mark: Mark) {
+        told += "announce"
+        announced = mark
+        hasWaited = false
+    }
+
+    override suspend fun awaitAnnounced() {
+        if (hasWaited) return
+        hasWaited = true
+        delay(MarkTiming.LEAD_MS)
+        onAnnounced()
+    }
+
+    override fun correct(mark: Mark) {
+        announced = mark
+    }
+
+    override fun begin() {
+        if (announced != null) told += "begin"
+    }
+
+    override fun finish(isDone: Boolean) {
+        if (announced == null) return
+        announced = null
+        told += if (isDone) "done" else "gone"
+    }
+
+    override fun glow() {
+        told += "glow"
+    }
+
+    override suspend fun <T> withoutMarks(take: suspend () -> T): T {
+        told += "wipe"
+        return take()
+    }
 }
 
 internal val PICTURE = ScreenPicture(Jpeg(byteArrayOf(1)), "Mail")
@@ -128,10 +175,11 @@ internal class FakeDevice(scope: CoroutineScope) {
     val eyes = FakeEyes()
     val hands = FakeHands()
     val display = FakeDisplay()
+    val marks = FakeMarks()
     val camera = FakeCamera()
     val presence = FakePresence()
     val apps = FakeApps()
-    private val ports = ControlPorts(eyes, hands, apps, display, camera, presence)
+    private val ports = ControlPorts(eyes, hands, apps, display, marks, camera, presence)
     val control = AndroidControl(scope, ControlTools(ports))
 
     fun perform(action: AndroidAction, task: String = TASK): List<ControlOutcome> {

@@ -76,6 +76,7 @@ class ControlPolicyTest {
             now.perform("Message", "Paste"),
             tapCenter,
             swipe,
+            AndroidAction.Pinch(target = null, scale = 2f, rotation = 0),
             press(AndroidKey.ENTER),
             press(AndroidKey.BACK),
             AndroidAction.OpenApp("Maps")

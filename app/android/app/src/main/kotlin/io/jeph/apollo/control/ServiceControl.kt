@@ -48,6 +48,14 @@ internal fun ApolloAccessibilityService.control(
             ServiceCamera(this, windows, shots, reading, gaps, overlays, packageManager::labelOf),
             SystemClock::uptimeMillis
         ),
+        marks = MarkLayer(
+            MarkWindow(this, windows),
+            scope,
+            density = { resources.displayMetrics.density },
+            clearArea = overlay::clearArea
+        ) { element ->
+            currentAreaOf(element, windows.maximumWindowMetrics.bounds.toScreenArea(), reading)
+        },
         presence = AssistantPresence(
             app.assistant,
             requireNotNull(getSystemService(KeyguardManager::class.java))

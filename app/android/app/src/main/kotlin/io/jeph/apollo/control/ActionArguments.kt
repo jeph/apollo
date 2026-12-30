@@ -1,5 +1,7 @@
 package io.jeph.apollo.control
 
+private const val PERCENT = 100f
+
 /** What the channel's `perform` asks for. */
 internal data class ControlOrder(val task: String, val action: AndroidAction)
 
@@ -27,6 +29,8 @@ internal class ActionArguments(private val values: Map<*, *>) {
 
         "swipe" -> AndroidAction.Swipe(point("x", "y"), point("toX", "toY"), flag("hold"))
 
+        "pinch" -> pinch()
+
         "press_key" -> AndroidAction.PressKey(choice("key"))
 
         "perform" -> AndroidAction.Perform(
@@ -36,6 +40,16 @@ internal class ActionArguments(private val values: Map<*, *>) {
         )
 
         else -> refuse(AndroidControlError.FAILED, "Apollo doesn't know the action \"$kind\".")
+    }
+
+    private fun pinch(): AndroidAction {
+        val hasTarget = optional("element") != null || optional("x") != null
+        val percent = number("scalePercent")
+        return AndroidAction.Pinch(
+            target = if (hasTarget) tapTarget() else null,
+            scale = if (percent > 0) percent / PERCENT else invalid("scalePercent"),
+            rotation = number("rotation")
+        )
     }
 
     private fun tapTarget(): TapTarget = if (optional("element") == null) {

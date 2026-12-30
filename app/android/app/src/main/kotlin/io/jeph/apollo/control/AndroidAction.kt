@@ -33,6 +33,9 @@ internal sealed interface AndroidAction {
     data class Swipe(val from: PicturePoint, val to: PicturePoint, val hold: Boolean) :
         AndroidAction
 
+    /** Without a [target], it is in the middle of the screen. */
+    data class Pinch(val target: TapTarget?, val scale: Float, val rotation: Int) : AndroidAction
+
     data class PressKey(val key: AndroidKey) : AndroidAction
 
     data class Perform(val element: Int, val name: String, val value: String?) : AndroidAction

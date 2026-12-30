@@ -21,6 +21,7 @@ internal class ActionPlanner(private val apps: DeviceApps) {
             is AndroidAction.TypeText -> type(action, now, seen)
             is AndroidAction.Scroll -> scroll(action, now, seen)
             is AndroidAction.Swipe -> swipe(action, now, pictured)
+            is AndroidAction.Pinch -> pinch(action, now, seen, pictured)
             is AndroidAction.PressKey -> press(action, now)
             is AndroidAction.Perform -> perform(action, now, seen)
         }
@@ -70,6 +71,19 @@ internal class ActionPlanner(private val apps: DeviceApps) {
         val manner = if (action.hold) TouchManner.DRAG else TouchManner.SWIPE
         return PlanSpot(apps, action, now)
             .at(from, Deed.Touch(from, now.place(action.to), manner))
+    }
+
+    private fun pinch(
+        action: AndroidAction.Pinch,
+        now: Sight,
+        seen: Sight?,
+        pictured: Sight?
+    ): Plan {
+        val element = (action.target as? TapTarget.Element)?.let { now.element(it.number, seen) }
+        val point = (action.target as? TapTarget.Point)?.let { now.touchedAt(it.point, pictured) }
+        val pinch = now.pinching(action, element, point)
+        val plan = PlanSpot(apps, action, now).at(pinch.middle, Deed.Pinch(pinch.fingers))
+        return if (element == null) plan else plan.copy(element = element)
     }
 
     private fun type(action: AndroidAction.TypeText, now: Sight, seen: Sight?): Plan {

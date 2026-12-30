@@ -152,6 +152,26 @@ class TestAndroidActions:
                 ),
             ),
             (
+                "mobile_pinch",
+                {"scale": 2.5, "rotation": -90, "element": 4},
+                domain.Pinch(element=4, point=None, scale_percent=250, rotation=-90),
+            ),
+            (
+                "mobile_pinch",
+                {"scale": 0.5, "x": 5, "y": 6},
+                domain.Pinch(
+                    element=None,
+                    point=domain.PicturePoint(5, 6),
+                    scale_percent=50,
+                    rotation=0,
+                ),
+            ),
+            (
+                "mobile_pinch",
+                {"rotation": 45},
+                domain.Pinch(element=None, point=None, scale_percent=100, rotation=45),
+            ),
+            (
                 "mobile_press_key",
                 {"key": "quick_settings"},
                 domain.PressKey(domain.AndroidKey.QUICK_SETTINGS),
@@ -204,6 +224,13 @@ class TestAndroidActions:
             ("mobile_type", {"text": ""}, "nothing to type"),
             ("mobile_scroll", {"direction": "sideways"}, "direction: "),
             ("mobile_swipe", {"from_x": 1, "from_y": 2, "to_x": 3}, "to_y: "),
+            ("mobile_pinch", {}, "give a scale other than 1"),
+            ("mobile_pinch", {"scale": 1.001}, "give a scale other than 1"),
+            ("mobile_pinch", {"scale": 0}, "scale: "),
+            ("mobile_pinch", {"scale": float("nan")}, "scale: "),
+            ("mobile_pinch", {"scale": 2, "rotation": 270}, "rotation: "),
+            ("mobile_pinch", {"scale": 2, "x": 5}, "both x and y"),
+            ("mobile_pinch", {"scale": 2, "element": 1, "x": 5, "y": 6}, "either"),
             ("mobile_press_key", {"key": "power"}, "key: "),
             ("mobile_perform_action", {"element": 1, "action": ""}, "action: "),
             ("mobile_perform_action", {"action": "Archive"}, "element: "),
@@ -426,6 +453,7 @@ class TestToolDefinitions:
                 ["from_x", "from_y", "to_x", "to_y", "hold"],
                 ["from_x", "from_y", "to_x", "to_y"],
             ),
+            "mobile_pinch": (["scale", "rotation", "element", "x", "y"], None),
             "mobile_press_key": (["key"], ["key"]),
             "mobile_perform_action": (
                 ["element", "action", "value"],

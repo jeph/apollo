@@ -128,6 +128,20 @@ Map<String, Object?> _arguments(AndroidAction action) => switch (action) {
     'toY': to.y,
     'hold': hold,
   },
+  PinchAction(
+    :final element,
+    :final point,
+    :final scalePercent,
+    :final rotation,
+  ) =>
+    {
+      'kind': 'pinch',
+      'element': ?element,
+      'x': ?point?.x,
+      'y': ?point?.y,
+      'scalePercent': scalePercent,
+      'rotation': rotation,
+    },
   PressKeyAction(:final key) => {'kind': 'press_key', 'key': _wireName(key)},
   PerformElementAction(:final element, :final name, :final value) => {
     'kind': 'perform',

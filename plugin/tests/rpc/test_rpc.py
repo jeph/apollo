@@ -516,6 +516,27 @@ class TestAndroidControlWire:
                 },
             ),
             (
+                android_domain.Pinch(
+                    element=None,
+                    point=android_domain.PicturePoint(10, 20),
+                    scale_percent=250,
+                    rotation=-90,
+                ),
+                {
+                    "kind": "pinch",
+                    "x": 10,
+                    "y": 20,
+                    "scale_percent": 250,
+                    "rotation": -90,
+                },
+            ),
+            (
+                android_domain.Pinch(
+                    element=7, point=None, scale_percent=100, rotation=45
+                ),
+                {"kind": "pinch", "element": 7, "scale_percent": 100, "rotation": 45},
+            ),
+            (
                 android_domain.PressKey(android_domain.AndroidKey.QUICK_SETTINGS),
                 {"kind": "press_key", "key": "quick_settings"},
             ),

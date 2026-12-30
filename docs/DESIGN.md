@@ -818,6 +818,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 | `mobile_type` | Types into a field, and can replace its text or submit it |
 | `mobile_scroll` | Reveals more content in a direction |
 | `mobile_swipe` | Swipes between two points, or drags |
+| `mobile_pinch` | Zooms by `scale` and turns by `rotation` with two fingers, around an element, a point or the middle of the screen |
 | `mobile_press_key` | Back, Home, recent apps, Enter, notifications or quick settings |
 | `mobile_perform_action` | Uses an action that the list names for an element, such as Archive |
 
@@ -829,6 +830,16 @@ Hermes can operate other Android apps while it works on a question asked in the 
 - Points are pixels in the picture that `mobile_look_at_screen` returned. Kotlin converts them to the display. A point is refused if the user has touched the screen or another app is there since the last list.
 - If an app hides its screen from pictures, Kotlin never describes it either. Hermes can't work in such an app.
 - The activity stores the app and the target, never the list. It stores the tool's arguments, so also typed text.
+
+**What the user sees.** Kotlin draws a mark for each step that has a target: an outline, a finger, its way, or a sign for scrolling.
+
+- A mark shows for 300 milliseconds before the step. The target is then looked up and checked once more, because the app may have changed meanwhile. If the element is gone, nothing is done.
+- All marks are in one window over the whole display that lets every touch pass. It is only there while something is drawn.
+- An outline follows its element. After the step, a mark is gone within half a second, since the app may put something else there. The outline of a field goes before the keyboard comes up.
+- Before a picture is taken, the marks are wiped and the window is removed. The glow for a look starts once the picture is there.
+- Android doesn't tell the shape of an element, only its bounds. Every outline is therefore a rounded rectangle.
+
+**Pinching.** `scale` above 1 zooms in and below 1 zooms out, and `rotation` is in degrees clockwise. Both can go in one gesture. "Pinch in" and "pinch out" mean opposite things to different people, so the tool avoids them. The wire carries `scale` as a whole percentage. Kotlin starts both fingers in the same window, away from the edges and from buttons that lie on the map. Near an edge, the fingers have less room and the app zooms less than asked. The fingers rest before they let go, or the map would go on moving.
 
 **On the wire.**
 

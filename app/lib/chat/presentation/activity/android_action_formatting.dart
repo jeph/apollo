@@ -32,6 +32,8 @@ final _wordings = <String, _Describe>{
       _scrollWording(arguments['direction'], _in(app)),
   mobileSwipeToolName: (_, _, app) =>
       (running: 'Swiping', done: 'Swiped${_in(app)}', attempt: 'swipe'),
+  mobilePinchToolName: (arguments, _, app) =>
+      _pinchWording(arguments['scale'], arguments['rotation'], _in(app)),
   mobilePressKeyToolName: (arguments, _, _) => _keyWording(arguments['key']),
   mobilePerformActionToolName: (arguments, target, _) =>
       _performWording(_readText(arguments['action']), target),
@@ -119,6 +121,32 @@ _Wording _scrollWording(Object? direction, String inApp) {
     running: 'Scrolling$way',
     done: 'Scrolled$way$inApp',
     attempt: 'scroll$way',
+  );
+}
+
+_Wording _pinchWording(Object? scale, Object? rotation, String inApp) {
+  final zoom = switch (scale) {
+    num() when scale > 1 => ' in',
+    num() when scale < 1 => ' out',
+    _ => null,
+  };
+  final isRotated = rotation is num && rotation != 0;
+  if (zoom == null) {
+    return isRotated
+        ? (running: 'Rotating', done: 'Rotated$inApp', attempt: 'rotate')
+        : (running: 'Pinching', done: 'Pinched$inApp', attempt: 'pinch');
+  }
+  if (!isRotated) {
+    return (
+      running: 'Zooming$zoom',
+      done: 'Zoomed$zoom$inApp',
+      attempt: 'zoom$zoom',
+    );
+  }
+  return (
+    running: 'Zooming$zoom and rotating',
+    done: 'Zoomed$zoom and rotated$inApp',
+    attempt: 'zoom$zoom and rotate',
   );
 }
 

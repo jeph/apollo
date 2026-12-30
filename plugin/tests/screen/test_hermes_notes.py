@@ -161,6 +161,7 @@ class TestScreenNotes:
             "mobile_type",
             "mobile_scroll",
             "mobile_swipe",
+            "mobile_pinch",
             "mobile_press_key",
             "mobile_perform_action",
         ):

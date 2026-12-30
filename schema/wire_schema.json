@@ -327,6 +327,30 @@
           "default": null,
           "title": "Replace"
         },
+        "rotation": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rotation"
+        },
+        "scale_percent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scale Percent"
+        },
         "submit": {
           "anyOf": [
             {
@@ -3292,6 +3316,7 @@
         "type",
         "scroll",
         "swipe",
+        "pinch",
         "press_key",
         "perform"
       ],

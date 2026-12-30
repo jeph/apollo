@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 _OUTSIDE_APOLLO = "the user's mobile device can only be controlled from an Apollo chat."
 _INTERRUPTED = "the user interrupted you before the device was asked."
 _PICTURE_PIXELS = "Pixels in the last picture."
+_UNCHANGED_PERCENT = 100
 
 
 def _options(choices: type[enum.StrEnum]) -> pydantic.WithJsonSchema:
@@ -132,6 +133,50 @@ class _Swipe(ActionArguments):
         )
 
 
+class _Pinch(ActionArguments):
+    scale: float = pydantic.Field(
+        default=1,
+        ge=0.25,
+        le=4,
+        description="2 zooms in to twice the size, 0.5 zooms out to half.",
+    )
+    rotation: int = pydantic.Field(
+        default=0,
+        ge=-180,
+        le=180,
+        description="Degrees clockwise. Not every app can rotate.",
+    )
+    element: _Element | None = pydantic.Field(
+        default=None,
+        description=(
+            "What to pinch, as a number from the latest list. Default: the middle of "
+            "the screen."
+        ),
+    )
+    x: _Pixel | None = pydantic.Field(default=None, description=_PICTURE_PIXELS)
+    y: _Pixel | None = pydantic.Field(default=None, description=_PICTURE_PIXELS)
+
+    def to_action(self) -> domain.Action:
+        scale_percent = round(self.scale * 100)
+        if scale_percent == _UNCHANGED_PERCENT and not self.rotation:
+            problem = "give a scale other than 1, a rotation, or both"
+            raise hermes_tool.ArgumentsError(problem)
+        match self.element, self.x, self.y:
+            case int() | None, None, None:
+                point = None
+            case None, int(x), int(y):
+                point = domain.PicturePoint(x, y)
+            case _:
+                problem = "give either element, or both x and y, or none of them"
+                raise hermes_tool.ArgumentsError(problem)
+        return domain.Pinch(
+            element=self.element,
+            point=point,
+            scale_percent=scale_percent,
+            rotation=self.rotation,
+        )
+
+
 class _PressKey(ActionArguments):
     key: _Key
 
@@ -195,6 +240,13 @@ DEFINITIONS = (
         "Swipe or drag between two points on the user's mobile screen. Points are "
         "pixels in the last picture.",
         _Swipe,
+    ),
+    _define(
+        tool_result.MobileTool.PINCH,
+        "Zoom or rotate with two fingers on the user's mobile screen, such as a map or "
+        "a photo. Give scale, rotation or both. Apps may zoom more or less than asked, "
+        "so look at the result.",
+        _Pinch,
     ),
     _define(
         tool_result.MobileTool.PRESS_KEY,

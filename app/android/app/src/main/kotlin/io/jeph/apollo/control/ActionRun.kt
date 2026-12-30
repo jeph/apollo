@@ -45,6 +45,7 @@ internal class ActionRun(
 ) {
     private val ports = tools.ports
     private var now: Sight? = null
+    private val announcement = Announcement(ports.marks)
 
     suspend fun outcome(awaitTurn: suspend () -> Unit): ControlOutcome = try {
         val plan = withTimeoutOrNull(ControlTiming.WAITING_MS) {
@@ -53,6 +54,7 @@ internal class ActionRun(
         } ?: refuse(AndroidControlError.EXPIRED)
         carryOut(plan)
     } catch (refusal: ActionRefused) {
+        ports.marks.finish(isDone = false)
         refused(refusal)
     }
 
@@ -60,24 +62,29 @@ internal class ActionRun(
         val seen = tools.seen
         var previous: Plan? = null
         while (true) {
+            val wasPaused = turn.isPaused
             turn.awaitResume()
             if (!ports.presence.hideSheet()) refuse(AndroidControlError.FAILED, SHEET_STAYS)
             if (order.action.worksOnScreen && seen.mayBeHidden(look())) {
                 refuse(AndroidControlError.FORBIDDEN, HIDDEN_SCREEN)
             }
+            ports.marks.awaitAnnounced()
             val sight = look()
             val plan = tools.planner.plan(order.action, sight, seen.latest, seen.pictured)
-            if (previous?.hasTargetOf(plan) == false) refuse(AndroidControlError.STALE, CHANGED)
+            if (wasPaused && previous?.hasTargetOf(plan) == false) {
+                refuse(AndroidControlError.STALE, CHANGED)
+            }
             plan.forbiddenBecause(sight)?.let { refuse(AndroidControlError.FORBIDDEN, it) }
-            if (isClear(plan)) return plan
+            val mark = plan.mark(sight)
+            if (wasPaused) announcement.forget()
+            if (isClear(plan, mark) && announcement.covers(mark)) return plan
             previous = plan
         }
     }
 
-    private suspend fun isClear(plan: Plan): Boolean {
-        val deed = plan.deed
+    private suspend fun isClear(plan: Plan, mark: Mark?): Boolean {
         turn.showStep(plan.step())
-        if (deed is Deed.Touch && !ports.display.clear(deed.from)) {
+        if (!ports.display.clear(plan.deed.fingertips, mark)) {
             refuse(AndroidControlError.FAILED, IN_THE_WAY)
         }
         return !turn.isPaused
@@ -96,7 +103,7 @@ internal class ActionRun(
         turn.begin()
         var attempt: Attempt = Attempt.Unsure(TOO_LONG)
         val _ = withTimeoutOrNull(ControlTiming.ACTING_MS) {
-            attempt = ports.hands.perform(plan.deed)
+            attempt = perform(plan.deed)
             if (attempt == Attempt.Done) settle(plan.deed, before.screen)
         }
         if (attempt == Attempt.Disturbed) turn.disturbed()
@@ -106,6 +113,16 @@ internal class ActionRun(
             is Attempt.Refused -> refused(AndroidControlError.FAILED, result.detail, after)
             is Attempt.Unsure -> refused(AndroidControlError.INTERRUPTED, result.detail, after)
             Attempt.Disturbed -> refused(AndroidControlError.INTERRUPTED, DISTURBED, after)
+        }
+    }
+
+    private suspend fun perform(deed: Deed): Attempt {
+        var isDone = false
+        ports.marks.begin()
+        return try {
+            ports.hands.perform(deed).also { isDone = it == Attempt.Done }
+        } finally {
+            ports.marks.finish(isDone)
         }
     }
 

@@ -43,6 +43,19 @@ internal class Screen(
     fun windowOf(element: ListedElement): ListedWindow? =
         windows.find { window -> window.elements.any { it === element } }
 
+    /** Without what lies outside of its window or behind the keyboard. */
+    fun visibleAreaOf(element: ListedElement): ScreenArea {
+        val area = element.element.area
+        val window = windowOf(element) ?: return area
+        return aboveKeyboard(area.within(window.bounds), window)
+    }
+
+    fun aboveKeyboard(area: ScreenArea, window: ListedWindow): ScreenArea {
+        val keyboard = keyboard?.takeIf { it.layer > window.layer } ?: return area
+        val isAcross = keyboard.bounds.left <= area.left && keyboard.bounds.right >= area.right
+        return if (isAcross) area.copy(bottom = minOf(area.bottom, keyboard.bounds.top)) else area
+    }
+
     fun windowAt(x: Int, y: Int): ListedWindow? =
         windows.filter { it.bounds.contains(x, y) }.maxByOrNull { it.layer }
 }
