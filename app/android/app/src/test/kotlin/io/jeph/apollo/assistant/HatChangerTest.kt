@@ -16,6 +16,7 @@ class HatChangerTest {
     private var todaysHat: PipHat? = null
     private val worn get() = BubbleMemory(stored, todaysHat).hat
     private val changer: HatChanger = HatChanger(
+        recall = { BubbleMemory(stored, holidayHat(it)) },
         rotation = { BubbleMemory(stored, todaysHat).hatRotation },
         prepare = prepared::add,
         wear = { hat, now ->
@@ -137,8 +138,76 @@ class HatChangerTest {
     }
 
     @Test
+    fun shouldAnnounceAnotherHatOnceTheTimeForItIsUpAndThenPutOnThatOne() {
+        stored += mapOf("pip.hat.every" to 60L, "pip.hat.changed" to now)
+
+        val announced = listOf(59, 2).map { minutes ->
+            now += minutes * MINUTE
+            changer.prepareAnother()
+        }
+        val wornMeanwhile = worn
+        changer.changeIfDue()
+
+        assertEquals(listOf(false, true), announced)
+        assertEquals(PipHat.FEZ to prepared.single(), wornMeanwhile to worn)
+    }
+
+    @Test
+    fun shouldNotAnnounceTheOnlyHatThatIsLeftUnlessPipWearsAnother() {
+        stored += mapOf("pip.hat.every" to 60L, "pip.hat.leftOut" to allBut(PipHat.FEZ))
+
+        val announced = listOf("fez", "crown").map { hat ->
+            stored["pip.hat"] = hat
+            changer.isDue to changer.prepareAnother()
+        }
+
+        assertEquals(listOf(true to false, true to true), announced)
+    }
+
+    @Test
+    fun shouldAnnounceOnlyTheDaysThatBringAnotherHat() {
+        stored["pip.hat.holidays"] = true
+
+        val announced = listOf(22, 24, 25, 26).map { day ->
+            today = LocalDate.of(2026, 12, day)
+            (changer.isDue to changer.prepareAnother()).also { changer.changeIfDue() }
+        }
+
+        assertEquals(
+            listOf(true to false, true to true, true to false, true to true),
+            announced
+        )
+    }
+
+    @Test
+    fun shouldNotAnnounceAHolidayWhoseHatPipWearsAlready() {
+        stored += mapOf("pip.hat" to "santa", "pip.hat.holidays" to true)
+        today = LocalDate.of(2026, 12, 24)
+
+        assertEquals(true to false, changer.isDue to changer.prepareAnother())
+    }
+
+    @Test
+    fun shouldNotAnnounceTheHatOfAHolidayThatIsPickedAgainRightAfterIt() {
+        stored += mapOf(
+            "pip.hat.every" to 60L,
+            "pip.hat.leftOut" to allBut(PipHat.FEZ, PipHat.SANTA),
+            "pip.hat.holidays" to true
+        )
+        today = LocalDate.of(2026, 12, 25)
+        changer.changeIfDue()
+        today = LocalDate.of(2026, 12, 26)
+
+        val announced = changer.isDue to changer.prepareAnother()
+        changer.changeIfDue()
+
+        assertEquals(true to false, announced)
+        assertEquals(PipHat.SANTA, worn)
+    }
+
+    @Test
     fun shouldKeepItsHatWhenEveryHatIsLeftOut() {
-        stored += mapOf("pip.hat.leftOut" to allBut(null), "pip.hat.every" to 0L)
+        stored += mapOf("pip.hat.leftOut" to allBut(), "pip.hat.every" to 0L)
 
         changer.assistantOpens()
 
@@ -234,8 +303,8 @@ class HatChangerTest {
         assertTrue(seen.toSet().size > 1)
     }
 
-    private fun allBut(hat: PipHat?) =
-        (PipHat.entries - setOfNotNull(hat)).joinToString(",") { it.name.lowercase() }
+    private fun allBut(vararg hats: PipHat) =
+        (PipHat.entries - hats.toSet()).joinToString(",") { it.name.lowercase() }
 }
 
 private const val MINUTE = 60_000L

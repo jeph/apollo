@@ -129,8 +129,9 @@ class _PipSleepPageState() extends State<PipSleepPage> {
           ],
         ),
         const ApolloSettingsNote(
-          'Touching Pip, a reply, work for Hermes and a Live call wake it, and '
-          'so does turning the screen off. Then it starts over.',
+          'Touching Pip, a reply, work for Hermes, a Live call and changing '
+          'hats wake it, and so does turning the screen off. Then it starts '
+          'over.',
         ),
       ],
     );

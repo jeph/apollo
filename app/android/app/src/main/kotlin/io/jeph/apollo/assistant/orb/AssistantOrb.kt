@@ -33,6 +33,7 @@ internal class AssistantOrb(
     var live by pip::live
     var mood by pip::mood
     val isPerforming by pip::isPerforming
+    val isAsleep by pip::isAsleep
     val isChangingHats by pip::isChangingHats
 
     fun touch() = pip.touch()

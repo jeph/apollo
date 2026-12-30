@@ -64,8 +64,12 @@ private fun AssistantOrb.reach(hat: PipHat?) = if (isChangingHats) HAT_CHANGE_RE
 private fun AssistantOrb.headroom(hat: PipHat?) =
     if (isChangingHats) HAT_CHANGE_HEADROOM else hat.headroom
 
-/** Pip shows it only here, where nothing else is going on. */
+/**
+ * Pip shows it only here, where nothing else is going on. If he sleeps, a touch wakes him first,
+ * and the hat stays due until he is over the start.
+ */
 private fun AssistantBubble.changeHats(orb: AssistantOrb) {
+    if (orb.isAsleep && hats.prepareAnother()) return orb.touch()
     val before = hat
     hats.changeIfDue()
     if (hat == before) return
@@ -90,6 +94,7 @@ internal class AssistantBubble(
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
     private var view: DockedBubble? = null
     val hats = HatChanger(
+        recall = preferences::recall,
         rotation = { memory.hatRotation },
         prepare = { app.resources.drawPipUnseen(it) },
         wear = { hat, now ->

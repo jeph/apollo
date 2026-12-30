@@ -85,11 +85,36 @@ class HatChangeTest {
     }
 
     @Test
-    fun shouldNotWakeUpForANewHat() {
+    fun shouldChangeHatsOnceItIsOverTheStartThatWokeItAndSleepAgainMuchLater() {
         val pip = pip(Bedtime(awake = 1, sleepy = 0)).apply { run(seconds = 80f) }
+        val whileAsleep = pip.changeHats(PipHat.FEZ.fit)
 
-        assertFalse(pip.changeHats(PipHat.FEZ.fit))
-        assertTrue(pip.idle.isAsleep)
+        pip.isTouched = true
+        pip.step()
+        val start = pip.record(seconds = 2f) { it.isPerforming }.takeWhile { it }
+        val onceAwake = pip.changeHats(PipHat.FEZ.fit)
+        val sleptSoon = pip.record(seconds = 55f) { it.idle.isAsleep }.any { it }
+        pip.run(seconds = 10f)
+
+        assertEquals(false to true, whileAsleep to onceAwake)
+        assertEquals(1.5f, start.size * FRAME / 1_000f, 0.05f)
+        assertEquals(false to true, sleptSoon to pip.idle.isAsleep)
+    }
+
+    @Test
+    fun shouldWakeUpAndChangeHatsWithoutAJump() {
+        HatMove.entries.forEach { move ->
+            val pip = pip(Bedtime(awake = 1, sleepy = 0)).apply { run(seconds = 80f) }
+            pip.isTouched = true
+            pip.step()
+            while (pip.isPerforming) pip.step()
+            val before = pip.pose()
+
+            pip.change(move)
+
+            val jumps = before.zip(pip.pose()) { a, b -> abs(a - b) }.take(7)
+            assertTrue("$move jumped by $jumps", jumps.max() < 0.02f)
+        }
     }
 
     @Test
