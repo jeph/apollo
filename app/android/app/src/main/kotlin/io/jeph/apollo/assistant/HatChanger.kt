@@ -16,15 +16,28 @@ internal class HatChanger(
     private val today: () -> LocalDate = LocalDate::now
 ) {
     private var next: PipHat? = null
+    private var wasOpened = false
 
     /** The day that Pip is dressed for, which may be over while nobody has seen him since. */
     var day = today()
         private set
-    val isDue get() = day != today() || rotation()?.isDue(clock()) == true
+    val isDue get() = day != today() || rotation()?.isDueNow == true
+    private val HatRotation.isDueNow get() = isDue(clock(), wasOpened)
 
-    fun changeIfDue() = change { it.isDue(clock()) }
+    fun changeIfDue() {
+        startDay()
+        val rotation = rotation()?.takeIf { it.isDueNow } ?: return
+        val hat = next?.takeIf(rotation::canPick) ?: rotation.pick(random)
+        next = null
+        wasOpened = false
+        wear(hat, clock())
+    }
 
-    fun assistantOpens() = change { it.isDueOnOpening(clock()) }
+    /** If Pip [isSeen] on his way in, he keeps his hat until he is back and can show the change. */
+    fun assistantOpens(isSeen: Boolean) {
+        wasOpened = true
+        if (!isSeen) changeIfDue()
+    }
 
     /** The first picture of a hat takes so long that it would hold up the opening assistant. */
     fun prepareNext() {
@@ -37,20 +50,12 @@ internal class HatChanger(
      */
     fun prepareAnother(): Boolean {
         val memory = recall(today())
-        val picked = memory.hatRotation?.takeIf { it.isDue(clock()) }?.let(::prepareFrom)
+        val picked = memory.hatRotation?.takeIf { it.isDueNow }?.let(::prepareFrom)
         return (picked ?: memory.hat) != recall(day).hat
     }
 
     private fun prepareFrom(rotation: HatRotation) = next?.takeIf(rotation::canPick)
         ?: rotation.pick(random).also(prepare).also { next = it }
-
-    private fun change(isDue: (HatRotation) -> Boolean) {
-        startDay()
-        val rotation = rotation()?.takeIf(isDue) ?: return
-        val hat = next?.takeIf(rotation::canPick) ?: rotation.pick(random)
-        next = null
-        wear(hat, clock())
-    }
 
     private fun startDay() {
         val today = today()

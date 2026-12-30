@@ -1,8 +1,8 @@
 import 'package:apollo/assistant/domain/pip_hat.dart';
 
-/// How Pip changes hats by itself. `every` is zero to change whenever the
-/// assistant opens, and null to keep the chosen hat. It knows the hats that are
-/// `leftOut` rather than the others, so new ones join by themselves.
+/// How Pip changes hats by itself. `every` is zero to change once for every use
+/// of the assistant, and null to keep the chosen hat. It knows the hats that
+/// are `leftOut` rather than the others, so new ones join by themselves.
 typedef PipHatRotation = ({Duration? every, Set<PipHat> leftOut});
 
 const PipHatRotation defaultPipHatRotation = (every: null, leftOut: {});

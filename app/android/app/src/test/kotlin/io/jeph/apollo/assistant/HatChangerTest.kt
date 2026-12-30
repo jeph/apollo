@@ -34,7 +34,7 @@ class HatChangerTest {
         listOf(emptyMap(), mapOf("pip.hat.every" to -1L)).forEach { never ->
             stored += never
 
-            changer.assistantOpens()
+            changer.assistantOpens(isSeen = false)
             changer.changeIfDue()
             changer.prepareNext()
 
@@ -51,9 +51,52 @@ class HatChangerTest {
             now += 30 * DAY
             changer.changeIfDue()
             assertEquals(before, worn)
-            changer.assistantOpens()
+            changer.assistantOpens(isSeen = false)
             assertTrue(before != worn)
         }
+    }
+
+    @Test
+    fun shouldKeepItsHatOnTheWayIntoTheAssistantAndChangeOnceAfterwards() {
+        listOf(0L, 60L).forEach { minutes ->
+            stored += mapOf("pip.hat.every" to minutes, "pip.hat.changed" to now)
+            now += 61 * MINUTE
+            val before = worn
+
+            repeat(5) { changer.assistantOpens(isSeen = true) }
+            val meanwhile = worn
+            val announced = changer.isDue to changer.prepareAnother()
+            changer.changeIfDue()
+
+            assertEquals(before to (true to true), meanwhile to announced)
+            assertEquals(prepared.last(), worn)
+            assertFalse(changer.isDue)
+        }
+    }
+
+    @Test
+    fun shouldArriveInTheNewHatWhenItWasOutOfSightSinceTheLastUse() {
+        stored["pip.hat.every"] = 0L
+        changer.assistantOpens(isSeen = true)
+
+        changer.assistantOpens(isSeen = false)
+
+        assertTrue(worn != PipHat.FEZ)
+        assertFalse(changer.isDue)
+    }
+
+    @Test
+    fun shouldKeepTheHatOfAHolidayThatEndsUntilTheAssistantHasClosed() {
+        stored["pip.hat.holidays"] = true
+        today = LocalDate.of(2026, 12, 25)
+        changer.changeIfDue()
+        today = LocalDate.of(2026, 12, 26)
+
+        changer.assistantOpens(isSeen = true)
+        val meanwhile = worn
+        changer.changeIfDue()
+
+        assertEquals(PipHat.SANTA to PipHat.FEZ, meanwhile to worn)
     }
 
     @Test
@@ -63,7 +106,7 @@ class HatChangerTest {
             val before = worn
             now += minutes * MINUTE - 1
             changer.changeIfDue()
-            changer.assistantOpens()
+            changer.assistantOpens(isSeen = false)
             assertEquals(before, worn)
 
             now += 5 * minutes * MINUTE
@@ -80,7 +123,7 @@ class HatChangerTest {
         stored += mapOf("pip.hat.every" to 60L, "pip.hat.changed" to now)
         now += 61 * MINUTE
 
-        changer.assistantOpens()
+        changer.assistantOpens(isSeen = false)
 
         assertTrue(worn != PipHat.FEZ)
     }
@@ -101,7 +144,7 @@ class HatChangerTest {
         stored += mapOf("pip.hat.every" to 0L, "pip.hat.leftOut" to "santa,crown,from later")
 
         val seen = List(2_000) {
-            changer.assistantOpens()
+            changer.assistantOpens(isSeen = false)
             worn
         }.toSet()
 
@@ -209,7 +252,7 @@ class HatChangerTest {
     fun shouldKeepItsHatWhenEveryHatIsLeftOut() {
         stored += mapOf("pip.hat.leftOut" to allBut(), "pip.hat.every" to 0L)
 
-        changer.assistantOpens()
+        changer.assistantOpens(isSeen = false)
 
         assertEquals(PipHat.FEZ, worn)
     }
@@ -221,7 +264,7 @@ class HatChangerTest {
         repeat(20) {
             changer.prepareNext()
             changer.prepareNext()
-            changer.assistantOpens()
+            changer.assistantOpens(isSeen = false)
             assertEquals(prepared.last(), worn)
         }
 
@@ -234,7 +277,7 @@ class HatChangerTest {
         changer.prepareNext()
         stored["pip.hat.leftOut"] = prepared.single().name.lowercase()
 
-        changer.assistantOpens()
+        changer.assistantOpens(isSeen = false)
 
         assertTrue(worn != prepared.single() && worn != PipHat.FEZ)
     }
@@ -279,14 +322,14 @@ class HatChangerTest {
         today = LocalDate.of(2026, 12, 24)
 
         repeat(3) {
-            changer.assistantOpens()
+            changer.assistantOpens(isSeen = false)
             changer.prepareNext()
             assertEquals(PipHat.SANTA, worn)
         }
         assertEquals(emptyList<PipHat>(), prepared)
 
         today = LocalDate.of(2026, 12, 26)
-        changer.assistantOpens()
+        changer.assistantOpens(isSeen = false)
         assertTrue(worn != PipHat.SANTA && worn != PipHat.FEZ)
     }
 
@@ -296,7 +339,7 @@ class HatChangerTest {
         today = LocalDate.of(2026, 12, 25)
 
         val seen = List(50) {
-            changer.assistantOpens()
+            changer.assistantOpens(isSeen = false)
             worn
         }
 

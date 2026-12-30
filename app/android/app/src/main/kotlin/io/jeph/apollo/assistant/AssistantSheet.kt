@@ -73,9 +73,9 @@ internal class AssistantSheet(
     }
 
     private fun appear(resume: Boolean, startsOver: Boolean) {
-        assistant.bubble.hats.assistantOpens()
-        if (!resume) assistant.bubble.pinned = false
         val waiting = orb.place ?: assistant.bubble.place
+        assistant.bubble.hats.assistantOpens(isSeen = waiting != null)
+        if (!resume) assistant.bubble.pinned = false
         val rest = assistant.bubble.sheetSeat
         // Starting Flutter blocks the main thread, so the bubble sets off first.
         val cold = app.chatEngine == null

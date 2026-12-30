@@ -65,11 +65,11 @@ private fun AssistantOrb.headroom(hat: PipHat?) =
     if (isChangingHats) HAT_CHANGE_HEADROOM else hat.headroom
 
 /**
- * Pip shows it only here, where nothing else is going on. If he sleeps, a touch wakes him first,
- * and the hat stays due until he is over the start.
+ * Pip shows it only here, where nothing else is going on. If he sleeps or waves, the hat stays due
+ * until he is ready for it.
  */
 private fun AssistantBubble.changeHats(orb: AssistantOrb) {
-    if (orb.isAsleep && hats.prepareAnother()) return orb.touch()
+    if (!orb.isReadyForHat && hats.prepareAnother()) return orb.getReadyForHat()
     val before = hat
     hats.changeIfDue()
     if (hat == before) return
@@ -181,6 +181,10 @@ internal class AssistantBubble(
         }
     val edge get() = if (home.rightEdge) OrbEdge.RIGHT else OrbEdge.LEFT
 
+    /** He keeps his hat on the way into the assistant, also while its window isn't there yet. */
+    private val canChangeHats
+        get() = !app.assistant.openings.open && !app.assistant.orb.isPerforming
+
     init {
         // Android keeps only a weak reference, and R8 drops a field that nothing else reads.
         preferences.registerOnSharedPreferenceChangeListener(this)
@@ -250,6 +254,7 @@ internal class AssistantBubble(
             // The bubble is only transparent while Android takes a picture of the screen.
             override val ignoresTouch get() = look?.live != null && alpha == 0f
             override val hangsUp get() = look?.live != null
+            private val hasTime get() = !busy && canChangeHats
             override val reach
                 get() = maxOf(
                     if (look?.live == null) super.reach else LIVE_REACH,
@@ -283,8 +288,7 @@ internal class AssistantBubble(
                     if (wasChangingHats && !orb.isChangingHats) post(::refresh)
                     // A finger has the bubble until it lands, and its window changes with the hat.
                     // This comes last, as there may be no other frame once it stands still.
-                    val hasTime = !busy && !isLocked && !orb.isPerforming
-                    if (hasTime && hats.isDue) post { if (!busy) changeHats(orb) }
+                    if (!isLocked && hasTime && hats.isDue) post { if (hasTime) changeHats(orb) }
                 }
                 setOnClickListener {
                     if (look?.live == null || isChatOn) openSheet() else side.toggleButtons()
@@ -347,5 +351,6 @@ internal class AssistantBubble(
         hangingUp = false
         view = null
         onDismiss()
+        hats.prepareNext()
     }
 }

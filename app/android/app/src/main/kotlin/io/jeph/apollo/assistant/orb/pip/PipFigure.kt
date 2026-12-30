@@ -38,7 +38,7 @@ internal class PipFigure(private val resources: Resources, hat: PipHat?) {
 
     /** Another hat would spoil what it does. */
     val isPerforming by motion::isPerforming
-    val isAsleep get() = motion.idle.isAsleep
+    val isReadyForHat by motion::isReadyForHat
     val isChangingHats get() = motion.idle.hatChange.isPlaying
 
     /** How loud both sides of the call are, from 0 to 1. */
@@ -66,6 +66,8 @@ internal class PipFigure(private val resources: Resources, hat: PipHat?) {
         painter = PipPainter(resources, hat, from)
         return true
     }
+
+    fun getReadyForHat() = motion.getReadyForHat()
 
     /** The user touched it, even if that doesn't move it. */
     fun touch() {

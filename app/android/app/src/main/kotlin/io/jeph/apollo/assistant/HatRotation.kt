@@ -5,7 +5,7 @@ import kotlin.random.Random
 
 /**
  * The [hats] that Pip picks from by itself, and the one it wears. It changes [every] so many
- * minutes, or whenever the assistant opens if that is zero. It [changed] last at that time.
+ * minutes, or once for every use of the assistant if that is zero. It [changed] last at that time.
  */
 internal data class HatRotation(
     private val every: Long,
@@ -13,12 +13,9 @@ internal data class HatRotation(
     private val worn: PipHat?,
     private val changed: Long?
 ) {
-    /** Whether the assistant has to open for a change. */
-    private val waitsForOpening get() = every == 0L
-
-    fun isDue(now: Long) = worn !in hats || !(waitsForOpening || isRecent(now))
-
-    fun isDueOnOpening(now: Long) = waitsForOpening || isDue(now)
+    /** [wasOpened] says whether the assistant has opened since the last change. */
+    fun isDue(now: Long, wasOpened: Boolean) =
+        worn !in hats || if (every == 0L) wasOpened else !isRecent(now)
 
     /** The user can also set the clock back. */
     private fun isRecent(now: Long) =

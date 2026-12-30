@@ -33,10 +33,12 @@ internal class AssistantOrb(
     var live by pip::live
     var mood by pip::mood
     val isPerforming by pip::isPerforming
-    val isAsleep by pip::isAsleep
+    val isReadyForHat by pip::isReadyForHat
     val isChangingHats by pip::isChangingHats
 
     fun touch() = pip.touch()
+
+    fun getReadyForHat() = pip.getReadyForHat()
 
     /** Gets the new hat ready first, which can take a moment that would show during the move. */
     fun showHatChange(from: PipHat?) {

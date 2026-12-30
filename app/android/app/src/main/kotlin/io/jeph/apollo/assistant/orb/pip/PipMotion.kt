@@ -120,19 +120,20 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         },
         pause = { MIN_BLINK_PAUSE + (MAX_BLINK_PAUSE - MIN_BLINK_PAUSE) * random.nextFloat() }
     )
-    private val waves = Habit(length = { WAVE }, pause = { WAVE_PAUSE })
     val idle = PipIdle(random)
+    private val wave = PipWave(
+        hasNews = { hasNews },
+        isChangingHats = { idle.hatChange.isPlaying },
+        canChangeHats = { canShowHatChange }
+    )
+
+    private val blinksNowAndThen get() = rolling && !idle.hasEyes
 
     /** How far the eyes are shut. */
     val blink get() = maxOf(idle[IdlePart.BLINK], habitualBlink)
     private val habitualBlink
         get() = blinks.elapsed?.let {
             if (isDoubleBlink) maxOf(lid(it), lid(it - SECOND_BLINK)) else lid(it)
-        } ?: 0f
-    private val wave
-        get() = waves.elapsed?.let {
-            sin(it * WAVE_SPEED) * smooth(it / WAVE_FADE) *
-                smooth((WAVE - it) / WAVE_FADE)
         } ?: 0f
 
     /** It looks away only to think, and less so while somebody talks. */
@@ -161,7 +162,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     val outer = PipHand(PipPose.REST.outer)
 
     /** How far the inner hand is turned to the left, in radians. */
-    val turn get() = -news * (WAVE_TILT + WAVE_TURN * wave)
+    val turn get() = wave.turn
 
     var hat = hat?.let(::WornHat)
         set(value) {
@@ -188,15 +189,26 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     val lagY by lag::y
 
     /** Another hat would spoil what it does. It may also still be on its way to the other edge. */
-    val isPerforming get() = idle.isPerforming || !lag.still || handFade.moving
-    private val changing
-        get() = mouth.moving || idle.hatChange.isPlaying || fades.any { it.moving }
+    val isPerforming
+        get() = live != null ||
+            isWorking ||
+            idle.isPerforming ||
+            !lag.still ||
+            areFadesMoving ||
+            wave.isMakingWay
+    private val canShowHatChange
+        get() = live == null && !isWorking && rolling && edge != null
+
+    /** It is awake with both hands free, or would change hats without a move anyway. */
+    val isReadyForHat get() = !rolling || (!idle.isAsleep && wave.raised == 0f)
+    private val areFadesMoving get() = wave.moving || fades.any { it.moving }
+    private val changing get() = mouth.moving || idle.hatChange.isPlaying || areFadesMoving
     private val lively
         get() = changing ||
             maxOf(work, listening, talking) > 0f ||
             maxOf(abs(heard - userShown), abs(said - voiceShown)) > SILENT ||
             blinks.elapsed != null ||
-            waves.elapsed != null ||
+            wave.isWaving ||
             idle.moving ||
             hat?.motion?.moving == true
     private val userShown get() = if (isLit) userLevel else 0f
@@ -225,9 +237,9 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         val seconds = step.coerceAtMost(MAX_STEP_MS.toFloat()) / MILLIS_PER_SECOND
         if (isLit && userLevel > SPEECH) lastHeard = now
         if (voiceLevel > SILENT) lastSaid = now
-        val hadNews = newsFade.shown > 0f
         val ease = easing(FADE_RATE, seconds)
         fades.forEach { it.advance(ease) }
+        wave.advance(elapsed / MILLIS_PER_SECOND, ease, rolling)
         heard = followVoice(heard, userShown, seconds)
         said = followVoice(said, voiceShown, seconds)
         mouth.follow(voiceShown, seconds)
@@ -242,12 +254,11 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         isTouched = false
         time += seconds
         worked = if (work > 0f) worked + seconds else 0.0
-        if (rolling) {
-            breathing += elapsed.coerceAtMost(MAX_STEP_MS) / MILLIS_PER_SECOND
-            fidget(elapsed / MILLIS_PER_SECOND, hasNewNews = !hadNews && news > 0f)
+        if (rolling) breathing += elapsed.coerceAtMost(MAX_STEP_MS) / MILLIS_PER_SECOND
+        if (blinksNowAndThen) {
+            blinks.advance(elapsed / MILLIS_PER_SECOND)
         } else {
             blinks.finish(seconds)
-            waves.finish(seconds)
         }
         pose()
         oldHat?.follow(this, spot, seconds, idle.hatChange.takenOff)
@@ -260,11 +271,16 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
      * where the user can watch it and nothing else goes on.
      */
     fun changeHats(old: HatFit?): Boolean {
-        val isCalm = live == null && mood == OrbMood.RESTING && rolling && edge != null
-        if (!isCalm || idle.isAsleep) return false
+        if (!canShowHatChange || !isReadyForHat) return false
+        wave.hatChangeStarts()
         oldHat = old?.let(::WornHat)?.also { it.jump(this) }
         idle.hatChange.start(old, hat?.fit)
         return true
+    }
+
+    /** Wakes up with a start, or finishes its wave and takes the hand down. */
+    fun getReadyForHat() {
+        if (idle.isAsleep) isTouched = true else wave.makeWay()
     }
 
     fun jumpToMood() {
@@ -276,7 +292,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         worked = 0.0
         fades.forEach(Fade::jump)
         blinks.stop()
-        waves.stop()
+        wave.jump()
         idle.jump()
         lag.stop()
         rolling = false
@@ -290,15 +306,6 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         lastHeard = null
         lastSaid = null
         liveFades.forEach(Fade::jump)
-    }
-
-    private fun fidget(seconds: Float, hasNewNews: Boolean) {
-        if (idle.hasEyes) blinks.finish(seconds) else blinks.advance(seconds)
-        when {
-            news == 0f -> waves.stop()
-            hasNewNews -> waves.start()
-            else -> waves.advance(seconds)
-        }
     }
 
     private fun pose() {
@@ -319,7 +326,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         inner.apply {
             rest(turned)
             reach(PipPose.THINK.inner, work)
-            reach(PipPose.WAVE.inner, news, WAVE_WIDTH * wave, -WAVE_DIP * abs(wave))
+            reach(PipPose.WAVE.inner, wave.raised, wave.besideX, wave.besideY)
             reach(PipPose.LISTEN.inner, listening, -NUDGE * heard, NUDGE * heard)
             reach(
                 PipPose.TALK.inner,
@@ -435,15 +442,6 @@ private const val SECOND_BLINK = 0.3f
 private const val DOUBLE_BLINKS = 0.3f
 private const val MIN_BLINK_PAUSE = 2f
 private const val MAX_BLINK_PAUSE = 5f
-
-private const val WAVE = 1.35f
-private const val WAVE_PAUSE = 2.65f
-private const val WAVE_SPEED = 9.4f
-private const val WAVE_FADE = 0.18f
-private const val WAVE_WIDTH = 0.06f
-private const val WAVE_DIP = 0.02f
-private const val WAVE_TILT = 0.12f
-private const val WAVE_TURN = 0.38f
 
 // How far it leans back and its hands trail behind when it is moved.
 private const val DRAGGED_LEAN = 1.2f

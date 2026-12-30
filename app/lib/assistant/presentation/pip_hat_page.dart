@@ -267,7 +267,7 @@ final class _HatSearch(String query) {
 const _failure = 'Couldn’t save this hat. Try again.';
 
 String _period(Duration time) => switch (time) {
-  Duration.zero => 'time the assistant opens',
+  Duration.zero => 'time you use the assistant',
   Duration(inDays: 7) => 'week',
   Duration(inDays: 1) => 'day',
   Duration(inHours: 1) => 'hour',

@@ -594,9 +594,9 @@ void main() {
 
       for (final (label, every, summary) in [
         (
-          'Every time the assistant opens',
+          'Every time you use the assistant',
           Duration.zero,
-          'Random, every time the assistant opens',
+          'Random, every time you use the assistant',
         ),
         (
           'Every 10 minutes',

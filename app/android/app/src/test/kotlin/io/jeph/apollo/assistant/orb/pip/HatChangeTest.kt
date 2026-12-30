@@ -102,6 +102,117 @@ class HatChangeTest {
     }
 
     @Test
+    fun shouldHaveNoTimeForAnotherHatWhileItThinksOrIsInACall() {
+        val occasions = mapOf<String, PipMotion.() -> Unit>(
+            "at rest" to {},
+            "news" to { mood = OrbMood.UNREAD },
+            "working" to { mood = OrbMood.WORKING },
+            "working with news" to { mood = OrbMood.WORKING_UNREAD },
+            "call" to { live = BubbleLook(LiveLook.LISTENING, isHermesWorking = false) }
+        )
+
+        val hasTime = occasions.filterValues { occasion ->
+            !pip().apply(occasion).apply { run(seconds = 3f) }.isPerforming
+        }.keys
+
+        assertEquals(setOf("at rest", "news"), hasTime)
+    }
+
+    @Test
+    fun shouldHaveTimeForAnotherHatOnlyOnceItsHandsAreBackFromThinking() {
+        val pip = pip().apply { mood = OrbMood.WORKING }
+        pip.run(seconds = 3f)
+
+        pip.mood = OrbMood.RESTING
+        val before = pip.isPerforming
+        while (pip.isPerforming) pip.step()
+
+        assertEquals(true to 0f, before to pip.work)
+    }
+
+    @Test
+    fun shouldFinishItsWaveAndTakeTheHandDownBeforeItChangesHatsAndWavesAgain() {
+        HatMove.entries.forEach { move ->
+            val pip = pip().apply { mood = OrbMood.UNREAD }
+            pip.run(seconds = 0.9f)
+
+            pip.getReadyForHat()
+            val wave = pip.record(seconds = 0.4f) { it.inner.y }
+            while (pip.isPerforming) pip.step()
+            val lowered = pip.inner.y
+            pip.change(move)
+            val cheer = pip.record(move.seconds) { it.cheer }
+            val raised = pip.record(seconds = 1f) { it.inner.y }.last()
+
+            assertTrue("$move cut the wave at ${wave.min()}", wave.min() > 0.4f)
+            assertEquals("$move", PipPose.REST.inner.turned.y, lowered, 0.001f)
+            assertEquals("$move", 1f, cheer.min(), 0f)
+            assertTrue("$move left the hand at $raised", raised > 0.4f)
+        }
+    }
+
+    @Test
+    fun shouldTakeTheHandDownAndUpAroundAChangeOfHatsWithoutAJump() {
+        HatMove.entries.forEach { move ->
+            val pip = pip().apply { mood = OrbMood.UNREAD }
+            pip.run(seconds = 3f)
+            pip.getReadyForHat()
+            val heights = mutableListOf(pip.inner.y)
+            while (pip.isPerforming) heights += pip.record(seconds = 0.02f) { it.inner.y }
+            pip.change(move)
+            heights += pip.inner.y
+            pip.run(move.seconds)
+            heights += pip.inner.y
+            heights += pip.record(seconds = 1f) { it.inner.y }
+
+            val jump = heights.zipWithNext { a, b -> abs(a - b) }.max()
+            assertTrue("$move jumped by $jump", jump < 0.1f)
+        }
+    }
+
+    @Test
+    fun shouldRaiseItsHandAgainWhenNoOtherHatComes() {
+        val pip = pip().apply { mood = OrbMood.UNREAD }
+        pip.run(seconds = 3f)
+
+        pip.getReadyForHat()
+        val lowest = pip.record(seconds = 2f) { it.inner.y }.min()
+        pip.run(seconds = 2f)
+
+        assertTrue("lowered to $lowest", lowest < -0.3f)
+        assertTrue("raised to ${pip.inner.y}", pip.inner.y > 0.4f)
+    }
+
+    @Test
+    fun shouldTurnTheHandBackUpWhenHermesStartsToWorkOrTheAssistantOpensMeanwhile() {
+        val interruptions = listOf<PipMotion.() -> Unit>(
+            { mood = OrbMood.WORKING_UNREAD },
+            { edge = null }
+        )
+
+        interruptions.forEach { interrupt ->
+            val pip = pip().apply { mood = OrbMood.UNREAD }
+            pip.run(seconds = 3f)
+            pip.getReadyForHat()
+            pip.run(seconds = 0.1f)
+
+            pip.interrupt()
+            val heights = pip.record(seconds = 2f) { it.inner.y }
+
+            assertTrue("lowered to ${heights.min()}", heights.min() > 0f)
+            assertTrue("raised to ${heights.last()}", heights.last() > 0.4f)
+        }
+    }
+
+    @Test
+    fun shouldChangeHatsWithItsHandUpInBatterySaver() {
+        val pip = pip().apply { mood = OrbMood.UNREAD }
+        repeat(frames(3f)) { pip.step(rolling = false) }
+
+        assertEquals(false to true, pip.isPerforming to pip.isReadyForHat)
+    }
+
+    @Test
     fun shouldWakeUpAndChangeHatsWithoutAJump() {
         HatMove.entries.forEach { move ->
             val pip = pip(Bedtime(awake = 1, sleepy = 0)).apply { run(seconds = 80f) }
