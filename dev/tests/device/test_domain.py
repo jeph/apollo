@@ -58,7 +58,7 @@ class FakeDriver:
     def __init__(
         self,
         *screens: tuple[domain.Element, ...] | domain.ScreenUnreadableError,
-        android: int = 36,
+        android: int = 37,
         boots_after_checks: int = 0,
     ) -> None:
         self._screens = list(screens)
@@ -184,7 +184,7 @@ class TestUp:
 
         device = controller.up("demo")
 
-        assert device == domain.DeviceInfo("demo", _SERIAL, 36)
+        assert device == domain.DeviceInfo("demo", _SERIAL, 37)
         assert set(emulators.running) == {"apollo-demo"}
 
     def test_should_show_the_emulator_log_when_it_stops_while_booting(self) -> None:
@@ -199,8 +199,8 @@ class TestUp:
             _controller(FakeDriver(boots_after_checks=10_000)).up("demo")
 
     def test_should_refuse_a_device_that_runs_another_android(self) -> None:
-        with pytest.raises(domain.DeviceError, match="already runs Android API 36"):
-            _controller(FakeDriver(android=36)).up("demo", "31")
+        with pytest.raises(domain.DeviceError, match="already runs Android API 37"):
+            _controller(FakeDriver(android=37)).up("demo", "38")
 
     def test_should_accept_a_minor_version_of_the_android_that_runs(self) -> None:
         device = _controller(FakeDriver(android=37)).up("demo", "37.0")

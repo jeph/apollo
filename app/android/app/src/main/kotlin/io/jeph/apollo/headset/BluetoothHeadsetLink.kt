@@ -22,7 +22,7 @@ internal class BluetoothHeadsetLink(
     private var isConnecting = false
     private var owesAnswer = false
 
-    /** Android 16 QPR2 and later name it in the press, and its audio names it before that. */
+    /** The press names it, and so does its audio in a call that no press started. */
     private var pressed: BluetoothDevice? = null
 
     fun pressedBy(device: BluetoothDevice?) {
@@ -74,7 +74,7 @@ internal class BluetoothHeadsetLink(
     private fun payAnswer() {
         if (!owesAnswer) return
         owesAnswer = false
-        // Before Android 16 QPR2, a stop alone doesn't take the request away.
+        // Android answers a stop alone with an error.
         val _ = recognizeVoice(true)
         val _ = stop()
     }

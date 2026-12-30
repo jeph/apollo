@@ -96,8 +96,10 @@ class Stage:
         self._run_as_app(f"rm -f {app_preferences.APP_FILE}")
         self.set_introduced(value=True)
         self.shell(f"cmd role add-role-holder {_ASSISTANT_ROLE} {APP}")
+        # A new assistant loses screen access, and Apollo has already started by now.
+        self.allow_screen_access()
         self._old_news = self._news()
-        self._start_apollo()
+        self.restart_apollo()
 
     # What the device, the user and the voice do.
 
@@ -121,6 +123,9 @@ class Stage:
 
     def forbid_microphone(self) -> None:
         self.shell(f"pm revoke {APP} android.permission.RECORD_AUDIO")
+
+    def allow_screen_access(self) -> None:
+        self.shell(f"appops set --uid {APP} READ_SCREEN_CONTEXT allow")
 
     def allow_bubble(self, *, is_allowed: bool) -> None:
         mode = "allow" if is_allowed else "deny"

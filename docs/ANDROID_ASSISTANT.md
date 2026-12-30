@@ -12,7 +12,7 @@ In Live you talk with an OpenAI voice in real time. It handles small talk itself
 
 ### What Live needs
 
-- Android 14 or later, with Apollo as the default assistant.
+- Android 17 or later, with Apollo as the default assistant.
 - Hermes 1.0.1 or later with Apollo's plugin.
 - Hermes signed in to ChatGPT. On your Hermes computer, run `hermes auth add openai-codex` and sign in. **Settings → Assistant → Live** shows whether that worked.
 - The microphone. Android asks at the first call.
@@ -420,7 +420,7 @@ To add a way to change hats, add an entry to `HatMove` in the same folder. `HatC
 2. Add it to `PipHat` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/hat/`, with how it sits. What sways is a `SoftPart`, and a hat with a soft brim or top `isLimp`. A hat whose pieces don't touch each other isn't `isOnePiece`, so Pip doesn't toss it.
 3. Add the same name to `PipHat` in `app/lib/assistant/domain/pip_hat.dart`. The analyzer then asks for its name and search words in `pip_hat_page.dart`. Put it in a group there.
 4. Add its picture as `app/assets/bubbles/hats/<name>.webp`.
-5. Try it on Android 14, which refuses a shader that is too long. `STEPS` in the hat's file counts most. A hat with soft parts can use up to about 60, and the jester hat with three of them no more than 31.
+5. Try it on a device or an emulator. `STEPS` in the hat's file counts most for how long it takes to draw.
 
 ## Tested
 
@@ -464,7 +464,6 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 
 - Android refuses an app's request to become the assistant. The user has to choose it in Settings.
 - Android 17 only allows a picture while the assistant has something on screen. With the sheet closed, Apollo shows an invisible window for a moment. With mobile control turned on, it always takes the picture through the accessibility service instead. An open sheet still hides for a moment, because Android doesn't give out an app's screen behind that app's own dialog.
-- Android 16 draws a thin white outline around the screen for about half a second after each picture. Apollo can't turn it off. Android 17 showed none in the tests.
 - Asking for the screenshot alone returned nothing on Android 16. Apollo asks for the app's structure with it and uses only the app's name.
 - After ten refusals, Android 17 stops showing the screen access prompt.
 - Android leaves an app out of what accessibility services see once another window covers it completely. It judges by the area that takes touches. While Hermes reads the list below the assistant's sheet, the sheet lets touches through on lines of one pixel, so that dialogs and menus are listed too. The first list took 0.4 seconds at most in the tests.
@@ -482,7 +481,6 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 - Battery and data use of long calls.
 - What happens when the ChatGPT allowance runs out during a call.
 - Holding the power button on Pixel, Samsung and OnePlus phones. The emulator tests sent the assistant key directly.
-- Live, the full sheet and looking from the bubble on Android 14 and 15.
 - Battery use of the animated bubble.
-- Mobile control on a physical phone, on Android 14 and 15, and on other makers' phones.
+- Mobile control on a physical phone and on other makers' phones.
 - Mobile control with a real model. The tests used scripted replies.

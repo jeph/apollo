@@ -109,8 +109,8 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
 
     defaultConfig {
         applicationId = "io.jeph.apollo"
-        minSdk = 34
-        targetSdk = flutter.targetSdkVersion
+        minSdk = 37
+        targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }

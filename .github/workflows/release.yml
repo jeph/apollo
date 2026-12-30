@@ -246,7 +246,7 @@ jobs:
     name: Check Swift, test Apple targets and build universal macOS app
     needs: version
     if: needs.version.outputs.version != ''
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 75
     permissions:
       contents: read

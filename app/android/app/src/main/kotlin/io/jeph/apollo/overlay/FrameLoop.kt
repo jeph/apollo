@@ -2,7 +2,6 @@ package io.jeph.apollo.overlay
 
 import android.animation.ValueAnimator
 import android.content.Intent
-import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
@@ -69,7 +68,6 @@ internal class FrameLoop(private val view: View, private val draw: () -> Unit = 
         set(value) {
             if (field == value) return
             field = value
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
             view.requestedFrameRate = if (value) {
                 View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
             } else {

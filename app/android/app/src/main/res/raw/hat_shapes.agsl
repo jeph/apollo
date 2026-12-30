@@ -96,7 +96,7 @@ float3 link(float3 p, float4 joint, float nextThickness, float4 way, float index
     float close = max(0.04 - abs(best.x - d), 0.0);
     return float3(min(best.x, d) - 6.25 * close * close, d < best.y ? float2(d, (index + h) / 8.0) : best.yz);
 }
-// A cheaper one for hats with several soft parts. Android 14 and 15 refuse a program that is too long.
+// A cheaper one for hats with several soft parts.
 float piece(float3 p, float4 joint, float nextThickness, float4 way, float best) {
     float3 off = p - joint.xyz;
     float h = clamp(dot(off, way.xyz) * way.w, 0.0, 1.0);

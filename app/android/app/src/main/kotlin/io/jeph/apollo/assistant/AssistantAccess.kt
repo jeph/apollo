@@ -8,7 +8,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -23,10 +22,9 @@ internal class AssistantAccess(private val context: Context) {
         )
     val microphone get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
         PackageManager.PERMISSION_GRANTED
-    val screen get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
-        requireNotNull(context.getSystemService(VoiceInteractionManager::class.java))
-            .canReadScreenContext()
-
+    private val voiceInteraction
+        get() = requireNotNull(context.getSystemService(VoiceInteractionManager::class.java))
+    val screen get() = voiceInteraction.canReadScreenContext()
     val overlay get() = Settings.canDrawOverlays(context)
 
     /** Android's screen for it while it is missing, and what to tell Dart afterwards. */
@@ -52,9 +50,8 @@ internal class AssistantAccess(private val context: Context) {
     }
 
     fun screenPrompt(): Intent? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN || screen) return null
-        return requireNotNull(context.getSystemService(VoiceInteractionManager::class.java))
-            .createRequestReadScreenContextIntent()
+        if (screen) return null
+        return voiceInteraction.createRequestReadScreenContextIntent()
     }
 
     fun openAppSettings() = context.startActivity(

@@ -45,29 +45,49 @@ struct SharePayloadBuilder {
   }
 
   private func loadText(_ provider: NSItemProvider, type: UTType) async throws -> String {
-    try await withCheckedThrowingContinuation { continuation in
-      provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { @Sendable item, error in
-        let value: String?
-        if let url = item as? URL {
-          value = url.isFileURL ? nil : url.absoluteString
-        } else if let data = item as? Data {
-          value = String(data: data, encoding: type == .utf16PlainText ? .utf16 : .utf8)
-        } else {
-          value = item as? String
+    var text =
+      type.conforms(to: .url) ? try await loadLink(provider) : await loadString(provider)
+    if text == nil { text = await loadArchivedString(provider, type: type) }
+    guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw ShareFailure.unreadable
+    }
+    return text
+  }
+
+  private func loadLink(_ provider: NSItemProvider) async throws -> String? {
+    let url = await withCheckedContinuation { continuation in
+      _ = provider.loadObject(ofClass: URL.self) { @Sendable url, _ in
+        continuation.resume(returning: url)
+      }
+    }
+    if url?.isFileURL == true { throw ShareFailure.unreadable }
+    return url?.absoluteString
+  }
+
+  private func loadString(_ provider: NSItemProvider) async -> String? {
+    await withCheckedContinuation { continuation in
+      _ = provider.loadObject(ofClass: String.self) { @Sendable text, _ in
+        continuation.resume(returning: text)
+      }
+    }
+  }
+
+  // Text from an app that still uses NSItemProvider(item:typeIdentifier:) arrives archived.
+  private func loadArchivedString(_ provider: NSItemProvider, type: UTType) async -> String? {
+    await withCheckedContinuation { continuation in
+      provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { @Sendable data, _ in
+        let text = data.flatMap {
+          try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSString.self, from: $0)
         }
-        guard error == nil, let value,
-          !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else {
-          continuation.resume(throwing: ShareFailure.unreadable)
-          return
-        }
-        continuation.resume(returning: value)
+        continuation.resume(returning: text as String?)
       }
     }
   }
 }
 
 private struct FileRequest: Sendable {
+  private static let unnamedPhoto = "Photo"
+
   let staging: SharePayloadStore.Staging
   let index: Int
   let remaining: Int
@@ -76,20 +96,16 @@ private struct FileRequest: Sendable {
 
   @MainActor
   func load(_ provider: NSItemProvider) async throws -> (SharePayload.File, Int) {
-    if type == .image { return try await loadImage(provider) }
-    return try await withCheckedThrowingContinuation { continuation in
+    try await withCheckedThrowingContinuation { continuation in
       let receive: @Sendable (URL?, Error?) -> Void = { url, error in
         guard error == nil, let url, url.isFileURL else {
           continuation.resume(throwing: ShareFailure.unreadable)
           return
         }
-        continuation.resume(with: Result { try copy(from: url) })
+        continuation.resume(with: Result { try store(url) })
       }
       if type.conforms(to: .fileURL) {
-        let fileURL = type.identifier
-        provider.loadItem(forTypeIdentifier: fileURL, options: nil) { @Sendable item, error in
-          receive(item as? URL, error)
-        }
+        _ = provider.loadObject(ofClass: URL.self, completionHandler: receive)
       } else {
         provider.loadFileRepresentation(
           forTypeIdentifier: type.identifier, completionHandler: receive)
@@ -97,33 +113,25 @@ private struct FileRequest: Sendable {
     }
   }
 
-  @MainActor
-  private func loadImage(_ provider: NSItemProvider) async throws -> (SharePayload.File, Int) {
-    try await withCheckedThrowingContinuation { continuation in
-      provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { @Sendable item, error in
-        if let url = item as? URL, url.isFileURL {
-          continuation.resume(with: Result { try copy(from: url) })
-          return
-        }
-        guard error == nil, let data = (item as? Data) ?? (item as? UIImage)?.pngData() else {
-          continuation.resume(throwing: ShareFailure.unreadable)
-          return
-        }
-        continuation.resume(with: Result { try storeImage(data) })
-      }
-    }
+  private func store(_ source: URL) throws -> (SharePayload.File, Int) {
+    if let image = archivedImage(at: source) { return try write(image) }
+    return try copy(from: source)
   }
 
-  private func storeImage(_ data: Data) throws -> (SharePayload.File, Int) {
-    guard data.count <= remaining else { throw ShareFailure.tooLarge }
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-      let identifier = CGImageSourceGetType(source), let image = UTType(identifier as String),
-      image.conforms(to: .image)
-    else { throw ShareFailure.unsupported }
-    let file = metadata(type: image, original: name ?? "Photo")
-    try data.write(
+  // A UIImage from an app that still uses NSItemProvider(item:typeIdentifier:) arrives archived.
+  private func archivedImage(at source: URL) -> Data? {
+    guard type.conforms(to: .image), imageType(of: source) == nil,
+      let archive = try? Data(contentsOf: source)
+    else { return nil }
+    return try? NSKeyedUnarchiver.unarchivedObject(ofClass: UIImage.self, from: archive)?.pngData()
+  }
+
+  private func write(_ png: Data) throws -> (SharePayload.File, Int) {
+    guard png.count <= remaining else { throw ShareFailure.tooLarge }
+    let file = metadata(type: .png, original: name ?? Self.unnamedPhoto)
+    try png.write(
       to: staging.temporary.appendingPathComponent(file.path), options: .completeFileProtection)
-    return (file, data.count)
+    return (file, png.count)
   }
 
   private func copy(from source: URL) throws -> (SharePayload.File, Int) {
@@ -133,7 +141,9 @@ private struct FileRequest: Sendable {
     guard attributes.isRegularFile == true else { throw ShareFailure.unsupported }
     guard let size = attributes.fileSize, size > 0 else { throw ShareFailure.empty }
     guard size <= remaining else { throw ShareFailure.tooLarge }
-    let file = metadata(type: try resolveType(source), original: name ?? source.lastPathComponent)
+    let isUnnamed = type == .image && source.pathExtension.isEmpty
+    let sourceName = isUnnamed ? Self.unnamedPhoto : source.lastPathComponent
+    let file = metadata(type: try resolveType(source), original: name ?? sourceName)
     let destination = staging.temporary.appendingPathComponent(file.path)
     try FileManager.default.copyItem(at: source, to: destination)
     try FileManager.default.setAttributes(
@@ -156,9 +166,7 @@ private struct FileRequest: Sendable {
 
   private func resolveType(_ source: URL) throws -> UTType {
     if type == .pdf { return .pdf }
-    let image = CGImageSourceCreateWithURL(source as CFURL, nil)
-    let detected = image.flatMap { CGImageSourceGetType($0) }.flatMap { UTType($0 as String) }
-    if let detected, detected.conforms(to: .image) { return detected }
+    if let detected = imageType(of: source) { return detected }
     let options = [
       type, UTType(filenameExtension: source.pathExtension),
       name.flatMap { UTType(filenameExtension: ($0 as NSString).pathExtension) },
@@ -169,6 +177,14 @@ private struct FileRequest: Sendable {
       })
     else { throw ShareFailure.unsupported }
     return resolved
+  }
+
+  private func imageType(of source: URL) -> UTType? {
+    guard let image = CGImageSourceCreateWithURL(source as CFURL, nil),
+      let identifier = CGImageSourceGetType(image), let detected = UTType(identifier as String),
+      detected.conforms(to: .image)
+    else { return nil }
+    return detected
   }
 }
 

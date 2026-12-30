@@ -27,12 +27,7 @@ struct AttachmentFile: Sendable {
     try await library.performChanges {
       let options = PHAssetResourceCreationOptions()
       options.originalFilename = name
-      let type = UTType(mimeType: mimeType)
-      if #available(iOS 26.0, *) {
-        options.contentType = type
-      } else {
-        options.uniformTypeIdentifier = type?.identifier
-      }
+      options.contentType = UTType(mimeType: mimeType)
       PHAssetCreationRequest.forAsset().addResource(
         with: .photo,
         fileURL: source,

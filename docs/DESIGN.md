@@ -916,7 +916,7 @@ A chat message can include photos and files with an optional caption. Hermes can
 
 If you leave the app while a message is being sent, it keeps sending:
 
-- **Android** runs a [user-initiated data transfer job](https://developer.android.com/develop/background-work/background-tasks/uidt), because Android 15 and later cut a background app's network within seconds. The job shows a quiet notification and lasts as long as the upload makes progress. After a lost connection, the upload continues once Hermes is within reach again.
+- **Android** runs a [user-initiated data transfer job](https://developer.android.com/develop/background-work/background-tasks/uidt), because Android cuts a background app's network within seconds. The job shows a quiet notification and lasts as long as the upload makes progress. After a lost connection, the upload continues once Hermes is within reach again.
 - **iOS** gives the app [about 30 seconds](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time). What is left of a longer upload continues when you open Apollo again.
 
 Swiping Apollo away from the recent apps stops the upload until you open it again.

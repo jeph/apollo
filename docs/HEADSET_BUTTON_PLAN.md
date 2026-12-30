@@ -8,7 +8,7 @@ Press the assistant button of a Bluetooth headset and talk to Apollo, with the p
 
 ## First version
 
-- Android 14 or later, with Apollo as the default assistant and Live set up.
+- Android 17 or later, with Apollo as the default assistant and Live set up.
 - Bluetooth headsets that send the standard voice assistant command. The targets are Nothing Ear (note) and Apple AirPods. [Others](#other-headsets) should work too.
 - Live calls started any other way stay exactly as they are.
 
@@ -90,7 +90,7 @@ The same for every headset:
 - Apollo tries again every 0.05 seconds if Android refuses.
 - Apollo can pass any connected headset at first, because Android uses the one that asked. After that, it uses the one whose audio is on.
 - A second press while the audio opens never reaches Apollo. Android opens the audio for a moment and closes it. Apollo takes that for hanging up, and also when `stopVoiceRecognition()` finds nothing to stop.
-- A press that starts no call, for example on a locked phone, is still answered with a start and a stop. Otherwise the headset waits 5 seconds and the next press is lost. A stop alone isn't enough: before Android 16 QPR2, it doesn't clear the headset's request.
+- A press that starts no call, for example on a locked phone, is still answered with a start and a stop. Otherwise the headset waits 5 seconds and the next press is lost. A stop alone clears the headset's request too, but answers it with an error.
 
 ### Only from Android's Bluetooth
 

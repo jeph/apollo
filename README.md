@@ -76,7 +76,9 @@ The emoji syncs across devices and stays the same when you rename a chat. If the
 
 ### Android
 
-Apollo needs Android 14 or later. Download `apollo-v<version>.apk` from the [latest release](https://github.com/jeph/apollo/releases/latest) on your device. Open the file and tap **Install**. If Android prompts you, allow installs from the browser or file manager you used to open the APK. You can turn that permission off again afterward.
+Apollo needs Android 17 or later. Download `apollo-v<version>.apk` from the [latest release](https://github.com/jeph/apollo/releases/latest) on your device. Open the file and tap **Install**. If Android prompts you, allow installs from the browser or file manager you used to open the APK. You can turn that permission off again afterward.
+
+If your relay is on your own network, Android blocks Apollo from reaching it at first. Open Android's **Settings → Apps → Apollo → Permissions → Nearby devices** and tap **Allow**.
 
 When a daily check finds a new version, Apollo shows a one-time message in the app, even if Android notifications are off. Tap **View** to see the release notes. Purple dots on **Settings** and **Updates** stay visible while an update is available.
 
@@ -84,7 +86,7 @@ To check for updates in Apollo, open **Settings → Updates → Check now**. You
 
 ### iPhone
 
-There's no prebuilt iOS release. To install from source, use a Mac with Flutter and Xcode. From the repository root, run
+Apollo needs iOS 27 or later. There's no prebuilt iOS release. To install from source, use a Mac with Flutter and Xcode 27 or later. From the repository root, run
 
 ```bash
 cd app
@@ -594,7 +596,7 @@ uv run --project dev apollo-dev device down my-task
 
 | Command | What it does |
 | --- | --- |
-| `up` | Creates the emulator, boots it and returns when Android is ready. Add `--android 34` for another API level whose system image is installed. The default is 36 |
+| `up` | Creates the emulator, boots it and returns when Android is ready. Add `--android 38` for another API level whose system image is installed. The default is 37, the lowest that Apollo runs on |
 | `install` | Installs this checkout's debug dev build, or the APK you name, and grants its runtime permissions. Add `--no-grant` to test the permission prompts |
 | `pair` | Pairs a freshly installed app with the stack of the same task through the emulator's clipboard, then opens a new chat |
 | `tap` | Finds a button or text by its label and taps it. It looks for a whole label first, then a line of one, then part of one. If several match, choose with `--nth` |
