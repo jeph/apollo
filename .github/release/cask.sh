@@ -7,7 +7,7 @@ if [[ $latest != "v$VERSION" ]]; then
   exit 0
 fi
 
-asset="apollo-v$VERSION-macos-universal.dmg"
+asset="apollo-v$VERSION-macos-arm64.dmg"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --pattern SHA256SUMS --dir "$work"

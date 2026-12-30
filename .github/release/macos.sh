@@ -7,8 +7,6 @@ plist="$app/Contents/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw "$plist")" = io.jeph.apollo
 test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION"
 test "$(plutil -extract CFBundleVersion raw "$plist")" = "$GITHUB_RUN_NUMBER"
-for arch in x86_64 arm64; do
-  lipo "$app/Contents/MacOS/Apollo" -verify_arch "$arch"
-done
+lipo "$app/Contents/MacOS/Apollo" -verify_arch arm64
 sed "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/io.jeph.apollo/g" macos/Runner/Release.entitlements > Release.entitlements
 ditto -c -k --keepParent "$app" ../Apollo.zip

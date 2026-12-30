@@ -30,7 +30,7 @@
 - `app/ios/` and `app/macos/` — Native Swift 6, complete concurrency checking and warnings as errors. From the repository root on macOS run
   - `bash dev/check-swift.sh` for strict `swift-format` and SwiftLint checks.
   - `bash dev/test-apple.sh` for both native test suites and the unsigned iOS release build.
-  - `(cd app && flutter build macos --release --flavor prod)` for the universal Mac app.
+  - `(cd app && flutter build macos --release --flavor prod)` for the Mac app.
 - `dev/` — Local test stack CLI with fake-LLM and fake-voice control (`apollo-dev`, Python, `uv`, `ruff`, `ty`):
   - `uv run ruff format --check`
   - `uv run ruff check`

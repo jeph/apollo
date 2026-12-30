@@ -4,7 +4,7 @@ set -euo pipefail
 cat > notes.md << EOF
 **Android** · Install the signed universal APK. The mapping file is for crash reports.
 
-**macOS** · Run \`brew install --cask jeph/tap/apollo\` for the latest release, or open this version's signed and notarized universal DMG and drag Apollo to Applications. Supports Apple silicon and Intel.
+**macOS** · Run \`brew install --cask jeph/tap/apollo\` for the latest release, or open this version's signed and notarized DMG and drag Apollo to Applications. Needs macOS 27 or later.
 
 **Windows x64** · Extract the entire ZIP and run \`apollo.exe\` inside the Apollo folder. The Windows executable is unsigned.
 

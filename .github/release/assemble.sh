@@ -2,7 +2,7 @@
 set -euo pipefail
 
 mkdir dist
-mv artifacts/notarized-*/Apollo.dmg "dist/apollo-v$VERSION-macos-universal.dmg"
+mv artifacts/notarized-*/Apollo.dmg "dist/apollo-v$VERSION-macos-arm64.dmg"
 mv artifacts/notarized-*/appcast.xml dist/appcast.xml
 mv artifacts/windows-*/Apollo.zip "dist/apollo-v$VERSION-windows-x64.zip"
 mv artifacts/signed-*/signed.apk "dist/apollo-v$VERSION.apk"

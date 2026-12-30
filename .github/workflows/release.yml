@@ -243,7 +243,7 @@ jobs:
           retention-days: 7
 
   macos:
-    name: Check Swift, test Apple targets and build universal macOS app
+    name: Check Swift, test Apple targets and build macOS app
     needs: version
     if: needs.version.outputs.version != ''
     runs-on: xcode-27
@@ -278,7 +278,7 @@ jobs:
   sign-macos:
     name: Sign and notarize Apollo and its disk image
     needs: [version, macos]
-    # GitHub is short of arm64 Macs, and signing a universal app works the same on Intel.
+    # GitHub is short of arm64 Macs, and signing works the same on Intel.
     runs-on: macos-26-intel
     environment: release
     timeout-minutes: 30

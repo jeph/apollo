@@ -78,7 +78,7 @@ The emoji syncs across devices and stays the same when you rename a chat. If the
 
 Apollo needs Android 17 or later. Download `apollo-v<version>.apk` from the [latest release](https://github.com/jeph/apollo/releases/latest) on your device. Open the file and tap **Install**. If Android prompts you, allow installs from the browser or file manager you used to open the APK. You can turn that permission off again afterward.
 
-If your relay is on your own network, Android blocks Apollo from reaching it at first. Open Android's **Settings → Apps → Apollo → Permissions → Nearby devices** and tap **Allow**.
+If your relay is on your own network, Android asks whether Apollo may use nearby devices when you pair. Tap **Allow**, or Apollo can't reach the relay. If you refused, open Android's **Settings → Apps → Apollo → Permissions → Nearby devices** and tap **Allow** there.
 
 When a daily check finds a new version, Apollo shows a one-time message in the app, even if Android notifications are off. Tap **View** to see the release notes. Purple dots on **Settings** and **Updates** stay visible while an update is available.
 
@@ -100,7 +100,7 @@ Connect your iPhone, select the `prod` scheme and your device in Xcode, then cho
 
 ### Desktop
 
-On macOS, install Apollo with [Homebrew](https://brew.sh/).
+Apollo needs macOS 27 or later, which only runs on Macs with Apple silicon. Install it with [Homebrew](https://brew.sh/).
 
 ```bash
 brew install --cask jeph/tap/apollo
@@ -108,7 +108,7 @@ brew install --cask jeph/tap/apollo
 
 You can also download Apollo from the [latest release](https://github.com/jeph/apollo/releases/latest).
 
-- **macOS** — Open `apollo-v<version>-macos-universal.dmg` and drag Apollo to Applications. The app is signed and notarized for Apple silicon and Intel Macs.
+- **macOS** — Open `apollo-v<version>-macos-arm64.dmg` and drag Apollo to Applications. The app is signed and notarized.
 - **Windows x64** — Extract the entire `apollo-v<version>-windows-x64.zip` archive and open `Apollo\apollo.exe`. Keep the DLLs and `data` folder beside it. Windows may show a SmartScreen warning because the executable is unsigned.
 
 Apollo checks GitHub daily while the desktop app is running. Open **Settings → Updates** or choose **Updates** on the pairing screen to check manually or change update settings.
