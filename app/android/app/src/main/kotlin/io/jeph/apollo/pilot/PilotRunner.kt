@@ -4,7 +4,6 @@ import io.jeph.apollo.control.PicturePoint
 import io.jeph.apollo.control.TouchManner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -59,17 +58,16 @@ internal class PilotRunner(
     private val finger = PilotFinger(picture, hands, canvas, now)
     private val board = InkBoard(canvas, reports)
     private val held = linkedSetOf<String>()
-    private val waiting = LinkedHashSet<String>()
+    private val queue = OrderQueue(now)
 
     /** What the user declined, along with everything that was ordered before they did. */
     private val declined = HashSet<String>()
-    private var batches = Channel<List<Order>>(Channel.UNLIMITED)
     private var worker: Job? = null
-    val isBusy get() = waiting.isNotEmpty()
+    val isBusy get() = queue.ids.isNotEmpty()
 
     fun start() {
         worker = scope.launch {
-            for (batch in batches) run(batch)
+            while (true) run(queue.next() ?: return@launch drop(Miss.OUTDATED))
         }
     }
 
@@ -81,20 +79,19 @@ internal class PilotRunner(
 
     fun take(orders: List<Order>) {
         if (orders.any { it.command == SkydiveCommand.CancelConfirm }) canvas.cancelConfirm()
-        waiting += orders.map { it.id }
-        batches.trySend(orders)
+        if (orders.any(queue::isOverruledBy)) drop(Miss.OUTDATED)
+        queue.add(orders)
     }
 
-    /** The user wants the screen: drops whatever hasn't been done yet. */
-    fun interrupt() {
+    /** The user wants the screen. */
+    fun interrupt() = drop(Miss.TAKEN_OVER)
+
+    /** Whatever hasn't been done yet. */
+    private fun drop(why: Miss) {
         worker?.cancel()
-        batches = Channel(Channel.UNLIMITED)
         letGo()
-        if (waiting.isNotEmpty()) {
-            val dropped = Verdict.Skipped(Miss.TAKEN_OVER)
-            reports.report(waiting.map { OrderResult(it, dropped) }, emptySet())
-        }
-        waiting.clear()
+        val dropped = queue.clear().map { OrderResult(it, Verdict.Skipped(why)) }
+        if (dropped.isNotEmpty()) reports.report(dropped, emptySet())
         declined.clear()
         start()
     }
@@ -119,7 +116,7 @@ internal class PilotRunner(
                 hasMissed -> Verdict.Skipped(Miss.EARLIER_FAILED)
                 else -> carryOut(order)
             }
-            waiting -= order.id
+            queue.finish(order.id)
             declined -= order.id
             hasMissed = hasMissed || verdict is Verdict.Missed
             // Skydive refuses to hear that a confirmed click was done. It sees that in the picture.
@@ -154,7 +151,7 @@ internal class PilotRunner(
 
         is SkydiveCommand.Sleep -> done {
             finger.rest(command.ms)
-            delay(command.ms.coerceIn(0, LONGEST_SLEEP_MS))
+            queue.pausing { delay(command.ms.coerceIn(0, LONGEST_SLEEP_MS)) }
         }
 
         is SkydiveCommand.Draw -> board.draw(command.ink)
@@ -163,7 +160,7 @@ internal class PilotRunner(
 
         SkydiveCommand.HangUp -> done { reports.hungUp() }
 
-        SkydiveCommand.Rest, SkydiveCommand.CancelConfirm -> null
+        SkydiveCommand.Stop, SkydiveCommand.CancelConfirm -> null
 
         is SkydiveCommand.Confirm -> confirm(command)
 
@@ -173,8 +170,8 @@ internal class PilotRunner(
     private suspend fun confirm(confirm: SkydiveCommand.Confirm): Miss? {
         finger.move(confirm.x, confirm.y)
         val movedBefore = finger.movedAt
-        val mayGoOn = canvas.confirm(confirm, finger.pointer)
-        if (!mayGoOn) declined += waiting
+        val mayGoOn = queue.pausing { canvas.confirm(confirm, finger.pointer) }
+        if (!mayGoOn) declined += queue.ids
         return when {
             !mayGoOn -> Miss.DECLINED
 

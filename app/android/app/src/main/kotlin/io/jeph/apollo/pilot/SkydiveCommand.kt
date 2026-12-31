@@ -39,7 +39,7 @@ internal sealed interface SkydiveCommand {
 
     data object HangUp : SkydiveCommand
 
-    data object Rest : SkydiveCommand
+    data object Stop : SkydiveCommand
 
     data class Unknown(val type: String) : SkydiveCommand
 }
@@ -53,6 +53,7 @@ internal enum class Miss(val code: String) {
     EARLIER_FAILED("earlier_failed"),
     FAILED("execution_failed"),
     INTERRUPTED("interrupted"),
+    OUTDATED("stale_context"),
     STALE("stale_input"),
     TAKEN_OVER("user_input"),
     UNSUPPORTED("unsupported_command")

@@ -124,6 +124,122 @@ class PilotRunnerTest {
         )
     }
 
+    @Test
+    fun shouldDropWhatHasWaitedTooLongAndThenCarryOutNewOrders() = runnerTest { runner ->
+        phone.takesMs = 2_000
+        listOf("a", "b", "c", "d").forEach {
+            runner.take(listOf(Order(it, null, SkydiveCommand.Type(it))))
+        }
+        testScheduler.advanceTimeBy(4_001)
+        runner.take(listOf(Order("new", null, SkydiveCommand.Type("new"))))
+        testScheduler.advanceTimeBy(2_001)
+
+        assertEquals(listOf("type a", "type b", "type new"), phone.log)
+        assertEquals(
+            listOf(
+                "a Done",
+                "b Done",
+                "c Skipped(why=OUTDATED)",
+                "d Skipped(why=OUTDATED)",
+                "new Done"
+            ),
+            reports.log
+        )
+    }
+
+    @Test
+    fun shouldNotCountTheTimeThatSkydiveWantsToWait() = runnerTest { runner ->
+        runner.take(listOf(Order("sleep", null, SkydiveCommand.Sleep(9_000))))
+        runner.take(listOf(Order("type", null, SkydiveCommand.Type("after"))))
+        testScheduler.advanceTimeBy(9_001)
+
+        assertEquals(listOf("sleep Done", "type Done"), reports.log)
+    }
+
+    @Test
+    fun shouldDropWhatWaitedTooLongAfterAPauseThatItArrivedIn() = runnerTest { runner ->
+        phone.takesMs = 4_000
+        runner.take(listOf(Order("sleep", null, SkydiveCommand.Sleep(9_000))))
+        runner.take(listOf(Order("slow", null, SkydiveCommand.Type("slow"))))
+        testScheduler.advanceTimeBy(8_000)
+        runner.take(listOf(Order("late", null, SkydiveCommand.Type("late"))))
+        testScheduler.advanceTimeBy(5_001)
+
+        assertEquals(listOf("sleep Done", "slow Done", "late Skipped(why=OUTDATED)"), reports.log)
+    }
+
+    @Test
+    fun shouldNotCountTheTimeThatTheUserTakesToConfirm() = runnerTest { runner ->
+        runner.take(listOf(Order("confirm", null, confirm)))
+        runner.take(listOf(Order("type", null, SkydiveCommand.Type("after"))))
+        testScheduler.advanceTimeBy(5_000)
+        canvas.answer.complete(true)
+        runCurrent()
+
+        assertEquals(listOf("TAP 642,936 642,936", "type after"), phone.log)
+    }
+
+    @Test
+    fun shouldHangUpAheadOfWhatWasOrderedLongBefore() = runnerTest { runner ->
+        phone.takesMs = 1_000
+        runner.take(listOf(Order("a", 0, SkydiveCommand.Type("a"))))
+        runner.take(listOf(Order("b", 0, SkydiveCommand.Type("b"))))
+        testScheduler.advanceTimeBy(500)
+        runner.take(listOf(Order("end", 1_001, SkydiveCommand.HangUp)))
+        runCurrent()
+
+        assertEquals(listOf("type a"), phone.log)
+        assertEquals(
+            listOf(
+                "a Skipped(why=OUTDATED)",
+                "b Skipped(why=OUTDATED)",
+                "hung up",
+                "end Done"
+            ),
+            reports.log
+        )
+    }
+
+    @Test
+    fun shouldFinishThePlanThatEndsWithHangingUp() = runnerTest { runner ->
+        phone.takesMs = 1_000
+        runner.take(listOf(Order("a", 0, SkydiveCommand.Type("a"))))
+        runner.take(listOf(Order("b", 0, SkydiveCommand.Press("enter"))))
+        runner.take(listOf(Order("end", 1_000, SkydiveCommand.HangUp)))
+        testScheduler.advanceTimeBy(2_001)
+
+        assertEquals(listOf("type a", "press enter"), phone.log)
+        assertEquals(listOf("a Done", "b Done", "hung up", "end Done"), reports.log)
+    }
+
+    @Test
+    fun shouldNotPressTheConfirmedPlaceOnceItWasStopped() = runnerTest { runner ->
+        runner.take(listOf(Order("confirm", 0, confirm)))
+        runCurrent()
+        runner.take(listOf(Order("stop", 2_000, SkydiveCommand.Stop)))
+        canvas.answer.complete(true)
+        runCurrent()
+
+        assertEquals(emptyList<String>(), phone.log)
+        assertEquals(listOf("confirm Skipped(why=OUTDATED)", "stop Done"), reports.log)
+    }
+
+    @Test
+    fun shouldLetGoOfADragThatWasStopped() = runnerTest { runner ->
+        runner.take(
+            listOf(
+                Order("grab", 0, SkydiveCommand.Grab),
+                Order("sleep", 0, SkydiveCommand.Sleep(5_000))
+            )
+        )
+        runCurrent()
+        runner.take(listOf(Order("stop", 2_000, SkydiveCommand.Stop)))
+        runner.take(listOf(Order("release", 0, SkydiveCommand.Release)))
+        runCurrent()
+
+        assertEquals(emptyList<String>(), phone.log)
+    }
+
     private val confirm =
         SkydiveCommand.Confirm(5_000, Step(642.0), Step(936.0), "send message")
 
@@ -210,7 +326,7 @@ class PilotRunnerTest {
                 SkydiveCommand.Release,
                 SkydiveCommand.Sleep(10),
                 SkydiveCommand.Type("hi"),
-                SkydiveCommand.Rest
+                SkydiveCommand.Stop
             )
         )
         testScheduler.advanceTimeBy(1_000)
@@ -221,9 +337,11 @@ class PilotRunnerTest {
     private class Phone : PilotHands {
         val log = mutableListOf<String>()
         var miss: Miss? = null
+        var takesMs = 0L
 
-        private fun note(what: String): Miss? {
+        private suspend fun note(what: String): Miss? {
             log += what
+            delay(takesMs)
             return miss
         }
 

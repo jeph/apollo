@@ -30,7 +30,7 @@ internal fun command(json: JSONObject): SkydiveCommand {
             "confirm" -> confirm(json)
             "confirm.cancel" -> SkydiveCommand.CancelConfirm
             "hangup" -> SkydiveCommand.HangUp
-            "stop" -> SkydiveCommand.Rest
+            "stop" -> SkydiveCommand.Stop
             else -> input(type, json) ?: SkydiveCommand.Unknown(type)
         }
     } catch (_: JSONException) {
