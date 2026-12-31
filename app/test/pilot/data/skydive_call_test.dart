@@ -67,6 +67,7 @@ void main() {
   Future<void> startAndGetReady() async {
     await start();
     phone
+      ..report(const PilotShared())
       ..report(const PilotConnected())
       ..receive(_created);
     await pumpEventQueue();
@@ -103,7 +104,6 @@ void main() {
 
     for (final (failure, end) in [
       (PilotPhoneFailure.controlOff, const MobileControlOff()),
-      (PilotPhoneFailure.screenRefused, const ScreenNotShared()),
       (PilotPhoneFailure.unavailable, const CallUnavailable()),
     ]) {
       test('should end when the phone says ${failure.name}', () async {
@@ -126,24 +126,39 @@ void main() {
       expect(phone.closings, 1);
     });
 
-    test('should leave time to answer the question of Android', () async {
-      final asking = Completer<PilotOffer>();
-      phone.onOpen = () => asking.future;
+    test('should connect while Android asks about the screen', () async {
       await start();
+      phone
+        ..report(const PilotConnected())
+        ..receive(_created);
+      await call.note('Searching the web');
       timers.elapse(const Duration(seconds: 59));
-
-      asking.complete((sdp: 'late', width: 720, height: 1600));
       await pumpEventQueue();
+      final early = [...events];
+
+      phone.report(const PilotShared());
       timers.elapse(const Duration(seconds: 2));
       await pumpEventQueue();
 
-      expect(events, isEmpty);
       expect(phone.answer, 'the answer');
+      expect([...early, ...phone.sent], isEmpty);
+      expect(events, const [CallReady()]);
+    });
+
+    test('should end when the user does not share the screen', () async {
+      await start();
+
+      await hear(const PilotRefused());
+
+      expect(events, const [CallEnded(ScreenNotShared())]);
+      expect(phone.closings, 1);
     });
 
     test('should give up when nobody answers that question', () async {
-      phone.onOpen = () => Completer<PilotOffer>().future;
       await start();
+      phone
+        ..report(const PilotConnected())
+        ..receive(_created);
 
       timers.elapse(const Duration(minutes: 1));
       await pumpEventQueue();
@@ -462,7 +477,7 @@ void main() {
       expect(events, const [CallReady(), CallEnded(HungUp())]);
     });
 
-    test('should give up on the question of Android', () async {
+    test('should give up on a phone that is still opening', () async {
       final asking = Completer<PilotOffer>();
       phone
         ..onOpen = (() => asking.future)

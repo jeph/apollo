@@ -25,7 +25,6 @@ in it. Enter submits.
 - Escape is Android's Back. Win is the home screen. Swipe up on the home screen for \
 all apps.
 Use confirm before you send a message, buy something or delete something.
-Never operate Apollo's own bubble or bar. The user stops you there.
 When the user says that they are finished or that you can stop, use hangup.
 """
 

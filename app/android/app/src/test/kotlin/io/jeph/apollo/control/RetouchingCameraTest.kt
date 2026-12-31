@@ -196,12 +196,13 @@ class RetouchingCameraTest {
         val parts = FakeParts(SHEET, KEYBOARD, MAIL)
 
         assertEquals(
-            Patch(BAR, listOf(Layer("window 1", fullScreen))),
-            parts.behind(BAR, since = 0)
-        )
-        assertEquals(
-            listOf("window 1", "window 3"),
-            parts.behind(MOVED_BAR, since = 0)?.layers?.map { it.frame }
+            listOf(
+                BAR to listOf("window 1"),
+                MOVED_BAR to listOf("window 1", "window 3")
+            ),
+            parts.behind(listOf(BAR, MOVED_BAR), since = 0).map { patch ->
+                patch.area to patch.layers.map { it.frame }
+            }
         )
     }
 
@@ -210,6 +211,6 @@ class RetouchingCameraTest {
         val parts = FakeParts(MAIL)
         parts.answers[1] = Shot.Secret
 
-        assertEquals(null, parts.behind(BAR, since = 0))
+        assertEquals(emptyList<Patch<String>>(), parts.behind(listOf(BAR), since = 0))
     }
 }

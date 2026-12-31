@@ -1,5 +1,6 @@
 package io.jeph.apollo.pilot
 
+import android.graphics.Bitmap
 import io.jeph.apollo.control.ScreenArea
 import java.nio.ByteBuffer
 
@@ -25,6 +26,15 @@ internal class VideoPicture(
     val u: ColorPlane,
     val v: ColorPlane
 )
+
+/** What Skydive sees at the [area] of its picture instead of Apollo. */
+internal class Cover(val area: ScreenArea, val bitmap: Bitmap) {
+    /** The same for a picture that isn't in graphics memory. */
+    val strip by lazy { Strip(area, bitmap.pixels()) }
+}
+
+internal fun Bitmap.pixels() = IntArray(width * height)
+    .also { getPixels(it, 0, width, 0, 0, width, height) }
 
 /** Part of a video picture. The [pixels] fill the [area], whose edges have to be even. */
 internal class Strip(private val area: ScreenArea, private val pixels: IntArray) {

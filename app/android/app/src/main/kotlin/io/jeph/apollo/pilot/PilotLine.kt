@@ -2,7 +2,6 @@ package io.jeph.apollo.pilot
 
 import android.content.Context
 import android.content.Intent
-import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.Looper
 import io.jeph.apollo.live.LoudnessMeter
@@ -23,10 +22,8 @@ import org.webrtc.RtpParameters
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver.RtpTransceiverDirection
 import org.webrtc.RtpTransceiver.RtpTransceiverInit
-import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
-import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoSource
 import org.webrtc.audio.JavaAudioDeviceModule
 
@@ -52,11 +49,14 @@ internal interface PilotLineListener {
     fun screenChanged()
 }
 
-/** The connection to Skydive: the screen and the microphone go out, orders come in. */
+/**
+ * The connection to Skydive: the screen and the microphone go out, orders come in. It connects at
+ * once, but Skydive sees and hears nothing before the user has agreed to [share]. Dart has to
+ * prepare the WebRTC library first, as doing it again would undo what Live needs.
+ */
 internal class PilotLine(
     context: Context,
-    consent: Intent,
-    picture: PictureFrame,
+    private val picture: PictureFrame,
     private val listener: PilotLineListener
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -66,45 +66,40 @@ internal class PilotLine(
     private val audioDevice: JavaAudioDeviceModule
     private val factory: PeerConnectionFactory
     private val egl = EglBase.create()
-    private val texture = SurfaceTextureHelper.create("Pilot screen", egl.eglBaseContext)
     private val screen: VideoSource
-    private val frames: ScreenFrames
+
+    /** What Skydive sees. */
+    val pictures: ScreenShare
     private val voice: AudioSource
     private val microphone: AudioTrack
-    private val capturer = ScreenCapturerAndroid(
-        consent,
-        object : MediaProjection.Callback() {
-            override fun onStop() = onMain(listener::closed)
-        }
-    )
     private val connection: PeerConnection
     private val channel: DataChannel
+    private var isShared = false
+    private var isMuted = false
     private var isClosed = false
 
     init {
-        PeerConnectionFactory.initialize(
-            PeerConnectionFactory.InitializationOptions.builder(context)
-                .createInitializationOptions()
-        )
         audioDevice = JavaAudioDeviceModule.builder(context)
             .setSamplesReadyCallback { meter.hear(it.data.samples()) }
             .createAudioDeviceModule()
         factory = PeerConnectionFactory.builder()
             .setAudioDeviceModule(audioDevice)
-            .setVideoEncoderFactory(ScreenEncoders())
+            .setVideoEncoderFactory(ScreenEncoders(egl.eglBaseContext))
             .createPeerConnectionFactory()
         voice = factory.createAudioSource(MediaConstraints())
         microphone = factory.createAudioTrack("microphone", voice)
+        microphone.setEnabled(false)
         screen = factory.createVideoSource(true)
         val configuration = PeerConnection.RTCConfiguration(emptyList())
         configuration.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+        configuration.bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
         configuration.continualGatheringPolicy =
             PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         connection = requireNotNull(factory.createPeerConnection(configuration, Watcher()))
         // Skydive expects them in this order.
         val _ = connection.addTransceiver(microphone, sending(RtpTransceiverDirection.SEND_RECV))
-        frames = ScreenFrames(screen.capturerObserver, texture.handler, listener::screenChanged)
-        sendScreen(picture)
+        sendScreen()
+        pictures = ScreenShare(context, egl, screen.capturerObserver, ShareWatcher())
         channel = connection.createDataChannel(
             "",
             DataChannel.Init().apply {
@@ -113,17 +108,17 @@ internal class PilotLine(
             }
         )
         channel.registerObserver(ChannelWatcher())
-        capturer.initialize(texture, context, frames)
-        try {
-            capturer.startCapture(picture.width, picture.height, FRAMES_PER_SECOND)
-        } catch (refusal: SecurityException) {
-            close()
-            throw refusal
-        }
         offer()
     }
 
-    private fun sendScreen(picture: PictureFrame) {
+    /** Returns false if Android refuses. */
+    fun share(consent: Intent): Boolean {
+        isShared = pictures.start(consent, picture, FRAMES_PER_SECOND)
+        useMicrophone()
+        return isShared
+    }
+
+    private fun sendScreen() {
         val sending = connection.addTransceiver(
             factory.createVideoTrack("screen", screen),
             sending(RtpTransceiverDirection.SEND_ONLY)
@@ -162,22 +157,20 @@ internal class PilotLine(
     }
 
     fun mute(isMuted: Boolean) {
-        microphone.setEnabled(!isMuted)
+        this.isMuted = isMuted
+        useMicrophone()
     }
 
-    fun cover(strip: Strip?) {
-        frames.strip = strip
-    }
+    private fun useMicrophone() = microphone.setEnabled(isShared && !isMuted)
 
     fun close() {
         if (isClosed) return
         isClosed = true
-        capturer.stopCapture()
-        capturer.dispose()
-        texture.dispose()
         channel.unregisterObserver()
         channel.dispose()
+        // Its encoder still reads pictures with the thread of the capturer.
         connection.dispose()
+        pictures.close()
         screen.dispose()
         voice.dispose()
         factory.dispose()
@@ -197,6 +190,12 @@ internal class PilotLine(
         override fun onCreateFailure(error: String?) = onMain(listener::closed)
 
         override fun onSetFailure(error: String?) = onMain(listener::closed)
+    }
+
+    private inner class ShareWatcher : ScreenShare.Listener {
+        override fun screenChanged() = listener.screenChanged()
+
+        override fun screenGone() = onMain(listener::closed)
     }
 
     private inner class ChannelWatcher : DataChannel.Observer {

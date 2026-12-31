@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.WindowManager
 import io.jeph.apollo.control.ControlledPhone
+import io.jeph.apollo.control.Pace
 import io.jeph.apollo.control.toScreenArea
 import io.jeph.apollo.overlay.ActionReceiver
 import kotlinx.coroutines.CoroutineScope
@@ -34,10 +35,9 @@ internal interface PilotSessionListener {
 /** What Apollo's own windows allow Pilot at the moment. */
 internal class Surroundings(val mayAct: () -> Boolean, val apollo: ApolloWindows)
 
-/** One session of Skydive, from the shared screen to its end. Main thread only. */
+/** One session of Skydive. It does nothing before the user has agreed to [share]. Main thread only. */
 internal class PilotSession(
     context: Context,
-    consent: Intent,
     private val phone: ControlledPhone,
     surroundings: Surroundings,
     private val scope: CoroutineScope,
@@ -47,37 +47,60 @@ internal class PilotSession(
     private val picture = PictureFrame.of(windows.maximumWindowMetrics.bounds.toScreenArea())
     private val overlay =
         PilotOverlay(phone.service, windows, picture, surroundings.apollo, this)
-    private val planner = PilotPlanner(phone.tools, surroundings.mayAct)
     private val hands = phone.hands(overlay.ownGesture)
-    private val tools = PilotTools(phone.tools, hands, planner)
+    private val tools = PilotTools(phone.tools, hands, surroundings.mayAct)
     private val runner = PilotRunner(
         scope,
         picture,
         PilotPhone(
-            phone.tools,
             hands,
-            planner,
             FieldKeystrokes(phone.service),
             picture,
-            overlay
+            overlay,
+            PilotReach(
+                overlay::display,
+                surroundings.mayAct,
+                awaitRest = { phone.tools.activity.settle(Pace.SCROLL) },
+                SystemClock::uptimeMillis
+            )
         ),
         overlay,
         Reports(),
         System::currentTimeMillis
     )
-    private val behindBar = BehindBar(
+    private val behindApollo = BehindApollo(
         phone.camera,
         picture,
         overlay::display,
-        bar = { overlay.barReach?.toScreenArea()?.takeIf { surroundings.mayAct() } },
-        onSeen = { line.cover(it) }
+        hiding = { if (surroundings.mayAct()) overlay.hiding else emptyList() },
+        onSeen = { line.pictures.cover(it) }
     )
-    private val line: PilotLine = PilotLine(context, consent, picture, Skydive())
+    private val line: PilotLine = PilotLine(context, picture, Skydive())
+    private var isConnected = false
+    private var isWorking = false
+    var isShared = false
+        private set
     private val screenOff =
         ActionReceiver(phone.service, Intent.ACTION_SCREEN_OFF, onAction = ::onStop)
 
     init {
         screenOff.register()
+    }
+
+    /** Returns false if Android refuses. */
+    fun share(consent: Intent): Boolean {
+        isShared = line.share(consent)
+        if (isShared) begin()
+        return isShared
+    }
+
+    private fun begin() {
+        if (isWorking || !isShared || !isConnected) return
+        isWorking = true
+        phone.control.pictures.watchForControl(true)
+        if (!overlay.open()) return listener.ended("closed")
+        runner.start()
+        val _ = behindApollo.watch(scope)
     }
 
     fun accept(answer: String) = line.accept(answer)
@@ -121,6 +144,7 @@ internal class PilotSession(
         override fun report(results: List<OrderResult>, held: Set<String>) {
             val seconds = SystemClock.elapsedRealtimeNanos() / NS_PER_SECOND
             send(resultsEvent(results, held, seconds))
+            line.pictures.await()
         }
 
         override fun acts() = overlay.castMagic()
@@ -131,18 +155,12 @@ internal class PilotSession(
     }
 
     private inner class Skydive : PilotLineListener {
-        private var isOpen = false
-
         override fun offered(sdp: String) = listener.offered(sdp, picture)
 
         override fun connected() {
-            if (isOpen) return listener.tell("connected")
-            isOpen = true
-            phone.control.pictures.watchForControl(true)
-            if (!overlay.open()) return listener.ended("closed")
-            runner.start()
-            val _ = behindBar.watch(scope)
+            isConnected = true
             listener.tell("connected")
+            begin()
         }
 
         override fun interrupted() = listener.tell("interrupted")
@@ -151,7 +169,7 @@ internal class PilotSession(
 
         override fun heard(level: Float) = listener.tell("level", level.toDouble())
 
-        override fun screenChanged() = behindBar.screenChanged()
+        override fun screenChanged() = behindApollo.screenChanged()
 
         override fun received(message: String) {
             val event = try {
@@ -184,6 +202,7 @@ internal class PilotSession(
             val _ = scope.launch {
                 val answer = tools.use(name, argument.orEmpty())
                 send(toolResultEvent(event.optString("call_id"), answer))
+                line.pictures.await()
             }
         }
     }

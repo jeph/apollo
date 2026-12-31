@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.RectF
+import android.hardware.input.InputManager
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
@@ -42,6 +44,12 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     /** How much it can draw on above that centre. */
     protected open val headroom get() = DOCK_INSET
     val dragged get() = dock.dragging
+
+    /** Where it can draw on the display right now. */
+    val drawnArea get() = window.drawnArea
+
+    /** Whether other apps get the touches on it. For that, Android wants it to be see-through. */
+    var letsTouchesPass by window::letsTouchesPass
 
     /** The bubble was docked, or the user started to drag it. */
     protected open fun onPlaced() = Unit
@@ -256,6 +264,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     /** Only as big as the bubble, except while that moves fast. */
     private inner class DockWindow {
         private val windows = requireNotNull(context.getSystemService(WindowManager::class.java))
+        private val touches = requireNotNull(context.getSystemService(InputManager::class.java))
         private val params = floatingWindow().apply {
             // Lets the bubble and its hat reach out of the safe area.
             flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
@@ -279,6 +288,22 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
                 screen.left + params.x + centerX * density,
                 screen.top + params.y + centerY * density
             )
+
+        val drawnArea
+            get() = with(spot) {
+                val side = reach * density
+                RectF(x - side, y - above, x + side, y + below)
+            }
+
+        var letsTouchesPass = false
+            set(value) {
+                field = value
+                val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                params.flags =
+                    if (value) params.flags or flag else params.flags and flag.inv()
+                params.alpha = if (value) touches.maximumObscuringOpacityForTouch else 1f
+                if (parent != null) windows.updateViewLayout(this@DockedBubble, params)
+            }
 
         fun measureScreen() {
             screen = windows.safeArea()

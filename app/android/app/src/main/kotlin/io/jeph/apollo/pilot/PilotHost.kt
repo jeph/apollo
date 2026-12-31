@@ -4,15 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
-import android.util.Log
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.overlay.ApolloApplication
-import io.jeph.apollo.overlay.boundsOnScreen
 import kotlinx.coroutines.MainScope
-
-private const val TAG = "PilotHost"
 
 internal class PilotHost(private val app: ApolloApplication) : PilotSessionListener {
     private var channel: MethodChannel? = null
@@ -20,6 +16,7 @@ internal class PilotHost(private val app: ApolloApplication) : PilotSessionListe
     private var consent: Intent? = null
     private var session: PilotSession? = null
     val isOn get() = session != null
+    val isShared get() = session?.isShared == true
 
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "apollo/pilot").also {
@@ -35,7 +32,7 @@ internal class PilotHost(private val app: ApolloApplication) : PilotSessionListe
 
     /** Android or Mobile control ended it. */
     fun end() {
-        if (session != null || opening != null) ended("closed")
+        if (isOn) ended("closed")
     }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
@@ -51,18 +48,22 @@ internal class PilotHost(private val app: ApolloApplication) : PilotSessionListe
     }
 
     private fun open(reply: MethodChannel.Result) {
-        if (app.control.phone == null) return reply.refuse("controlOff")
-        if (opening != null || isOn) return reply.refuse("unavailable")
+        val phone = app.control.phone ?: return reply.refuse("controlOff")
+        if (isOn) return reply.refuse("unavailable")
         opening = reply
+        // Connects while the user reads Android's question.
+        val asking = PilotSession(app, phone, app.surroundings(), MainScope(), this)
+        session = asking
         val isAsking = app.askForScreen { grant ->
-            if (opening !== reply) return@askForScreen
+            if (session !== asking) return@askForScreen
             consent = grant
-            when {
-                grant == null -> refuse("screenRefused")
-                !PilotService.start(app) -> refuse("unavailable")
+            if (grant == null) {
+                tell("refused")
+                return@askForScreen close()
             }
+            if (!PilotService.start(app)) ended("closed")
         }
-        if (!isAsking) refuse("unavailable")
+        if (!isAsking) close()
     }
 
     /** Returns whether to keep the service. */
@@ -70,8 +71,8 @@ internal class PilotHost(private val app: ApolloApplication) : PilotSessionListe
         val grant = consent
         consent = null
         if (grant != null) {
-            session = if (isInForeground) app.startPilot(grant, this) else null
-            if (!isOn) refuse("unavailable")
+            val isShared = isInForeground && session?.share(grant) == true
+            if (isShared) tell("shared") else ended("closed")
         }
         return isOn
     }
@@ -119,27 +120,9 @@ private fun ApolloApplication.askForScreen(onAnswer: (Intent?) -> Unit): Boolean
     }
 }
 
-/** Returns null if Android or Mobile control doesn't allow it any more. */
-private fun ApolloApplication.startPilot(
-    grant: Intent,
-    listener: PilotSessionListener
-): PilotSession? {
-    val phone = control.phone ?: return null
-    return try {
-        PilotSession(this, grant, phone, surroundings(), MainScope(), listener)
-    } catch (error: SecurityException) {
-        Log.w(TAG, "Android doesn't share the screen", error)
-        null
-    }
-}
-
 private fun ApolloApplication.surroundings() = Surroundings(
     mayAct = {
         assistant.openSheet == null && control.phone?.tools?.ports?.presence?.isAway == true
     },
-    apollo = ApolloWindows(
-        bubbles = { assistant.floatingBubbles.map { it.boundsOnScreen } },
-        isSheetOpen = { assistant.openSheet != null },
-        magic = BubbleMagic(assistant.bubble) { assistant.orb }
-    )
+    apollo = FloatingWindows(assistant)
 )

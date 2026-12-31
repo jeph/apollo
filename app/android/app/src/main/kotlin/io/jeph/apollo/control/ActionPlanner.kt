@@ -26,7 +26,7 @@ internal class ActionPlanner(private val apps: DeviceApps) {
             is AndroidAction.Perform -> perform(action, now, seen)
         }
 
-    private suspend fun openApp(action: AndroidAction.OpenApp): Plan {
+    suspend fun openApp(action: AndroidAction.OpenApp): Plan {
         val installed = apps.launchable()
         return when (val match = matchApp(action.name, installed)) {
             is AppMatch.Found -> {
@@ -40,7 +40,7 @@ internal class ActionPlanner(private val apps: DeviceApps) {
         }
     }
 
-    private suspend fun openLink(action: AndroidAction.OpenLink): Plan {
+    suspend fun openLink(action: AndroidAction.OpenLink): Plan {
         val link = parseSafeLink(action.link) ?: refuse(AndroidControlError.FORBIDDEN, UNSAFE_LINK)
         return when (val handler = apps.handling(link)) {
             is LinkHandler.App ->

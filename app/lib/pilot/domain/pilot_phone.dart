@@ -8,7 +8,6 @@ typedef PilotOffer = ({String sdp, int width, int height});
 enum PilotPhoneFailure implements Exception, LoggableError {
   /// Apollo's accessibility service is off.
   controlOff,
-  screenRefused,
   unavailable;
 
   @override
@@ -17,6 +16,13 @@ enum PilotPhoneFailure implements Exception, LoggableError {
 
 @immutable
 sealed class const PilotEvent();
+
+/// The user lets Skydive see the screen. Before that, it can't see, hear or do
+/// anything.
+final class const PilotShared() extends PilotEvent;
+
+/// The user keeps the screen to themselves.
+final class const PilotRefused() extends PilotEvent;
 
 /// Also reported when an interrupted connection is back.
 final class const PilotConnected() extends PilotEvent;
@@ -63,7 +69,8 @@ abstract interface class PilotPhone() {
   /// Drops what happens while nobody listens.
   Stream<PilotEvent> get events;
 
-  /// Android first asks the user whether to share the screen.
+  /// Android asks the user meanwhile whether to share the screen. The answer
+  /// comes as [PilotShared] or [PilotRefused].
   Future<PilotOffer> open();
 
   Future<void> accept(String answer);

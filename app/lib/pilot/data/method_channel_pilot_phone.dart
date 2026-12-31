@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:apollo/pilot/domain/pilot_phone.dart';
 import 'package:flutter/services.dart';
 
-final class MethodChannelPilotPhone(final MethodChannel _channel)
-    implements PilotPhone {
+final class MethodChannelPilotPhone(
+  final MethodChannel _channel, {
+
+  /// The device's side of the call needs it.
+  required final Future<void> Function() _prepareWebRtc,
+}) implements PilotPhone {
   this {
     _channel.setMethodCallHandler(_receive);
   }
@@ -15,15 +19,18 @@ final class MethodChannelPilotPhone(final MethodChannel _channel)
   Stream<PilotEvent> get events => _events.stream;
 
   @override
-  Future<PilotOffer> open() async => switch (await _invoke('open')) {
-    {
-      'sdp': final String sdp,
-      'width': final int width,
-      'height': final int height,
-    } =>
-      (sdp: sdp, width: width, height: height),
-    _ => throw PilotPhoneFailure.unavailable,
-  };
+  Future<PilotOffer> open() async {
+    await _prepareWebRtc();
+    return switch (await _invoke('open')) {
+      {
+        'sdp': final String sdp,
+        'width': final int width,
+        'height': final int height,
+      } =>
+        (sdp: sdp, width: width, height: height),
+      _ => throw PilotPhoneFailure.unavailable,
+    };
+  }
 
   @override
   Future<void> accept(String answer) => _invoke('accept', answer);
@@ -39,6 +46,8 @@ final class MethodChannelPilotPhone(final MethodChannel _channel)
 
   Future<void> _receive(MethodCall call) async {
     final event = switch ((call.method, call.arguments)) {
+      ('shared', _) => const PilotShared(),
+      ('refused', _) => const PilotRefused(),
       ('connected', _) => const PilotConnected(),
       ('interrupted', _) => const PilotInterrupted(),
       ('closed', _) => const PilotClosed(),

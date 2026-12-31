@@ -28,7 +28,10 @@ void main() {
 
     setUp(() {
       calls = [];
-      phone = MethodChannelPilotPhone(channel);
+      phone = MethodChannelPilotPhone(
+        channel,
+        prepareWebRtc: () async => calls.add(('prepareWebRtc', null)),
+      );
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       addTearDown(() => channel.setMethodCallHandler(null));
     });
@@ -37,7 +40,7 @@ void main() {
       answer(() => {'sdp': 'the offer', 'width': 720, 'height': 1600});
 
       expect(await phone.open(), (sdp: 'the offer', width: 720, height: 1600));
-      expect(calls, [('open', null)]);
+      expect(calls, [('prepareWebRtc', null), ('open', null)]);
     });
 
     test('should pass every command on', () async {
@@ -58,7 +61,6 @@ void main() {
 
     for (final (code, failure) in [
       ('controlOff', PilotPhoneFailure.controlOff),
-      ('screenRefused', PilotPhoneFailure.screenRefused),
       ('unavailable', PilotPhoneFailure.unavailable),
       ('somethingNew', PilotPhoneFailure.unavailable),
     ]) {
@@ -74,6 +76,8 @@ void main() {
       final subscription = phone.events.listen(events.add);
       addTearDown(subscription.cancel);
 
+      await android('shared');
+      await android('refused');
       await android('connected');
       await android('interrupted');
       await android('message', '{"type":"session.created"}');
@@ -84,6 +88,8 @@ void main() {
       await android('closed');
 
       expect(events, const [
+        PilotShared(),
+        PilotRefused(),
         PilotConnected(),
         PilotInterrupted(),
         PilotMessage('{"type":"session.created"}'),

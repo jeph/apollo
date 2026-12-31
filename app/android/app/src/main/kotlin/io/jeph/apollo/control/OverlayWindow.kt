@@ -38,6 +38,9 @@ internal class OverlayWindow(
     private val content: View? get() = frame.getChildAt(0)
     private var onSettled: (() -> Unit)? = null
 
+    /** Whether the screen shows the window in its place. */
+    private var isSettled = false
+
     /** Room above and below the box, in which it slides across the edge of the screen. */
     private var margin = 0
     private var isEntering = false
@@ -93,23 +96,21 @@ internal class OverlayWindow(
         } else {
             windows.updateViewLayout(frame, params)
         }
-        awaitSettling()
+        isSettled = false
+        frame.afterFrames(LATCHING_FRAMES) { if (box === place) settle() }
         frame.limitTouchesTo(Rect(0, margin, place.width, margin + place.height))
     }
 
     /** Calls [action] once the screen shows the window in its place, unless it is hidden first. */
     fun whenSettled(action: () -> Unit) {
-        onSettled = action
-        awaitSettling()
+        if (isSettled) action() else onSettled = action
     }
 
-    private fun awaitSettling() {
-        val action = onSettled ?: return
-        frame.afterFrames(LATCHING_FRAMES) {
-            if (onSettled !== action) return@afterFrames
-            onSettled = null
-            action()
-        }
+    private fun settle() {
+        isSettled = true
+        val action = onSettled
+        onSettled = null
+        action?.invoke()
     }
 
     override fun slideIn(fromEdge: Boolean) {
@@ -152,6 +153,7 @@ internal class OverlayWindow(
 
     override fun remove() {
         onSettled = null
+        isSettled = false
         isEntering = false
         content?.animate()?.cancel()
         if (box != null) windows.removeViewImmediate(frame)

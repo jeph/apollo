@@ -60,6 +60,7 @@ import 'package:apollo/live/data/rpc_call_starter.dart';
 import 'package:apollo/live/data/rpc_live_setup.dart';
 import 'package:apollo/live/data/rpc_telling_judge.dart';
 import 'package:apollo/live/data/shared_preferences_live_preferences.dart';
+import 'package:apollo/live/data/web_rtc_library.dart';
 import 'package:apollo/live/data/web_rtc_voice_line.dart';
 import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_settings.dart';
@@ -380,6 +381,7 @@ Future<void> main() async {
     );
     final pilotPhone = MethodChannelPilotPhone(
       const MethodChannel('apollo/pilot'),
+      prepareWebRtc: prepareWebRtc,
     );
     String language() => PlatformDispatcher.instance.locale.toLanguageTag();
     Future<String?> timeZone() =>

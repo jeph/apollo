@@ -1,11 +1,10 @@
 package io.jeph.apollo.pilot
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.InputMethod
 import android.os.SystemClock
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
-import io.jeph.apollo.control.isPasswordInput
+import io.jeph.apollo.control.ServiceKeyboard
 
 private val KEY_CODES = mapOf(
     "backspace" to KeyEvent.KEYCODE_DEL,
@@ -23,7 +22,7 @@ private val KEY_CODES = mapOf(
 /** Presses keys in the text field that has the cursor. */
 internal class FieldKeystrokes(private val service: AccessibilityService) : Keystrokes {
     override fun press(key: String, held: Set<String>): Boolean {
-        val input = field()
+        val input = service.inputMethod?.currentInputConnection
         val code = KEY_CODES[key] ?: characterCode(key)
         if (input == null || code == null) return false
         val state = held.fold(0) { state, modifier -> state or modifier.metaState }
@@ -34,11 +33,16 @@ internal class FieldKeystrokes(private val service: AccessibilityService) : Keys
         return true
     }
 
-    /** Null without a cursor and in password fields. */
-    private fun field(): InputMethod.AccessibilityInputConnection? {
-        val method = service.inputMethod
-        val type = method?.currentInputEditorInfo?.inputType ?: return null
-        return method.currentInputConnection.takeUnless { isPasswordInput(type) }
+    override fun type(text: String) = withKeyboard { enter(text, replacedLength = null) }
+
+    override fun enter() = withKeyboard { send() }
+
+    private inline fun withKeyboard(use: ServiceKeyboard.() -> Unit): Boolean {
+        val editor = service.inputMethod?.currentInputEditorInfo
+        val input = service.inputMethod?.currentInputConnection
+        if (editor == null || input == null) return false
+        ServiceKeyboard(input, editor).use()
+        return true
     }
 
     private fun characterCode(key: String): Int? = key.singleOrNull()?.let { character ->

@@ -148,8 +148,10 @@ dependencies {
     implementation("androidx.appcompat:appcompat-resources:1.8.0")
     implementation("androidx.core:core:1.20.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    // Only for compiling. flutter_webrtc brings the version that runs.
-    compileOnly("io.github.webrtc-sdk:android:150.7871.10")
+    // Only for compiling and tests. flutter_webrtc brings the version that runs.
+    val webRtc = "io.github.webrtc-sdk:android:150.7871.10"
+    compileOnly(webRtc)
+    testImplementation(webRtc)
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")

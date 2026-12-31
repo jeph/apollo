@@ -1,108 +1,112 @@
 package io.jeph.apollo.pilot
 
+import android.graphics.Matrix
 import android.os.Handler
+import android.os.SystemClock
 import org.webrtc.CapturerObserver
-import org.webrtc.JavaI420Buffer
+import org.webrtc.TextureBufferImpl
 import org.webrtc.VideoFrame
-import org.webrtc.YuvHelper
-
-private const val SHORTEST_GAP_NS = 60_000_000L
-private const val REPEAT_MS = 200L
 
 /**
  * Android only sends a picture when the screen changes, but Skydive waits for the next one before
- * it goes on. This repeats the latest picture while nothing changes. Runs on the thread of
- * [handler], which has to be the capturer's.
+ * it goes on. This repeats the latest picture while nothing changes, and skips some while much
+ * does. Runs on the thread of [handler], which has to be the capturer's.
  */
 internal class ScreenFrames(
     private val to: CapturerObserver,
     private val handler: Handler,
+    private val painter: ScreenPainter,
     private val onChange: () -> Unit
 ) : CapturerObserver {
-    /** Goes over every picture. */
-    @Volatile var strip: Strip? = null
-    private var latest: VideoFrame.I420Buffer? = null
-    private var sentAt = 0L
-    private var isUnsent = false
-    private val tick = object : Runnable {
-        override fun run() {
-            send()
-            handler.postDelayed(this, REPEAT_MS)
+    private val times = SendTimes()
+    private val tick = Runnable(::send)
+    private var covers = emptyList<Cover>()
+
+    /** Android's texture, which always holds the latest picture. */
+    private var screen: VideoFrame.TextureBuffer? = null
+    private var painted: VideoFrame.Buffer? = null
+    private var isOutdated = false
+
+    /** From now on these go over every picture. On any thread. */
+    fun cover(covers: List<Cover>) {
+        handler.post {
+            if (this.covers == covers) return@post
+            this.covers = covers
+            changed()
         }
     }
 
-    override fun onCapturerStarted(success: Boolean) {
-        to.onCapturerStarted(success)
-        if (success) handler.postDelayed(tick, REPEAT_MS)
+    /** Skydive waits for the next picture. On any thread. */
+    fun await() {
+        handler.post {
+            times.awaited(SystemClock.uptimeMillis())
+            schedule()
+        }
     }
+
+    override fun onCapturerStarted(success: Boolean) = to.onCapturerStarted(success)
 
     override fun onCapturerStopped() {
         handler.removeCallbacks(tick)
-        latest?.release()
-        latest = null
+        screen = null
+        painted?.release()
+        painted = null
+        painter.close()
         to.onCapturerStopped()
     }
 
     override fun onFrameCaptured(frame: VideoFrame) {
-        val picture = frame.buffer.toI420() ?: return
-        latest?.release()
-        latest = picture
+        screen = (frame.buffer as TextureBufferImpl).lasting()
         onChange()
-        val gap = System.nanoTime() - sentAt
-        if (gap >= SHORTEST_GAP_NS) {
-            send()
-        } else if (!isUnsent) {
-            isUnsent = true
-            handler.postDelayed(::sendUnsent, (SHORTEST_GAP_NS - gap) / NS_PER_MS + 1)
-        }
+        changed()
     }
 
-    private fun sendUnsent() {
-        if (isUnsent) send()
+    private fun changed() {
+        isOutdated = true
+        times.changed(SystemClock.uptimeMillis())
+        schedule()
+    }
+
+    private fun schedule() {
+        if (screen == null) return
+        handler.removeCallbacks(tick)
+        val wait = times.dueAt - SystemClock.uptimeMillis()
+        if (wait > 0) handler.postDelayed(tick, wait) else send()
     }
 
     private fun send() {
-        val picture = latest ?: return
-        isUnsent = false
-        sentAt = System.nanoTime()
-        val frame = VideoFrame(picture.under(strip), 0, sentAt)
+        val screen = screen ?: return
+        if (isOutdated) repaint(screen)
+        val now = SystemClock.uptimeMillis()
+        times.sent(now)
+        if (isOutdated) times.changed(now)
+        painted?.let(::pass)
+        schedule()
+    }
+
+    private fun repaint(screen: VideoFrame.TextureBuffer) {
+        val picture = painter.paint(screen, covers) ?: return
+        painted?.release()
+        painted = picture
+        isOutdated = false
+    }
+
+    private fun pass(picture: VideoFrame.Buffer) {
+        picture.retain()
+        val frame = VideoFrame(picture, 0, System.nanoTime())
         to.onFrameCaptured(frame)
         frame.release()
     }
-
-    private companion object {
-        const val NS_PER_MS = 1_000_000L
-    }
 }
 
-/** A copy, as the picture has to stay whole for when the [strip] is somewhere else. */
-private fun VideoFrame.I420Buffer.under(strip: Strip?): VideoFrame.I420Buffer {
-    if (strip == null) return also { it.retain() }
-    val copy = JavaI420Buffer.allocate(width, height)
-    YuvHelper.I420Copy(
-        dataY,
-        strideY,
-        dataU,
-        strideU,
-        dataV,
-        strideV,
-        copy.dataY,
-        copy.strideY,
-        copy.dataU,
-        copy.strideU,
-        copy.dataV,
-        copy.strideV,
-        width,
-        height
-    )
-    strip.cover(copy.planes())
-    return copy
-}
-
-private fun VideoFrame.I420Buffer.planes() = VideoPicture(
+/** The capturer reuses the texture on this thread, so it can still be read once it is released. */
+private fun TextureBufferImpl.lasting() = TextureBufferImpl(
     width,
     height,
-    ColorPlane(dataY, strideY),
-    ColorPlane(dataU, strideU),
-    ColorPlane(dataV, strideV)
+    type,
+    textureId,
+    Matrix(transformMatrix),
+    toI420Handler,
+    yuvConverter,
+    Runnable {}
 )

@@ -1,0 +1,127 @@
+package io.jeph.apollo.pilot
+
+import io.jeph.apollo.control.AndroidKey
+import io.jeph.apollo.control.Attempt
+import io.jeph.apollo.control.Deed
+import io.jeph.apollo.control.PicturePoint
+import io.jeph.apollo.control.ScreenArea
+import io.jeph.apollo.control.ScreenPoint
+import io.jeph.apollo.control.TouchManner
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PilotPhoneTest {
+    private class Field : Keystrokes {
+        val log = mutableListOf<String>()
+        var hasCursor = { true }
+
+        private fun note(what: String) = hasCursor().also { if (it) log += what }
+
+        override fun press(key: String, held: Set<String>) =
+            note("press ${(held + key).joinToString("+")}")
+
+        override fun type(text: String) = note("type $text")
+
+        override fun enter() = note("enter")
+    }
+
+    private val deeds = mutableListOf<Deed>()
+    private val field = Field()
+    private var mayAct = true
+    private var isInTheWay = false
+
+    private fun TestScope.phone() = PilotPhone(
+        hands = {
+            deeds += it
+            Attempt.Done
+        },
+        field,
+        PictureFrame(width = 100, height = 200),
+        room = { _, touch -> if (isInTheWay) Miss.BLOCKED else touch() },
+        PilotReach(
+            display = { ScreenArea(0, 0, 200, 400) },
+            mayAct = { mayAct },
+            awaitRest = {},
+            now = { currentTime }
+        )
+    )
+
+    private suspend fun PilotPhone.tap() =
+        touch(PicturePoint(10, 20), PicturePoint(10, 20), TouchManner.TAP)
+
+    @Test
+    fun shouldTouchTheDisplayWhereSkydivePointsInItsPicture() = runTest {
+        assertEquals(null, phone().tap())
+
+        val place = ScreenPoint(21, 41)
+        assertEquals(listOf(Deed.Touch(place, place, TouchManner.TAP)), deeds)
+        assertEquals(0, currentTime)
+    }
+
+    @Test
+    fun shouldNotTouchWhatStaysInTheWay() = runTest {
+        isInTheWay = true
+
+        assertEquals(Miss.BLOCKED, phone().tap())
+        assertEquals(emptyList<Deed>(), deeds)
+    }
+
+    @Test
+    fun shouldDoNothingWhileApolloIsOpen() = runTest {
+        mayAct = false
+        val phone = phone()
+
+        val misses = listOf(
+            phone.tap(),
+            phone.type("Olá"),
+            phone.press("escape", emptySet()),
+            phone.press("a", setOf("ctrl"))
+        )
+
+        assertEquals(List(4) { Miss.BLOCKED }, misses)
+        assertEquals(emptyList<Any>(), deeds + field.log)
+    }
+
+    @Test
+    fun shouldPressKeysWhereTheyBelong() = runTest {
+        val phone = phone()
+
+        phone.press("escape", emptySet())
+        phone.press("é", emptySet())
+        phone.press("enter", emptySet())
+        phone.press("a", setOf("ctrl"))
+
+        assertEquals(listOf(Deed.Press(AndroidKey.BACK)), deeds)
+        assertEquals(listOf("type é", "enter", "press ctrl+a"), field.log)
+    }
+
+    @Test
+    fun shouldTypeAtOnceUnlessATapMayStillMoveTheCursor() = runTest {
+        val phone = phone()
+
+        phone.type("one")
+        val untouched = currentTime
+        phone.tap()
+        phone.type("two")
+
+        assertEquals(0L to 250L, untouched to currentTime)
+        assertEquals(listOf("type one", "type two"), field.log)
+    }
+
+    @Test
+    fun shouldWaitForTheCursorButNotForever() = runTest {
+        val phone = phone()
+        field.hasCursor = { currentTime >= 300 }
+        val late = phone.type("Lisbon")
+        field.hasCursor = { false }
+        val never = phone.type("Porto")
+
+        assertEquals(null to Miss.FAILED, late to never)
+        assertEquals(listOf("type Lisbon"), field.log)
+    }
+}

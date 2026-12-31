@@ -86,7 +86,7 @@ internal class ServiceField(
         withContext(reading) { node.performAction(action.id, arguments) }
 }
 
-private class ServiceKeyboard(
+internal class ServiceKeyboard(
     private val input: InputMethod.AccessibilityInputConnection,
     private val editor: EditorInfo
 ) : FieldKeyboard {

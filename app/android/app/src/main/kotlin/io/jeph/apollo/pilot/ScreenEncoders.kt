@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.util.Log
 import java.io.IOException
 import java.nio.ByteBuffer
+import org.webrtc.EglBase
 import org.webrtc.EncodedImage
 import org.webrtc.HardwareVideoEncoderFactory
 import org.webrtc.VideoCodecInfo
@@ -30,16 +31,28 @@ private val BASELINE = mapOf(
     "packetization-mode" to "1"
 )
 
-/** Skydive only takes H.264, which WebRTC leaves to the device. Emulators do it in software. */
-internal class ScreenEncoders : VideoEncoderFactory {
-    private val hardware = HardwareVideoEncoderFactory(null, false, false)
-    private val offered = hardware.supportedCodecs.filter { it.name == H264 }
+/**
+ * Skydive only takes H.264, which WebRTC leaves to the device. The video chip ideally reads the
+ * pictures straight from graphics memory. Without such a chip, as in emulators, software does it.
+ */
+internal class ScreenEncoders(graphics: EglBase.Context) : VideoEncoderFactory {
+    private val fromGraphics = HardwareVideoEncoderFactory(graphics, false, false)
+    private val fromMemory = HardwareVideoEncoderFactory(null, false, false)
+    private val offered = fromMemory.supportedCodecs.filter { it.name == H264 }
         .ifEmpty { listOf(VideoCodecInfo(H264, BASELINE, emptyList())) }
 
     override fun getSupportedCodecs(): Array<VideoCodecInfo> = offered.toTypedArray()
 
-    override fun createEncoder(info: VideoCodecInfo): VideoEncoder? =
-        if (info.name == H264) hardware.createEncoder(info) ?: SoftwareEncoder() else null
+    override fun createEncoder(info: VideoCodecInfo): VideoEncoder? {
+        if (info.name != H264) return null
+        return FallbackEncoder(
+            listOf(
+                { fromGraphics.createEncoder(info) },
+                { fromMemory.createEncoder(info) },
+                ::SoftwareEncoder
+            )
+        )
+    }
 }
 
 private class SoftwareEncoder : VideoEncoder {

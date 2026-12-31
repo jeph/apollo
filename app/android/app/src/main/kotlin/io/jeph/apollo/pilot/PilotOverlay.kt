@@ -1,7 +1,6 @@
 package io.jeph.apollo.pilot
 
 import android.content.Context
-import android.graphics.Rect
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.WindowManager
@@ -9,6 +8,7 @@ import android.widget.FrameLayout
 import io.jeph.apollo.R
 import io.jeph.apollo.control.ControlOverlay
 import io.jeph.apollo.control.ControlOverlayListener
+import io.jeph.apollo.control.Deed
 import io.jeph.apollo.control.PicturePoint
 import io.jeph.apollo.control.toScreenArea
 import kotlinx.coroutines.CompletableDeferred
@@ -27,19 +27,12 @@ internal interface PilotOverlayListener {
     fun onTurned()
 }
 
-/** Apollo's own windows beside Pilot's. */
-internal class ApolloWindows(
-    val bubbles: () -> List<Rect>,
-    val isSheetOpen: () -> Boolean,
-    val magic: Magic
-)
-
 /** What Pilot shows over other apps. Main thread only. */
 internal class PilotOverlay(
     private val context: Context,
     private val manager: WindowManager,
     private val picture: PictureFrame,
-    apollo: ApolloWindows,
+    private val apollo: ApolloWindows,
     listener: PilotOverlayListener
 ) : PilotCanvas,
     TouchRoom {
@@ -53,8 +46,8 @@ internal class PilotOverlay(
     private val bar = ControlOverlay(
         context,
         manager,
-        bubbles = { apollo.bubbles() + windows.controlBounds },
-        apollo.isSheetOpen,
+        bubbles = { apollo.bubbles + windows.controlBounds },
+        isSheetOpen = { apollo.isSheetOpen },
         BarListener(listener),
         R.string.pilot_stop_label
     )
@@ -63,8 +56,8 @@ internal class PilotOverlay(
     val ownGesture get() = bar.ownGesture
     val display get() = manager.maximumWindowMetrics.bounds.toScreenArea()
 
-    /** Where the bar can be seen. */
-    val barReach get() = bar.reach
+    /** Where Skydive would see Apollo instead of the app. */
+    val hiding get() = listOfNotNull(bar.reach?.toScreenArea()) + apollo.drawn
 
     /** Returns false if Android refuses to show it. Nobody could stop Pilot then. */
     fun open(): Boolean {
@@ -85,10 +78,11 @@ internal class PilotOverlay(
         windows.close()
     }
 
-    override suspend fun clear(touches: List<PicturePoint>): Boolean {
-        val fingertips = touches.map { picture.onDisplay(it, display) }
-        return bar.clear(fingertips, mark = null) &&
+    override suspend fun during(touch: Deed.Touch, made: suspend () -> Miss?): Miss? {
+        val fingertips = listOf(touch.from, touch.to)
+        val isClear = bar.clear(fingertips, mark = null) &&
             fingertips.none { windows.covers(it.x, it.y) }
+        return if (isClear) apollo.during(touch.from, made) else Miss.BLOCKED
     }
 
     /** Shows that Skydive does something. */

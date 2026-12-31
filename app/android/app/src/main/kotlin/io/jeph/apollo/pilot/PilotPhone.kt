@@ -1,61 +1,65 @@
 package io.jeph.apollo.pilot
 
-import io.jeph.apollo.control.ActionRefused
-import io.jeph.apollo.control.AndroidAction
-import io.jeph.apollo.control.AndroidControlError
 import io.jeph.apollo.control.AndroidKey
 import io.jeph.apollo.control.Attempt
-import io.jeph.apollo.control.ControlTools
 import io.jeph.apollo.control.Deed
 import io.jeph.apollo.control.DeviceHands
-import io.jeph.apollo.control.Pace
 import io.jeph.apollo.control.PicturePoint
-import io.jeph.apollo.control.Plan
-import io.jeph.apollo.control.PlanSpot
-import io.jeph.apollo.control.Sight
-import io.jeph.apollo.control.TapGesture
-import io.jeph.apollo.control.TapTarget
+import io.jeph.apollo.control.ScreenArea
 import io.jeph.apollo.control.TouchManner
-import io.jeph.apollo.control.WindowKind
-import io.jeph.apollo.control.forbiddenBecause
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Fingers that start or end closer to an edge than this open Android's own panels. */
 private const val EDGE_SHARE = 0.09
 
+/** A tap can bring the cursor to another field, which takes a moment. */
+private const val CURSOR_MOVES_MS = 250L
+private const val FIELD_TAKES_MS = 1_500L
+private const val TRY_AGAIN_MS = 50L
+
+/** All of them return false if there is no text field with a cursor. */
 internal interface Keystrokes {
-    /** Returns false if there is no such key or no text field to press it in. */
+    /** Also returns false if there is no such key. */
     fun press(key: String, held: Set<String>): Boolean
+
+    fun type(text: String): Boolean
+
+    /** What Enter does on the keyboard of the field, such as searching. */
+    fun enter(): Boolean
 }
 
 internal fun interface TouchRoom {
-    /** Moves Pilot's own bar away from the [touches]. Returns false if something stays there. */
-    suspend fun clear(touches: List<PicturePoint>): Boolean
+    /** Keeps Apollo's own windows out of the way of the [touch] while it is [made]. */
+    suspend fun during(touch: Deed.Touch, made: suspend () -> Miss?): Miss?
 }
 
-/** Lets Skydive's mouse and keyboard work as a finger, under the same rules as Hermes. */
+/** What it takes to use the device. [mayAct] is false while Apollo or the lock screen is open. */
+internal class PilotReach(
+    val display: () -> ScreenArea,
+    val mayAct: () -> Boolean,
+    val awaitRest: suspend () -> Unit,
+    val now: () -> Long
+)
+
+/** Lets Skydive's mouse and keyboard work as a finger. */
 internal class PilotPhone(
-    private val tools: ControlTools,
     private val hands: DeviceHands,
-    private val planner: PilotPlanner,
     private val keys: Keystrokes,
     private val picture: PictureFrame,
-    private val room: TouchRoom
+    private val room: TouchRoom,
+    private val reach: PilotReach
 ) : PilotHands {
-    override suspend fun touch(from: PicturePoint, to: PicturePoint, manner: TouchManner): Miss? =
-        missing {
-            if (!room.clear(listOf(from, to))) return@missing Miss.BLOCKED
-            val sight = planner.look()
-            val start = picture.onDisplay(from, sight.display)
-            val end = picture.onDisplay(to, sight.display)
-            when (sight.screen.windowKindAt(start.x, start.y)) {
-                WindowKind.KEYBOARD, WindowKind.APOLLO -> return@missing Miss.BLOCKED
-                else -> Unit
-            }
-            val action = AndroidAction.Tap(TapTarget.Point(from), TapGesture.TAP)
-            val plan =
-                PlanSpot(tools.ports.apps, action, sight).at(start, Deed.Touch(start, end, manner))
-            perform(plan, sight)
-        }
+    private var touchedAt = -CURSOR_MOVES_MS
+
+    override suspend fun touch(from: PicturePoint, to: PicturePoint, manner: TouchManner): Miss? {
+        val display = reach.display()
+        val start = picture.onDisplay(from, display)
+        val touch = Deed.Touch(start, picture.onDisplay(to, display), manner)
+        val miss = room.during(touch) { perform(touch) }
+        touchedAt = reach.now()
+        return miss
+    }
 
     override suspend fun scroll(at: PicturePoint, dx: Int, dy: Int): Miss? {
         val (fromX, toX) = glide(at.x, dx, picture.width)
@@ -63,49 +67,39 @@ internal class PilotPhone(
         return touch(PicturePoint(fromX, fromY), PicturePoint(toX, toY), TouchManner.GLIDE)
     }
 
-    override suspend fun type(text: String): Miss? = missing {
-        if (text.isEmpty()) return@missing null
-        val action = AndroidAction.TypeText(text, element = null, replace = false, submit = false)
-        performInField(action)
-    }
+    override suspend fun type(text: String): Miss? =
+        if (text.isEmpty()) null else inField { keys.type(text) }
 
-    override suspend fun press(key: String, held: Set<String>): Miss? = missing {
+    override suspend fun press(key: String, held: Set<String>): Miss? {
         val global = GLOBAL_KEYS[key]
-        when {
-            key.length == 1 && held.isEmpty() -> return type(key)
-
-            global != null -> {
-                val sight = planner.look()
-                perform(planner.plan(AndroidAction.PressKey(global), sight), sight)
-            }
-
-            key == "enter" && held.isEmpty() ->
-                performInField(AndroidAction.PressKey(AndroidKey.ENTER))
-
+        return when {
+            global != null -> perform(Deed.Press(global))
+            !reach.mayAct() -> Miss.BLOCKED
+            key.length == 1 && held.isEmpty() -> type(key)
+            key == "enter" && held.isEmpty() -> inField(keys::enter)
             else -> Miss.UNSUPPORTED.takeUnless { keys.press(key, held) }
         }
     }
 
-    override suspend fun awaitRest() = tools.activity.settle(Pace.SCROLL)
+    override suspend fun awaitRest() = reach.awaitRest()
 
-    private suspend fun performInField(action: AndroidAction): Miss? {
-        val (plan, sight) = planner.planOnceFocused(action)
-        return perform(plan, sight)
+    private suspend fun inField(act: () -> Boolean): Miss? {
+        if (!reach.mayAct()) return Miss.BLOCKED
+        delay(touchedAt + CURSOR_MOVES_MS - reach.now())
+        val isDone = withTimeoutOrNull(FIELD_TAKES_MS) {
+            while (!act()) delay(TRY_AGAIN_MS)
+            true
+        }
+        return Miss.FAILED.takeUnless { isDone == true }
     }
 
-    private suspend fun perform(plan: Plan, sight: Sight): Miss? {
-        if (plan.forbiddenBecause(sight) != null) return Miss.BLOCKED
-        return when (hands.perform(plan.deed)) {
+    private suspend fun perform(deed: Deed): Miss? {
+        if (!reach.mayAct()) return Miss.BLOCKED
+        return when (hands.perform(deed)) {
             Attempt.Done -> null
             is Attempt.Refused, is Attempt.Unsure -> Miss.FAILED
             Attempt.Disturbed -> Miss.INTERRUPTED
         }
-    }
-
-    private inline fun missing(act: () -> Miss?): Miss? = try {
-        act()
-    } catch (refusal: ActionRefused) {
-        if (refusal.error == AndroidControlError.NOT_FOUND) Miss.FAILED else Miss.BLOCKED
     }
 }
 

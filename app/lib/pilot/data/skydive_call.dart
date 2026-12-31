@@ -46,6 +46,7 @@ final class SkydiveCall({
   bool _isOpen = false;
   bool _isConnected = false;
   bool _isReady = false;
+  bool _isShared = false;
   bool _isMuted = false;
   bool _hasEnded = false;
   Future<void> _phoneClosed = Future.value();
@@ -85,7 +86,7 @@ final class SkydiveCall({
     return _phoneClosed;
   }
 
-  bool get _canTalk => _isReady && !_hasEnded;
+  bool get _canTalk => _isReady && _isShared && !_hasEnded;
 
   Future<void> _connect() async {
     if (_hasEnded) return;
@@ -97,7 +98,6 @@ final class SkydiveCall({
     try {
       final offer = await _phone.open();
       if (_hasEnded) return;
-      _opening?.cancel();
       _isOpen = true;
       await _phone.setMuted(muted: _isMuted);
       final answer = await _starter.answer(offer);
@@ -111,7 +111,6 @@ final class SkydiveCall({
       _warn('Could not start a Pilot call', error);
       _end(switch (error) {
         PilotPhoneFailure.controlOff => const MobileControlOff(),
-        PilotPhoneFailure.screenRefused => const ScreenNotShared(),
         _ => const CallUnavailable(),
       });
     }
@@ -119,6 +118,12 @@ final class SkydiveCall({
 
   void _onPhoneEvent(PilotEvent event) {
     switch (event) {
+      case PilotShared():
+        _isShared = true;
+        _opening?.cancel();
+        _begin();
+      case PilotRefused():
+        _end(const ScreenNotShared());
       case PilotConnected():
         _isConnected = true;
         _watchConnection();
@@ -177,7 +182,11 @@ final class SkydiveCall({
     if (_isReady) return;
     _isReady = true;
     _watchConnection();
-    _events.add(const CallReady());
+    _begin();
+  }
+
+  void _begin() {
+    if (_canTalk) _events.add(const CallReady());
   }
 
   void _onAsked(String callId, Object? arguments) {
