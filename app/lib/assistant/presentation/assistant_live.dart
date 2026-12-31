@@ -461,6 +461,7 @@ final class AssistantLive({
       judge: _judge,
       deviceAccess: callbacks.deviceAccess,
       quietTime: _settings.preferences.quietTime,
+      listensThroughout: _kind.listensThroughout,
       startTimer: _startTimer,
       onChanged: _followSession,
       onRequestSent: (messageId) {

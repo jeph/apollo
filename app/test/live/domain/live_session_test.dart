@@ -51,6 +51,7 @@ void main() {
       chat: chat,
       voice: voice,
       quietTime: const Duration(minutes: 2),
+      listensThroughout: false,
       judge: FakeTellingJudge(),
       deviceAccess: () => (canShowScreen: true, canControlAndroid: false),
       startTimer: timers.start,

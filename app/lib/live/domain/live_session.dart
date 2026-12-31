@@ -35,6 +35,7 @@ final class LiveSession({
   /// Gets what was said that the chat doesn't show, or not yet.
   required final void Function(List<SpokenLine> lines) _onTalk,
   required Duration? quietTime,
+  required final bool _listensThroughout,
 }) {
   this {
     _call = LiveCall(
@@ -81,7 +82,9 @@ final class LiveSession({
   Future<CallEnd> run() async {
     final events = _chat.events.listen(_onChatEvent);
     if (state is! LiveEnded) {
-      _held = _microphone.hold().listen(_onMicrophoneEvent);
+      _held = _microphone
+          .hold(listensThroughout: _listensThroughout)
+          .listen(_onMicrophoneEvent);
     }
     final end = await _ended.future;
     await _inTime(_call.hangUp);

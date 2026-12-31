@@ -34,7 +34,9 @@ void main() {
         );
 
     Future<StreamSubscription<LiveMicrophoneEvent>> hold() async {
-      final subscription = live.hold().listen(events.add);
+      final subscription = live
+          .hold(listensThroughout: false)
+          .listen(events.add);
       await pumpEventQueue();
       return subscription;
     }
@@ -85,7 +87,7 @@ void main() {
 
     test('should refuse when the headset does not open', () async {
       answerStart(() => 'opening');
-      final events = live.hold().toList();
+      final events = live.hold(listensThroughout: false).toList();
       await pumpEventQueue();
       await send('failed');
 
@@ -97,6 +99,24 @@ void main() {
       expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
     });
 
+    test('should tell Android whether to listen throughout', () async {
+      final arguments = <Object?>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'start') arguments.add(call.arguments);
+        return null;
+      });
+
+      for (final listensThroughout in [true, false]) {
+        final call = live
+            .hold(listensThroughout: listensThroughout)
+            .listen(null);
+        await pumpEventQueue();
+        await call.cancel();
+      }
+
+      expect(arguments, [true, false]);
+    });
+
     for (final (answer, reason) in [
       ('permission', LiveMicrophoneRefusal.permission),
       ('call', LiveMicrophoneRefusal.call),
@@ -105,7 +125,9 @@ void main() {
       test('should refuse with $reason when Android says $answer', () async {
         answerStart(() => answer);
 
-        expect(await live.hold().toList(), [LiveMicrophoneRefused(reason)]);
+        expect(await live.hold(listensThroughout: false).toList(), [
+          LiveMicrophoneRefused(reason),
+        ]);
         expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
       });
     }
@@ -113,7 +135,7 @@ void main() {
     test('should refuse while a voice message is recording', () async {
       microphone.claim(MicrophoneUse.voiceMessage);
 
-      expect(await live.hold().toList(), const [
+      expect(await live.hold(listensThroughout: false).toList(), const [
         LiveMicrophoneRefused(LiveMicrophoneRefusal.inUse),
       ]);
       expect(calls, isEmpty);

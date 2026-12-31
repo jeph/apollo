@@ -42,6 +42,9 @@ internal class LiveMicrophone(
 ) {
     private var starting: ((Refusal?) -> Unit)? = null
     private var held = false
+
+    /** Nobody speaks in the call, so the user can talk to it whatever else is heard. */
+    private var listensThroughout = false
     private var interruption: Interruption? = null
     private var resumedAt: Long? = null
 
@@ -50,8 +53,9 @@ internal class LiveMicrophone(
 
     val isOn get() = held || starting != null
 
-    fun start(answer: (Refusal?) -> Unit) {
+    fun start(listensThroughout: Boolean, answer: (Refusal?) -> Unit) {
         if (held) return answer(null)
+        this.listensThroughout = listensThroughout
         val refusal = service.start()
         if (refusal == null) starting = answer else answer(refusal)
     }
@@ -109,12 +113,14 @@ internal class LiveMicrophone(
         if (!held) return
         if (reported == Interruption.OTHER_SOUND && isInsisting()) talksOver = true
         if (reported == null) talksOver = false
-        val current = reported.takeUnless { it == Interruption.OTHER_SOUND && talksOver }
+        val current = reported
+            .takeUnless { it == Interruption.OTHER_SOUND && (talksOver || listensThroughout) }
         val previous = interruption
         if (current == previous) return
         interruption = current
         if (current == null) audio.resume() else audio.pause(current)
         when {
+            listensThroughout -> Unit
             current == null -> emit(LiveMicrophoneEvent.RESUMED)
             previous == null -> emit(LiveMicrophoneEvent.INTERRUPTED)
         }

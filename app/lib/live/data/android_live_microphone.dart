@@ -18,7 +18,7 @@ final class AndroidLiveMicrophone(
   StreamController<LiveMicrophoneEvent>? _held;
 
   @override
-  Stream<LiveMicrophoneEvent> hold() {
+  Stream<LiveMicrophoneEvent> hold({required bool listensThroughout}) {
     final events = StreamController<LiveMicrophoneEvent>();
     events.onListen = () async {
       final claim = _microphone.claim(MicrophoneUse.live);
@@ -34,7 +34,7 @@ final class AndroidLiveMicrophone(
           claim.release();
         }
       };
-      final event = await _start(events);
+      final event = await _start(events, listensThroughout: listensThroughout);
       if (_held != events) return;
       if (event case LiveMicrophoneRefused(:final reason)) {
         _held = null;
@@ -50,12 +50,16 @@ final class AndroidLiveMicrophone(
   Future<void> resume() => _channel.invokeMethod<void>('resume');
 
   Future<LiveMicrophoneEvent> _start(
-    StreamController<LiveMicrophoneEvent> events,
-  ) async {
+    StreamController<LiveMicrophoneEvent> events, {
+    required bool listensThroughout,
+  }) async {
     try {
       await _pausePlayback();
       if (_held != events) return _unavailable;
-      return switch (await _channel.invokeMethod<String>('start')) {
+      return switch (await _channel.invokeMethod<String>(
+        'start',
+        listensThroughout,
+      )) {
         null => const LiveMicrophoneStarted(),
         'opening' => const LiveMicrophoneOpening(),
         final reason => LiveMicrophoneRefused(

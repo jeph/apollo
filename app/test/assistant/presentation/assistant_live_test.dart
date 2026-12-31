@@ -291,6 +291,12 @@ void main() {
       expect(assistant.callKind, CallKind.pilot);
     });
 
+    test('should hear the user whatever else plays', () async {
+      await tapPilot();
+
+      expect(microphone.listensThroughout, isTrue);
+    });
+
     test('should not start during a Live call', () async {
       await talk();
 
@@ -1162,6 +1168,12 @@ void main() {
         expect(platform.loudness.last, (user: 0, voice: 0));
       },
     );
+
+    test('should let the sound of other apps interrupt it', () async {
+      await tapLive();
+
+      expect(microphone.listensThroughout, isFalse);
+    });
 
     test('should tell the news of its chat from the start until the end, but '
         'not on hold', () async {

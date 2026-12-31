@@ -52,13 +52,14 @@ internal class LiveHost(context: Context, private val headset: () -> HeadsetHost
         microphone.stop()
     }
 
-    private fun start(reply: MethodChannel.Result) = microphone.start { refusal ->
-        reply.success(refusal?.wire() ?: OPENING.takeIf { headset().isOpening })
-    }
+    private fun start(call: MethodCall, reply: MethodChannel.Result) =
+        microphone.start(listensThroughout = call.arguments as Boolean) { refusal ->
+            reply.success(refusal?.wire() ?: OPENING.takeIf { headset().isOpening })
+        }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
-            "start" -> start(reply)
+            "start" -> start(call, reply)
 
             "stop" -> {
                 microphone.stop()

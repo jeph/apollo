@@ -32,8 +32,9 @@ abstract interface class LiveMicrophone() {
   /// Starts when subscribed. A refusal closes the stream.
   ///
   /// Voice messages stay blocked until the subscription is cancelled, so stop
-  /// recording before that.
-  Stream<LiveMicrophoneEvent> hold();
+  /// recording before that. If it [listensThroughout], neither other apps nor
+  /// phone calls interrupt it.
+  Stream<LiveMicrophoneEvent> hold({required bool listensThroughout});
 
   Future<void> resume();
 }

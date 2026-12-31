@@ -39,6 +39,7 @@ Future<void> main() async {
     onStopAsked: () {},
     onTalk: (_) {},
     quietTime: null,
+    listensThroughout: false,
   );
   unawaited(session.run());
   _write({'type': 'ready'});
@@ -95,7 +96,7 @@ final class _OpenMicrophone implements LiveMicrophone {
   const new();
 
   @override
-  Stream<LiveMicrophoneEvent> hold() =>
+  Stream<LiveMicrophoneEvent> hold({required bool listensThroughout}) =>
       Stream.value(const LiveMicrophoneStarted());
 
   @override

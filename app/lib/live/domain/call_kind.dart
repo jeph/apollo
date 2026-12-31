@@ -8,7 +8,11 @@ enum CallKind(
   /// writes makes little sense without that. The chat only gets what it asks
   /// Hermes, and the answers.
   required final bool isTranscribed,
+
+  /// Whether the user is still heard while another app plays sound and during a
+  /// phone call. [pilot] never speaks, so nothing talks over anything.
+  required final bool listensThroughout,
 }) {
-  live('Live', isTranscribed: true),
-  pilot('Pilot', isTranscribed: false),
+  live('Live', isTranscribed: true, listensThroughout: false),
+  pilot('Pilot', isTranscribed: false, listensThroughout: true),
 }

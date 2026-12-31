@@ -14,14 +14,14 @@ class LiveMicrophoneTest {
     private var now = 60_000L
     private val microphone = LiveMicrophone(service, audio, { now }, events::add)
 
-    private fun hold() {
-        microphone.start(answers::add)
+    private fun hold(listensThroughout: Boolean = false) {
+        microphone.start(listensThroughout, answers::add)
         assertTrue(microphone.serviceStarted(null))
     }
 
     @Test
     fun shouldAnswerOnlyOnceTheServiceAndTheCallAudioAreOn() {
-        microphone.start(answers::add)
+        microphone.start(listensThroughout = false, answers::add)
         assertEquals(emptyList<Refusal?>(), answers)
 
         assertTrue(microphone.serviceStarted(null))
@@ -33,7 +33,7 @@ class LiveMicrophoneTest {
     @Test
     fun shouldSayWhyTheServiceCouldNotStart() {
         service.refusal = Refusal.PERMISSION
-        microphone.start(answers::add)
+        microphone.start(listensThroughout = false, answers::add)
 
         assertEquals(listOf<Refusal?>(Refusal.PERMISSION), answers)
         assertFalse(microphone.serviceStarted(null))
@@ -41,7 +41,7 @@ class LiveMicrophoneTest {
 
     @Test
     fun shouldEndTheServiceWhenAndroidKeepsItInTheBackground() {
-        microphone.start(answers::add)
+        microphone.start(listensThroughout = false, answers::add)
 
         assertFalse(microphone.serviceStarted(Refusal.UNAVAILABLE))
 
@@ -52,7 +52,7 @@ class LiveMicrophoneTest {
     @Test
     fun shouldRefuseDuringAPhoneCall() {
         audio.available = false
-        microphone.start(answers::add)
+        microphone.start(listensThroughout = false, answers::add)
 
         assertFalse(microphone.serviceStarted(null))
 
@@ -61,7 +61,7 @@ class LiveMicrophoneTest {
 
     @Test
     fun shouldEndAServiceThatArrivesAfterItWasStopped() {
-        microphone.start(answers::add)
+        microphone.start(listensThroughout = false, answers::add)
         microphone.stop()
         assertEquals(0, service.stops)
 
@@ -239,6 +239,40 @@ class LiveMicrophoneTest {
         hold()
         audio.report(Interruption.PHONE_CALL)
         microphone.resume()
+
+        assertEquals(listOf(LiveMicrophoneEvent.INTERRUPTED), events)
+    }
+
+    @Test
+    fun shouldKeepListeningWhileAnotherAppPlaysSoundIfAsked() {
+        hold(listensThroughout = true)
+        audio.report(Interruption.OTHER_SOUND)
+        now += 60_000
+        audio.report(null)
+        audio.report(Interruption.OTHER_SOUND)
+
+        assertNull(audio.pausedFor)
+        assertEquals(emptyList<LiveMicrophoneEvent>(), events)
+    }
+
+    @Test
+    fun shouldLeaveOnlyTheSoundToAPhoneCallWhenItListensThroughout() {
+        hold(listensThroughout = true)
+        audio.report(Interruption.PHONE_CALL)
+        val duringTheCall = audio.pausedFor
+        audio.report(Interruption.OTHER_SOUND)
+
+        assertEquals(Interruption.PHONE_CALL, duringTheCall)
+        assertNull(audio.pausedFor)
+        assertEquals(emptyList<LiveMicrophoneEvent>(), events)
+    }
+
+    @Test
+    fun shouldPauseTheNextCallThatDoesNotListenThroughout() {
+        hold(listensThroughout = true)
+        microphone.stop()
+        hold()
+        audio.report(Interruption.OTHER_SOUND)
 
         assertEquals(listOf(LiveMicrophoneEvent.INTERRUPTED), events)
     }
