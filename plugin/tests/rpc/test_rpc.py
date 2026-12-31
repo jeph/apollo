@@ -914,6 +914,16 @@ class TestJsonRpcNoiseSession:
                 "start_live",
                 {"offer_sdp": "v=0", "language": "en-US", "agent_name": "Apollo"},
             ),
+            (
+                "start_pilot",
+                {
+                    "offer_sdp": "v=0",
+                    "width": 720,
+                    "height": 1600,
+                    "language": "en-US",
+                    "agent_name": "Apollo",
+                },
+            ),
             ("stop", {"conversation_id": "conv-1"}),
             ("sync", {"inbox_revision": 0}),
         ],

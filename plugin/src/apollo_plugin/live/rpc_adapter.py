@@ -33,6 +33,23 @@ class LiveRpcAdapter:
             raise _rpc_error(exc) from exc
         return rpc_domain.StartLiveResponse(call.answer_sdp)
 
+    async def handle_start_pilot(
+        self, request: rpc_domain.StartPilotRequest
+    ) -> rpc_domain.StartPilotResponse:
+        offer = domain.PilotOffer(
+            sdp=request.offer_sdp,
+            width=request.width,
+            height=request.height,
+            language=request.language,
+            time_zone=request.time_zone,
+            agent_name=request.agent_name,
+        )
+        try:
+            call = await self._live.start_pilot(offer)
+        except domain.LiveError as exc:
+            raise _rpc_error(exc) from exc
+        return rpc_domain.StartPilotResponse(call.answer_sdp)
+
     async def handle_live_status(
         self, request: rpc_domain.LiveStatusRequest
     ) -> rpc_domain.LiveStatusResponse:

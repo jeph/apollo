@@ -70,6 +70,7 @@ _NO_CHATS = _Chats(earlier_chat.EarlierChat())
 def _handlers(live: rpc_adapter.LiveRpcAdapter) -> rpc_domain.RpcHandlers:
     return rpc_domain.RpcHandlers(
         start_live=live.handle_start_live,
+        start_pilot=live.handle_start_pilot,
         live_status=live.handle_live_status,
         check_telling=live.handle_check_telling,
     )
@@ -199,6 +200,82 @@ class TestStartingACall:
         reply = _start(_Calls(domain.RefusedError(f" {'é' * 5000}\n")))
 
         assert reply["error"]["data"]["provider_message"] == "é" * 300
+
+
+class _Pilot:
+    def __init__(self, outcome: domain.Call | domain.LiveError) -> None:
+        self._outcome = outcome
+        self.offers: list[domain.PilotOffer] = []
+
+    async def start(self, offer: domain.PilotOffer) -> domain.Call:
+        self.offers.append(offer)
+        if isinstance(self._outcome, domain.LiveError):
+            raise self._outcome
+        return self._outcome
+
+
+def _start_pilot(
+    pilot: domain.PilotStarter | None, *, width: int = 720, height: int = 1600
+) -> dict[str, Any]:
+    return _call(
+        domain.LiveService(None, pilot=pilot),
+        "start_pilot",
+        {
+            "offer_sdp": _LARGE_OFFER,
+            "width": width,
+            "height": height,
+            "language": "pt-PT",
+            "time_zone": "Europe/Lisbon",
+            "agent_name": "Jarvis",
+        },
+    )
+
+
+class TestStartingPilot:
+    def test_should_return_the_answer_to_a_large_offer(self) -> None:
+        pilot = _Pilot(domain.Call(call_id="call-1", answer_sdp=_LARGE_ANSWER))
+
+        reply = _start_pilot(pilot)
+
+        assert reply["result"] == {"answer_sdp": _LARGE_ANSWER}
+        assert pilot.offers == [
+            domain.PilotOffer(
+                sdp=_LARGE_OFFER,
+                width=720,
+                height=1600,
+                language="pt-PT",
+                time_zone="Europe/Lisbon",
+                agent_name="Jarvis",
+            )
+        ]
+
+    @pytest.mark.parametrize(
+        ("pilot", "reason"),
+        [
+            (_Pilot(domain.NotSignedInError()), "live_not_signed_in"),
+            (_Pilot(domain.RefusedError("No")), "live_refused"),
+            (None, "live_unavailable"),
+        ],
+    )
+    def test_should_tell_the_device_why_pilot_did_not_start(
+        self, pilot: domain.PilotStarter | None, reason: str
+    ) -> None:
+        reply = _start_pilot(pilot)
+
+        assert reply["error"]["data"]["reason"] == reason
+
+    @pytest.mark.parametrize(
+        ("width", "height", "is_accepted"),
+        [(64, 8191, True), (63, 1600, False), (720, 8192, False)],
+    )
+    def test_should_accept_only_picture_sizes_that_skydive_can_see(
+        self, width: int, height: int, *, is_accepted: bool
+    ) -> None:
+        pilot = _Pilot(domain.Call(call_id="call-1", answer_sdp="v=0"))
+
+        reply = _start_pilot(pilot, width=width, height=height)
+
+        assert ("result" in reply) == is_accepted
 
 
 _CUT_OFF_TELLING: dict[str, object] = {

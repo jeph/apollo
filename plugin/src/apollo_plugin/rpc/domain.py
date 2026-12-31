@@ -396,6 +396,21 @@ class StartLiveResponse:
 
 
 @dataclasses.dataclass(frozen=True)
+class StartPilotRequest:
+    offer_sdp: str = dataclasses.field(repr=False)
+    width: int
+    height: int
+    language: str
+    agent_name: str
+    time_zone: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class StartPilotResponse:
+    answer_sdp: str = dataclasses.field(repr=False)
+
+
+@dataclasses.dataclass(frozen=True)
 class LiveStatusRequest:
     pass
 
@@ -665,6 +680,7 @@ class RpcHandlers:
     share_screen: SessionHandler[ShareScreenRequest] | None = None
     report_android_action: SessionHandler[ReportAndroidActionRequest] | None = None
     start_live: Handler[StartLiveRequest, StartLiveResponse] | None = None
+    start_pilot: Handler[StartPilotRequest, StartPilotResponse] | None = None
     live_status: Handler[LiveStatusRequest, LiveStatusResponse] | None = None
     check_telling: Handler[CheckTellingRequest, CheckTellingResponse] | None = None
 

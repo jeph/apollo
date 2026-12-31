@@ -16,7 +16,7 @@ from apollo_plugin.live import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 DEFAULT_MODEL = "gpt-live-1.2-codex"
 MODEL_SETTING = "live_model"
@@ -45,13 +45,42 @@ ROUTE = chatgpt_exchange.Route(
 START_TIMEOUT_SECONDS = 30.0
 
 _REFUSED_MESSAGE = "ChatGPT refused the call."
-_CALL_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+CALL_ID_PATTERN = r"^[A-Za-z0-9_-]{1,128}$"
+_CALL_ID = re.compile(CALL_ID_PATTERN)
 
 _LOGGER = logging.getLogger(__name__)
 
 
 class CallExchange(chatgpt_exchange.Exchange, Protocol):
     def is_signed_in(self) -> bool | None: ...
+
+
+class Caller:
+    def __init__(
+        self,
+        exchange: chatgpt_exchange.Exchange,
+        *,
+        now_ms: Callable[[], int],
+        timeout_seconds: float = START_TIMEOUT_SECONDS,
+    ) -> None:
+        self._exchange = exchange
+        self._now_ms = now_ms
+        self._timeout_seconds = timeout_seconds
+
+    async def call(
+        self, route: chatgpt_exchange.Route, request: Mapping[str, object]
+    ) -> chatgpt_exchange.Reply:
+        try:
+            async with asyncio.timeout(self._timeout_seconds):
+                reply = await asyncio.to_thread(self._exchange.post, route, request)
+        except TimeoutError:
+            _LOGGER.warning("Live call did not start in time")
+            raise domain.UnavailableError from None
+        if reply.status in chatgpt_exchange.SUCCESS:
+            return reply
+        raise chatgpt_exchange.refusal(
+            reply, self._now_ms(), refused_message=_REFUSED_MESSAGE
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -73,8 +102,7 @@ class ChatGptCalls:
         self._exchange = exchange
         self._model = model
         self._hermes = hermes
-        self._now_ms = now_ms
-        self._timeout_seconds = timeout_seconds
+        self._caller = Caller(exchange, now_ms=now_ms, timeout_seconds=timeout_seconds)
 
     async def start(self, offer: domain.Offer) -> domain.Call:
         instructions = voice_prompt.instructions(
@@ -85,18 +113,8 @@ class ChatGptCalls:
             voice_instructions=self._hermes.voice_instructions(),
         )
         session = _session(self._model(), offer, instructions)
-        request = {"sdp": offer.sdp, "session": session}
-        try:
-            async with asyncio.timeout(self._timeout_seconds):
-                reply = await asyncio.to_thread(self._exchange.post, ROUTE, request)
-        except TimeoutError:
-            _LOGGER.warning("Live call did not start in time")
-            raise domain.UnavailableError from None
-        if reply.status in chatgpt_exchange.SUCCESS:
-            return _call(reply)
-        raise chatgpt_exchange.refusal(
-            reply, self._now_ms(), refused_message=_REFUSED_MESSAGE
-        )
+        reply = await self._caller.call(ROUTE, {"sdp": offer.sdp, "session": session})
+        return _call(reply)
 
     async def status(self) -> domain.Status:
         return domain.Status(

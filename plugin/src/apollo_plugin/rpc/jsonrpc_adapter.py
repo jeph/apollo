@@ -26,6 +26,7 @@ _DEFERRED_METHODS = frozenset(
         contract.BEGIN_PUSH.name,
         contract.CONFIRM_PUSH.name,
         contract.START_LIVE.name,
+        contract.START_PILOT.name,
         contract.LIVE_STATUS.name,
         contract.CHECK_TELLING.name,
     }
@@ -266,6 +267,9 @@ def build_rpc_methods(
             ),
             _bind_fields(
                 contract.START_LIVE, rpc_domain.StartLiveRequest, handlers.start_live
+            ),
+            _bind_fields(
+                contract.START_PILOT, rpc_domain.StartPilotRequest, handlers.start_pilot
             ),
             _bind_fields(
                 contract.LIVE_STATUS, rpc_domain.LiveStatusRequest, handlers.live_status

@@ -60,6 +60,7 @@ REPORT_ANDROID_ACTION = Method(
     wire.ReportAndroidActionResult,
 )
 START_LIVE = Method("start_live", wire.StartLiveParams, wire.StartLiveResult)
+START_PILOT = Method("start_pilot", wire.StartPilotParams, wire.StartPilotResult)
 LIVE_STATUS = Method("live_status", wire.LiveStatusParams, wire.LiveStatusResult)
 CHECK_TELLING = Method(
     "check_telling", wire.CheckTellingParams, wire.CheckTellingResult
@@ -92,6 +93,7 @@ METHODS = (
     SHARE_SCREEN,
     REPORT_ANDROID_ACTION,
     START_LIVE,
+    START_PILOT,
     LIVE_STATUS,
     CHECK_TELLING,
 )

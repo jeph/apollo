@@ -2734,6 +2734,75 @@
       "title": "StartLiveResult",
       "type": "object"
     },
+    "StartPilotParams": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_name": {
+          "maxLength": 32,
+          "pattern": "^\\S+( \\S+)*$",
+          "title": "Agent Name",
+          "type": "string"
+        },
+        "height": {
+          "maximum": 8191,
+          "minimum": 64,
+          "title": "Height",
+          "type": "integer"
+        },
+        "language": {
+          "maxLength": 64,
+          "title": "Language",
+          "type": "string"
+        },
+        "offer_sdp": {
+          "maxLength": 65536,
+          "minLength": 1,
+          "title": "Offer Sdp",
+          "type": "string"
+        },
+        "time_zone": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time Zone"
+        },
+        "width": {
+          "maximum": 8191,
+          "minimum": 64,
+          "title": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "offer_sdp",
+        "width",
+        "height",
+        "language",
+        "agent_name"
+      ],
+      "title": "StartPilotParams",
+      "type": "object"
+    },
+    "StartPilotResult": {
+      "properties": {
+        "answer_sdp": {
+          "title": "Answer Sdp",
+          "type": "string"
+        }
+      },
+      "required": [
+        "answer_sdp"
+      ],
+      "title": "StartPilotResult",
+      "type": "object"
+    },
     "StepDeltaEventParams": {
       "properties": {
         "conversation_id": {
@@ -3630,6 +3699,12 @@
     "start_live_result": {
       "$ref": "#/$defs/StartLiveResult"
     },
+    "start_pilot_params": {
+      "$ref": "#/$defs/StartPilotParams"
+    },
+    "start_pilot_result": {
+      "$ref": "#/$defs/StartPilotResult"
+    },
     "step_delta_event_params": {
       "$ref": "#/$defs/StepDeltaEventParams"
     },
@@ -3722,6 +3797,8 @@
     "report_android_action_result",
     "start_live_params",
     "start_live_result",
+    "start_pilot_params",
+    "start_pilot_result",
     "live_status_params",
     "live_status_result",
     "check_telling_params",
@@ -3872,6 +3949,10 @@
       "start_live": {
         "params": "StartLiveParams",
         "result": "StartLiveResult"
+      },
+      "start_pilot": {
+        "params": "StartPilotParams",
+        "result": "StartPilotResult"
       },
       "stop": {
         "params": "StopParams",

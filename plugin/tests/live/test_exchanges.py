@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 _NOW_MS = 1_797_000_000_000
 _CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
 _CHECK_PATH = "/backend-api/codex/responses"
+_PILOT_OFFER = domain.PilotOffer(
+    sdp="v=0", width=720, height=1600, language="en-US", agent_name="Apollo"
+)
 _IDENTITY = {"User-Agent": "HermesAgent/1.0.6", "originator": "hermes-agent"}
 _ROUTE = chatgpt_exchange.Route(
     path="/backend-api/some/route?with=query",
@@ -324,6 +327,31 @@ class TestChoosingWhereRequestsGo:
             ("openai-codex", "POST", f"https://chatgpt.com{_CHECK_PATH}"),
         ]
 
+    async def test_should_send_pilot_to_skydive_with_the_sign_in(self) -> None:
+        hermes = _Hermes(_NotSignedInError())
+        live = _service(request_signed_in=hermes.request_signed_in)
+
+        with pytest.raises(domain.NotSignedInError):
+            await live.start_pilot(_PILOT_OFFER)
+
+        ((args, kwargs),) = hermes.requests
+        assert args == ("openai-codex", "POST", "https://chatgpt.com/realtime/sd")
+        assert kwargs["headers"] == {**_IDENTITY, "Accept": "application/json"}
+
+    async def test_should_send_pilot_to_a_development_address(
+        self, server: _Server
+    ) -> None:
+        server.reply_body = json.dumps(
+            {"session": {"id": "rtc_dev"}, "transport": {"sdp": "v=0 answer"}}
+        ).encode()
+        live = _service(port=server.server_port)
+
+        call = await live.start_pilot(_PILOT_OFFER)
+
+        assert call == domain.Call("rtc_dev", "v=0 answer")
+        assert server.received is not None
+        assert server.received[0] == "/realtime/sd"
+
     async def test_should_not_check_when_hermes_cannot_attach_a_sign_in(self) -> None:
         live = _service()
 
@@ -358,3 +386,30 @@ class TestModelSettings:
         call, check = (kwargs["json"] for _, kwargs in hermes.requests)
         assert call["session"]["model"] == voice_model
         assert check["model"] == check_model
+
+    @pytest.mark.parametrize(
+        ("setting", "expected"),
+        [
+            (" skydive-next ", {"model": "skydive-next"}),
+            (None, {}),
+            ("  ", {}),
+            (7, {}),
+        ],
+    )
+    async def test_should_leave_pilots_model_to_openai_unless_one_is_set(
+        self, setting: object, expected: dict[str, str]
+    ) -> None:
+        hermes = _Hermes(_NotSignedInError())
+        live = _service(
+            request_signed_in=hermes.request_signed_in,
+            settings={"pilot_model": setting},
+        )
+
+        with pytest.raises(domain.NotSignedInError):
+            await live.start_pilot(_PILOT_OFFER)
+
+        ((_, kwargs),) = hermes.requests
+        session = kwargs["json"]["session"]
+        assert {
+            name: value for name, value in session.items() if name == "model"
+        } == expected

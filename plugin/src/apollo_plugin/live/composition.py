@@ -13,6 +13,7 @@ from apollo_plugin.live import (
     fast_model,
     hermes_voice,
     locality,
+    pilot_calls,
     signed_in_exchange,
 )
 
@@ -66,11 +67,23 @@ def build_service(
             ),
             monotonic_seconds=time.monotonic,
         ),
+        pilot=pilot_calls.PilotCalls(
+            chatgpt_calls.Caller(exchange, now_ms=now_ms),
+            model=functools.partial(
+                _chosen_model, get_setting, pilot_calls.MODEL_SETTING
+            ),
+            home_time_zone=locality.read_home_time_zone,
+            now_ms=now_ms,
+        ),
     )
 
 
 def _model(get_setting: Callable[[str], object], setting: str, default: str) -> str:
+    return _chosen_model(get_setting, setting) or default
+
+
+def _chosen_model(get_setting: Callable[[str], object], setting: str) -> str | None:
     value = get_setting(setting)
-    if isinstance(value, str) and (model := value.strip()):
-        return model
-    return default
+    if not isinstance(value, str):
+        return None
+    return value.strip() or None

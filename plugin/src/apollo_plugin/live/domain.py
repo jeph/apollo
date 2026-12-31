@@ -14,6 +14,8 @@ MAX_TOLD_TEXT_LENGTH = 5000
 MAX_SAID_LINES = 50
 MAX_SAID_LINE_LENGTH = 4000
 MAX_LOCALITY_LENGTH = 64
+MIN_PICTURE_LENGTH = 64
+MAX_PICTURE_LENGTH = 8191
 MAX_AGENT_NAME_LENGTH = 32
 AGENT_NAME_PATTERN = r"^\S+( \S+)*$"
 DEFAULT_AGENT_NAME = "Apollo"
@@ -28,6 +30,16 @@ class Offer:
     time_zone: str | None = None
     agent_name: str = DEFAULT_AGENT_NAME
     earlier: earlier_chat.EarlierChat = earlier_chat.NO_CHAT
+
+
+@dataclasses.dataclass(frozen=True)
+class PilotOffer:
+    sdp: str = dataclasses.field(repr=False)
+    width: int
+    height: int
+    language: str
+    agent_name: str
+    time_zone: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -92,6 +104,10 @@ class CallStarter(Protocol):
     async def status(self) -> Status: ...
 
 
+class PilotStarter(Protocol):
+    async def start(self, offer: PilotOffer) -> Call: ...
+
+
 class TellingJudge(Protocol):
     async def was_told(self, telling: Telling) -> bool: ...
 
@@ -101,14 +117,21 @@ class LiveService:
         self,
         calls: CallStarter | None,
         judge: TellingJudge | None = None,
+        pilot: PilotStarter | None = None,
     ) -> None:
         self._calls = calls
         self._judge = judge
+        self._pilot = pilot
 
     async def start(self, offer: Offer) -> Call:
         if self._calls is None:
             raise UnavailableError
         return await self._calls.start(offer)
+
+    async def start_pilot(self, offer: PilotOffer) -> Call:
+        if self._pilot is None:
+            raise UnavailableError
+        return await self._pilot.start(offer)
 
     async def status(self) -> Status:
         if self._calls is None:

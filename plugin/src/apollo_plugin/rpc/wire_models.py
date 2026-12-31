@@ -644,6 +644,32 @@ class StartLiveResult(ApolloWireModel):
     answer_sdp: str = pydantic.Field(repr=False)
 
 
+_PictureLength: TypeAlias = Annotated[
+    int,
+    pydantic.Field(
+        ge=live_domain.MIN_PICTURE_LENGTH, le=live_domain.MAX_PICTURE_LENGTH
+    ),
+]
+
+
+class StartPilotParams(ApolloWireModel):
+    model_config = pydantic.ConfigDict(extra="forbid", hide_input_in_errors=True)
+    offer_sdp: str = pydantic.Field(
+        min_length=1, max_length=live_domain.MAX_SDP_LENGTH, repr=False
+    )
+    width: _PictureLength
+    height: _PictureLength
+    language: str = pydantic.Field(max_length=live_domain.MAX_LOCALITY_LENGTH)
+    time_zone: _OmitNone[str] = pydantic.Field(
+        default=None, max_length=live_domain.MAX_LOCALITY_LENGTH
+    )
+    agent_name: _AgentName
+
+
+class StartPilotResult(ApolloWireModel):
+    answer_sdp: str = pydantic.Field(repr=False)
+
+
 class LiveStatusParams(ApolloWireModel):
     pass
 

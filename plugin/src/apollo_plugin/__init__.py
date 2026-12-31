@@ -400,6 +400,7 @@ def _build_platform_runtime(
                     android_control
                 ).handle_report_android_action,
                 start_live=live.handle_start_live,
+                start_pilot=live.handle_start_pilot,
                 live_status=live.handle_live_status,
                 check_telling=live.handle_check_telling,
             ),
