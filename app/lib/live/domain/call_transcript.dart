@@ -49,7 +49,11 @@ SpokenLine spokenLine(
 
 /// What both said in the call since the last request. A hand-off holds only the
 /// user's last words, and after a question from the voice, that is just "Yes".
-final class CallTranscript() {
+final class CallTranscript({
+  /// Whether the chat shows it. Without that, there are no [rest] and no lines
+  /// but the request itself, and only Hermes learns what led to a request.
+  required final bool _isForChat,
+}) {
   final _turns = <_Turn>[];
   int _questionStart = 0;
   String _takenWords = '';
@@ -143,6 +147,7 @@ final class CallTranscript() {
   /// What the voice says without a word from the user before it belongs to the
   /// last request, such as "On it."
   List<SpokenLine> _linesBefore(int end, {int? requestStart}) {
+    if (!_isForChat) return const [];
     final lines = <SpokenLine>[];
     for (final (index, turn) in _turns.take(end).indexed) {
       final text = turn.ownRest;

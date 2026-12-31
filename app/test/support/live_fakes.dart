@@ -30,7 +30,7 @@ Future<AssistantLive> idleLive(
   platform: platform,
   microphone: FakeLiveMicrophone(),
   headset: FakeHeadset(),
-  openChat: (_) => throw UnimplementedError(),
+  openChat: (_, _) => throw UnimplementedError(),
   createVoice: (_, _) => throw UnimplementedError(),
   judge: FakeTellingJudge(),
   service: service,

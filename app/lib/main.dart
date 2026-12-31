@@ -427,12 +427,13 @@ Future<void> main() async {
           pausePlayback: playback.pause,
         ),
         headset: headset,
-        openChat: (conversationId) => HermesLiveChat.open(
+        openChat: (kind, conversationId) => HermesLiveChat.open(
           service: chatService,
           idGenerator: idGenerator,
           conversationId: conversationId,
           startTimer: Timer.new,
           describeStep: formatLiveActivityLabel,
+          isTranscribed: kind.isTranscribed,
         ),
         createVoice: (kind, conversationId) => switch (kind) {
           CallKind.live => ChatGptVoiceCall(

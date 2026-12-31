@@ -43,7 +43,8 @@ void main() {
   late List<CallKind> kinds;
   late FakeTimers timers;
   late FakeAndroidControl control;
-  late Future<LiveChat> Function(String? conversationId) openChat;
+  late Future<LiveChat> Function(CallKind kind, String? conversationId)
+  openChat;
   late MemoryLiveIntroductionRepository introduction;
   late LiveSettings settings;
   late AssistantController assistant;
@@ -62,12 +63,13 @@ void main() {
     now = DateTime(2026, 12, 24, 9);
     lastMessageId = 0;
     control = FakeAndroidControl(enabled: true);
-    openChat = (conversationId) => HermesLiveChat.open(
+    openChat = (kind, conversationId) => HermesLiveChat.open(
       service: stack.service,
       idGenerator: stack.idGenerator,
       conversationId: conversationId,
       startTimer: timers.start,
       describeStep: (step) => step.toolName ?? '',
+      isTranscribed: kind.isTranscribed,
     );
     settings = await LiveSettings.load(MemoryLivePreferencesRepository());
     assistant = await buildTestAssistant(
@@ -81,7 +83,7 @@ void main() {
         platform: platform,
         microphone: microphone,
         headset: headset,
-        openChat: (conversationId) => openChat(conversationId),
+        openChat: (kind, conversationId) => openChat(kind, conversationId),
         createVoice: (kind, _) {
           kinds.add(kind);
           return voice;
@@ -235,7 +237,7 @@ void main() {
 
     test('should be able to start again after an unexpected error', () async {
       final openChatAsUsual = openChat;
-      openChat = (_) => throw StateError('unexpected');
+      openChat = (_, _) => throw StateError('unexpected');
       final errors = <Object>[];
       await runZonedGuarded(() async {
         await assistant.startLive();
@@ -492,9 +494,9 @@ void main() {
     test('should start a new chat, whatever chat was open', () async {
       final opened = <String?>[];
       final openAsUsual = openChat;
-      openChat = (id) {
+      openChat = (kind, id) {
         opened.add(id);
-        return openAsUsual(id);
+        return openAsUsual(kind, id);
       };
       await talk();
       await askForTable();
@@ -1068,9 +1070,9 @@ void main() {
       () async {
         final openChatAsUsual = openChat;
         final opening = Completer<void>();
-        openChat = (conversationId) async {
+        openChat = (kind, conversationId) async {
           await opening.future;
-          return await openChatAsUsual(conversationId);
+          return await openChatAsUsual(kind, conversationId);
         };
         await tapLive();
         await android(const BubbleTouched(BubbleGesture.toggleMute));

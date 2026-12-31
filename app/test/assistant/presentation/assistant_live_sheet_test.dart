@@ -60,12 +60,13 @@ void main() {
         headset: FakeHeadset(),
         service: stack.service,
         introduction: introduction,
-        openChat: (conversationId) => HermesLiveChat.open(
+        openChat: (kind, conversationId) => HermesLiveChat.open(
           service: stack.service,
           idGenerator: stack.idGenerator,
           conversationId: conversationId,
           startTimer: timers.start,
           describeStep: (step) => step.toolName ?? '',
+          isTranscribed: kind.isTranscribed,
         ),
         createVoice: (kind, _) {
           kinds.add(kind);

@@ -128,6 +128,7 @@ final class _Call {
 
   static Future<_Call> start({
     String? conversationId = _chat,
+    bool isTranscribed = true,
     ChatException? connectError,
     void Function(FakeChatGatewayClient gateway)? prepare,
   }) async {
@@ -142,6 +143,7 @@ final class _Call {
       conversationId: conversationId,
       startTimer: timers.start,
       describeStep: (step) => 'Running ${step.arguments}',
+      isTranscribed: isTranscribed,
     );
     addTearDown(live.close);
     return _Call._(stack, live, timers);
@@ -186,6 +188,14 @@ final class _Call {
     text: text,
     access: (canShowScreen: true, canControlAndroid: true),
   );
+
+  /// The voice says nothing for a while after it handed [text] over.
+  Future<void> handOverAndWait(String requestId, String text) async {
+    final handOver = handOverOnly(requestId, text);
+    timers.elapse(const Duration(milliseconds: 1500));
+    await handOver;
+    await pumpEventQueue();
+  }
 
   Future<OutboxMessage> type(
     String text, {
@@ -1826,6 +1836,56 @@ There is a file in the chat: times.csv.''',
       await call.type('Find a train');
 
       expect(call.talk.last, isEmpty);
+    });
+  });
+
+  group('A call that is not transcribed, such as with Pilot', () {
+    test('should show the chat only what it asked Hermes', () async {
+      final call = await _Call.start(isTranscribed: false);
+      call.voiceSays('Opening Maps');
+
+      await call.handOverAndWait('item_1', 'Find three cafés');
+      call.voiceSays('Looking for cafés');
+      await call.handOverAndWait('item_2', 'Book the first one');
+      call.voiceSays('All done');
+
+      expect(call.chatLines, [
+        ['User → Find three cafés'],
+        ['User → Book the first one'],
+      ]);
+      expect(await call.endCall(), isEmpty);
+      expect(
+        call.talk.expand((lines) => lines),
+        everyElement(startsWith('User →')),
+      );
+    });
+
+    test('should let Hermes know what led to a request', () async {
+      final call = await _Call.start(isTranscribed: false);
+      call.voiceSays('Shall I book Fábrica?');
+
+      await call.handOverAndWait('item_1', 'Yes, book it');
+
+      expect(call.gateway.sentMessages.single.callContext, const [
+        (isUser: false, text: 'Shall I book Fábrica?'),
+      ]);
+    });
+
+    test('should leave no chat behind when Hermes got nothing', () async {
+      final call = await _Call.start(
+        conversationId: null,
+        isTranscribed: false,
+      );
+      call.voiceSays('Lisbon');
+
+      expect(await call.endCall(), isEmpty);
+      expect(await call.live.isSavedAlone, isFalse);
+      expect(
+        await call.stack.service
+            .watchConversation(call.live.conversationId)
+            .first,
+        isNull,
+      );
     });
   });
 

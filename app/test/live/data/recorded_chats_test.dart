@@ -54,6 +54,7 @@ final class _Replay {
       conversationId: 'chat',
       startTimer: FakeTimers().start,
       describeStep: (step) => step.toolName ?? '',
+      isTranscribed: true,
     );
     final events = <String>[];
     chat.events

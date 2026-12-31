@@ -28,6 +28,7 @@ final class HermesLiveChat._({
   @override required final String conversationId,
   required final Timer Function(Duration, void Function()) _startTimer,
   required final String Function(ActivityStep step) _describeStep,
+  required bool isTranscribed,
   required Conversation? conversation,
 }) implements LiveChat, CallInChat {
   this {
@@ -43,6 +44,7 @@ final class HermesLiveChat._({
     _spoken = SpokenRequests(
       startTimer: _startTimer,
       onStop: (words) => _stopping = _stop(words),
+      isTranscribed: isTranscribed,
     );
     _progress = ProgressNotes(
       startTimer: _startTimer,
@@ -73,12 +75,14 @@ final class HermesLiveChat._({
     required String? conversationId,
     required Timer Function(Duration, void Function()) startTimer,
     required String Function(ActivityStep step) describeStep,
+    required bool isTranscribed,
   }) async => HermesLiveChat._(
     service: service,
     idGenerator: idGenerator,
     conversationId: conversationId ?? idGenerator.nextConversationId(),
     startTimer: startTimer,
     describeStep: describeStep,
+    isTranscribed: isTranscribed,
     conversation: conversationId == null
         ? null
         : await service.watchConversation(conversationId).first,

@@ -47,12 +47,13 @@ void main() {
         headset: FakeHeadset(),
         service: stack.service,
         introduction: MemoryLiveIntroductionRepository(isAccepted: true),
-        openChat: (conversationId) => HermesLiveChat.open(
+        openChat: (kind, conversationId) => HermesLiveChat.open(
           service: stack.service,
           idGenerator: stack.idGenerator,
           conversationId: conversationId,
           startTimer: timers.start,
           describeStep: (step) => step.toolName ?? '',
+          isTranscribed: kind.isTranscribed,
         ),
         createVoice: (_, _) => voice,
         judge: FakeTellingJudge(),

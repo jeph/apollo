@@ -24,8 +24,11 @@ final class SpokenRequests({
 
   /// Gets what was handed over, unless the voice stopped without that.
   required final void Function(String? words) _onStop,
+
+  /// Whether the chat shows what is said.
+  required final bool _isTranscribed,
 }) {
-  final _transcript = CallTranscript();
+  late final _transcript = CallTranscript(isForChat: _isTranscribed);
   String? _voiceTurnId;
   bool _mayBecomeStop = false;
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
@@ -25,7 +26,9 @@ const _nothingAsked =
     'The request was empty, so Hermes got nothing. Say in it what Hermes '
     'should do.';
 
-/// Skydive never speaks. What it writes on the screen counts as said.
+/// Skydive never speaks. What it writes on the screen counts as said, so that
+/// the app knows when it has told the user Hermes's news. The chat leaves it
+/// out on purpose, see [CallKind.isTranscribed].
 final class SkydiveCall({
   required final PilotPhone _phone,
   required final PilotStarter _starter,

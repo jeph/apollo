@@ -108,6 +108,7 @@ final class _RemoteChat implements LiveChat {
   late final _spoken = SpokenRequests(
     startTimer: Timer.new,
     onStop: (_) => _write({'type': 'signal', 'signal': 'stop'}),
+    isTranscribed: true,
   );
 
   void emit(LiveChatEvent event) => _events.add(event);

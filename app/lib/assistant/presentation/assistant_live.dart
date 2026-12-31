@@ -64,7 +64,11 @@ final class AssistantLive({
   required final HeadsetButton _headset,
 
   /// Goes on in the given chat, or in a new one.
-  required final Future<LiveChat> Function(String? conversationId) _openChat,
+  required final Future<LiveChat> Function(
+    CallKind kind,
+    String? conversationId,
+  )
+  _openChat,
   required final VoiceCall Function(CallKind kind, String conversationId)
   _createVoice,
   required final TellingJudge _judge,
@@ -446,7 +450,7 @@ final class AssistantLive({
     }
     final LiveChat chat;
     try {
-      chat = await _openChat(conversationId);
+      chat = await _openChat(_kind, conversationId);
     } on Exception {
       return const CallUnavailable();
     }
