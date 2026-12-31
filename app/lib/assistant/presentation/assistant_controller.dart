@@ -1384,6 +1384,7 @@ final class AssistantController({
       keepsBubble: _keepsBubble,
       seat: look.seat,
       live: live,
+      offersChat: !_live.isPilotOn,
       isChatOn: _live.isChatOn,
       approval: _live.approval,
     );

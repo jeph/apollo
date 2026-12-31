@@ -22,17 +22,8 @@ internal class BubbleSide(
         val dark = look.appearance.isDark(context.resources.configuration)
         val content = open.follow(look.approval?.id)
         when (content) {
-            SideContent.BUTTONS -> {
-                val choices = listOf(
-                    chatButton(context, look.isChatOn),
-                    live.muteButton(context),
-                    hangUpButton(context)
-                )
-                buttons.show(choices, dark, spot)
-            }
-
+            SideContent.BUTTONS -> buttons.show(look.sideButtons(context, live), dark, spot)
             SideContent.QUESTION -> buttons.hide()
-
             null -> buttons.fold()
         }
         val question = look.approval?.takeIf { content == SideContent.QUESTION }

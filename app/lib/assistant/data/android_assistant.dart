@@ -59,6 +59,7 @@ final class AndroidAssistant(final MethodChannel _channel)
               'isOnHold': live.isOnHold,
               'isHermesWorking': live.isHermesWorking,
             },
+      'offersChat': frame.offersChat,
       'isChatOn': frame.isChatOn,
       'approval': approval == null ? null : _approval(approval),
     });
