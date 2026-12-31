@@ -5,18 +5,23 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 
 internal enum class PromptEnd { UNAVAILABLE, CLOSED, MICROPHONE_BLOCKED }
 
+/** The [result] is missing if Apollo closed the prompt itself. */
+internal data class PromptAnswer(val end: PromptEnd, val result: ActivityResult? = null)
+
 internal class AssistantPrompts(private val activity: FragmentActivity) {
-    private var closed: ((PromptEnd) -> Unit)? = null
+    private var closed: ((PromptAnswer) -> Unit)? = null
     private var refusedBefore = false
     private var shownAt = 0L
     private val launcher = activity.registerForActivityResult(StartActivityForResult()) {
-        finish(if (stoppedAsking()) PromptEnd.MICROPHONE_BLOCKED else PromptEnd.CLOSED)
+        val end = if (stoppedAsking()) PromptEnd.MICROPHONE_BLOCKED else PromptEnd.CLOSED
+        finish(PromptAnswer(end, it))
     }
 
     /** Android asks again after the first refusal, but not after the second. */
@@ -28,7 +33,7 @@ internal class AssistantPrompts(private val activity: FragmentActivity) {
         private set
     val visible get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
-    fun show(prompt: Intent, onClosed: (PromptEnd) -> Unit) {
+    fun show(prompt: Intent, onClosed: (PromptAnswer) -> Unit) {
         cancel()
         closed = onClosed
         refusedBefore = refusedOnce
@@ -37,11 +42,11 @@ internal class AssistantPrompts(private val activity: FragmentActivity) {
         try {
             launcher.launch(prompt)
         } catch (_: ActivityNotFoundException) {
-            finish(PromptEnd.UNAVAILABLE)
+            finish(PromptAnswer(PromptEnd.UNAVAILABLE))
         }
     }
 
-    fun cancel() = finish(PromptEnd.CLOSED)
+    fun cancel() = finish(PromptAnswer(PromptEnd.CLOSED))
 
     /**
      * Closing the first dialog without an answer looks the same as Android no longer asking, except
@@ -50,10 +55,10 @@ internal class AssistantPrompts(private val activity: FragmentActivity) {
     private fun stoppedAsking() = !refusedOnce &&
         (refusedBefore || SystemClock.elapsedRealtime() - shownAt < FASTEST_ANSWER_MS)
 
-    private fun finish(end: PromptEnd) {
+    private fun finish(answer: PromptAnswer) {
         val callback = closed ?: return
         closed = null
-        callback(end)
+        callback(answer)
     }
 }
 

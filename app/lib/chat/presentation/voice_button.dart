@@ -89,7 +89,7 @@ class _VoiceButtonState()
               'Allow microphone access in Settings to send voice messages.',
             );
           case MicrophoneAccess.usedByLive:
-            widget.onError('Hang up Live to record a voice message.');
+            widget.onError('Hang up to record a voice message.');
         }
         return;
       }

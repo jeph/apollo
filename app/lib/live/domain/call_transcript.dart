@@ -54,6 +54,9 @@ final class CallTranscript() {
   int _questionStart = 0;
   String _takenWords = '';
 
+  /// Pilot never tells what the user says.
+  bool _hasHeardUser = false;
+
   bool get isUserLast =>
       _turns.where((turn) => _hasWords(turn.text)).lastOrNull?.isUser ?? false;
 
@@ -62,7 +65,9 @@ final class CallTranscript() {
 
   /// The voice sometimes hands the same words over again by itself.
   bool wasTaken(String handedOver) =>
-      !hasNewUserWords && containsWords(_takenWords, handedOver);
+      _hasHeardUser &&
+      !hasNewUserWords &&
+      containsWords(_takenWords, handedOver);
 
   /// [text] is everything said in that turn so far. With [isTellingNews], the
   /// new part and what follows it are in the chat already.
@@ -72,6 +77,7 @@ final class CallTranscript() {
     required bool isUser,
     bool isTellingNews = false,
   }) {
+    if (isUser) _hasHeardUser = true;
     var turn = _turns.where((turn) => turn.id == turnId).firstOrNull;
     if (turn == null) {
       turn = _Turn(turnId, isUser: isUser);
@@ -91,7 +97,8 @@ final class CallTranscript() {
         if (turn.isUser && _hasWords(turn.rest))
           (index: index, text: turn.rest),
     ];
-    if (!containsWords(said.map((turn) => turn.text).join(' '), handedOver)) {
+    final words = said.map((turn) => turn.text).join(' ');
+    if (said.isEmpty || !containsWords(words, handedOver)) {
       var index = _turns.length;
       while (said.isNotEmpty && containsWords(handedOver, said.last.text)) {
         index = said.removeLast().index;

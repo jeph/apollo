@@ -19,11 +19,10 @@ private const val HIGHLIGHTED = ":settings:fragment_args_key"
 private const val HIGHLIGHT_ARGUMENTS = ":settings:show_fragment_args"
 
 internal class ControlHost(private val app: ApolloApplication) {
-    private class Connection(val service: ApolloAccessibilityService, val control: AndroidControl)
-
     private val scope: CoroutineScope = MainScope()
     private var channel: MethodChannel? = null
-    private var connection: Connection? = null
+    var phone: ControlledPhone? = null
+        private set
 
     fun attach(messenger: BinaryMessenger) {
         channel = MethodChannel(messenger, "apollo/control").also {
@@ -38,31 +37,32 @@ internal class ControlHost(private val app: ApolloApplication) {
     }
 
     fun connected(service: ApolloAccessibilityService) {
-        connection = Connection(service, service.control(app, scope))
+        phone = service.control(app, scope)
         channel?.invokeMethod("changed", null)
     }
 
     fun disconnected(service: ApolloAccessibilityService) {
-        val lost = connection?.takeIf { it.service === service } ?: return
+        val lost = phone?.takeIf { it.service === service } ?: return
+        app.pilot.end()
         lost.control.end(AndroidControlError.OFF)
-        connection = null
+        phone = null
         channel?.invokeMethod("changed", null)
     }
 
     fun end() {
-        connection?.control?.finish(AndroidControlError.CLOSED)
+        phone?.control?.finish(AndroidControlError.CLOSED)
     }
 
     /** Returns false if android control is off, and never answers then. */
     fun takePicture(reply: (ScreenPicture) -> Unit): Boolean {
-        val control = connection?.control ?: return false
+        val control = phone?.control ?: return false
         control.pictures.take(reply)
         return true
     }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
-            "state" -> reply.success(mapOf("enabled" to (connection != null)))
+            "state" -> reply.success(mapOf("enabled" to (phone != null)))
 
             "openAccessibilitySettings" -> open(app.accessibilitySettings(), reply)
 
@@ -74,7 +74,7 @@ internal class ControlHost(private val app: ApolloApplication) {
             "describe" -> describe(requireNotNull(call.argument<String>("task")), reply)
 
             "end" -> {
-                connection?.control?.end()
+                phone?.control?.end()
                 reply.success(null)
             }
 
@@ -83,18 +83,19 @@ internal class ControlHost(private val app: ApolloApplication) {
     }
 
     private fun perform(call: MethodCall, reply: MethodChannel.Result) {
-        val control = connection?.control
-            ?: return reply.send(ControlOutcome.Refused(AndroidControlError.OFF))
-        val order = try {
-            ActionArguments(call.arguments as Map<*, *>).order()
-        } catch (refusal: ActionRefused) {
-            return reply.send(ControlOutcome.Refused(refusal.error, refusal.detail))
+        val control = phone?.control
+        when {
+            control == null -> reply.send(ControlOutcome.Refused(AndroidControlError.OFF))
+
+            // Skydive has the only finger.
+            app.pilot.isOn -> reply.send(ControlOutcome.Refused(AndroidControlError.CLOSED))
+
+            else -> control.perform(call, reply)
         }
-        control.perform(order, reply::send)
     }
 
     private fun describe(task: String, reply: MethodChannel.Result) {
-        val control = connection?.control ?: return reply.success(null)
+        val control = phone?.control.takeUnless { app.pilot.isOn } ?: return reply.success(null)
         control.describe(task) { screen -> reply.success(screen?.toMap()) }
     }
 
@@ -104,6 +105,15 @@ internal class ControlHost(private val app: ApolloApplication) {
     } catch (_: ActivityNotFoundException) {
         reply.error("unavailable", "Android has no such screen", null)
     }
+}
+
+private fun AndroidControl.perform(call: MethodCall, reply: MethodChannel.Result) {
+    val order = try {
+        ActionArguments(call.arguments as Map<*, *>).order()
+    } catch (refusal: ActionRefused) {
+        return reply.send(ControlOutcome.Refused(refusal.error, refusal.detail))
+    }
+    perform(order, reply::send)
 }
 
 private fun Context.accessibilitySettings(): Intent {

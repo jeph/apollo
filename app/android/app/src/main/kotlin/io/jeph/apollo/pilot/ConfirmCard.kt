@@ -1,0 +1,78 @@
+package io.jeph.apollo.pilot
+
+import android.content.Context
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.LinearLayout.LayoutParams
+import android.widget.TextView
+import io.jeph.apollo.R
+import io.jeph.apollo.overlay.useAppFont
+
+private const val PADDING_DP = 20
+private const val GAP_DP = 8
+private const val BUTTON_DP = 48
+private const val ELEVATION_DP = 8
+private const val TITLE_SP = 17f
+private const val TEXT_SP = 14f
+
+/** Lets the user stop something that Skydive is about to do and that can't be undone. */
+internal class ConfirmCard(
+    private val context: Context,
+    what: String,
+    onAnswer: (Boolean) -> Unit
+) {
+    private val density = context.resources.displayMetrics.density
+    private val countdown = text(R.color.assistant_ink, TEXT_SP, "Medium")
+    val view = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundResource(R.drawable.live_approval_panel)
+        elevation = ELEVATION_DP * density
+        val padding = (PADDING_DP * density).toInt()
+        setPadding(padding, padding, padding, padding)
+        val title = text(R.color.assistant_ink, TITLE_SP, "SemiBold")
+        title.text = what.ifEmpty { context.getString(R.string.pilot_confirm) }
+            .replaceFirstChar(Char::uppercase)
+        addView(title)
+        addView(countdown)
+        addView(
+            LinearLayout(context).apply {
+                gravity = Gravity.END
+                addView(button(R.string.pilot_confirm_cancel, false) { onAnswer(false) })
+                addView(button(R.string.pilot_confirm_now, true) { onAnswer(true) })
+            }
+        )
+    }
+
+    fun count(seconds: Int) {
+        countdown.text =
+            context.resources.getQuantityString(R.plurals.pilot_confirm_countdown, seconds, seconds)
+    }
+
+    private fun text(color: Int, sp: Float, weight: String) = TextView(context).apply {
+        useAppFont(weight)
+        setTextColor(context.getColor(color))
+        textSize = sp
+        setPadding(0, 0, 0, (GAP_DP * density).toInt())
+    }
+
+    private fun button(label: Int, isMain: Boolean, onClick: () -> Unit): TextView {
+        val ink = if (isMain) R.color.assistant_accent_ink else R.color.assistant_ink
+        val ground =
+            if (isMain) R.drawable.android_control_resume else R.drawable.android_control_stop
+        return text(ink, TEXT_SP, "SemiBold").apply {
+            setText(label)
+            setBackgroundResource(ground)
+            gravity = Gravity.CENTER
+            minHeight = (BUTTON_DP * density).toInt()
+            val padding = (PADDING_DP * density).toInt()
+            setPadding(padding, 0, padding, 0)
+            layoutParams = LayoutParams(
+                LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (GAP_DP * density).toInt()
+            }
+            setOnClickListener { onClick() }
+        }
+    }
+}

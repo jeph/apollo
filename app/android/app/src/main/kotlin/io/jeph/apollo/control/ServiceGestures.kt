@@ -9,6 +9,7 @@ import android.view.ViewConfiguration
 import io.jeph.apollo.control.GestureTiming.BETWEEN_TAPS_MS
 import io.jeph.apollo.control.GestureTiming.DRAG_MS
 import io.jeph.apollo.control.GestureTiming.DROP_MS
+import io.jeph.apollo.control.GestureTiming.GLIDE_MS
 import io.jeph.apollo.control.GestureTiming.PINCH_MS
 import io.jeph.apollo.control.GestureTiming.SWIPE_MS
 import io.jeph.apollo.control.GestureTiming.TAP_MS
@@ -34,7 +35,16 @@ internal class ServiceGestures(private val service: AccessibilityService) {
 
         TouchManner.SWIPE -> dispatch(StrokeDescription(touch.path(), 0, SWIPE_MS))
 
+        TouchManner.GLIDE -> glide(touch)
+
         TouchManner.DRAG -> drag(touch)
+    }
+
+    private suspend fun glide(touch: Deed.Touch): Attempt = withContext(NonCancellable) {
+        val move = StrokeDescription(touch.path(), 0, GLIDE_MS, true)
+        val moved = dispatch(move)
+        if (moved != Attempt.Done) return@withContext moved
+        dispatch(move.continueStroke(at(touch.to), 0, DROP_MS, false))
     }
 
     /** Lets go of what it drags when it is cancelled, or the finger would stay on the screen. */

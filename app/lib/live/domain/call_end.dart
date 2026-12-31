@@ -27,6 +27,12 @@ final class const MicrophoneRefused(final LiveMicrophoneRefusal reason)
   List<Object?> get fields => [reason];
 }
 
+/// Pilot can't use the device while Apollo's accessibility service is off.
+final class const MobileControlOff() extends CallEnd;
+
+/// The user didn't let Pilot see the screen.
+final class const ScreenNotShared() extends CallEnd;
+
 sealed class const CallFailure() extends CallEnd implements Exception;
 
 final class const NotSignedIn() extends CallFailure;

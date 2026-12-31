@@ -131,6 +131,7 @@ final class LiveCall({
       _isReadyEarly = true;
       return;
     }
+    if (event is VoiceActed) return _restartQuietTimer();
     if (event case RequestHandedOver(:final id)) {
       if (!_handedOver.add(id)) return;
       _open.add(id);
@@ -153,7 +154,8 @@ final class LiveCall({
       VoiceStartedSpeaking() ||
       VoiceStoppedSpeaking() ||
       UserSaid() ||
-      VoiceSaid() => current,
+      VoiceSaid() ||
+      VoiceActed() => current,
     });
   }
 

@@ -13,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 internal fun ApolloAccessibilityService.control(
     app: ApolloApplication,
     scope: CoroutineScope
-): AndroidControl {
+): ControlledPhone {
     // Other apps can take seconds to answer, and nodes are only read by one thread at a time.
     val reading = Dispatchers.IO.limitedParallelism(1)
     val windows = requireNotNull(getSystemService(WindowManager::class.java))
@@ -70,5 +70,5 @@ internal fun ApolloAccessibilityService.control(
             else -> tools.activity.changed()
         }
     }
-    return control
+    return ControlledPhone(this, control, tools, reading)
 }

@@ -3,7 +3,7 @@ package io.jeph.apollo.assistant
 import android.content.Intent
 import android.service.voice.VoiceInteractionSession
 
-private class SheetPrompt(val intent: Intent, val onClosed: (PromptEnd) -> Unit) {
+private class SheetPrompt(val intent: Intent, val onClosed: (PromptAnswer) -> Unit) {
     var activity: AssistantPromptActivity? = null
 }
 
@@ -14,7 +14,7 @@ internal class SheetPrompts(
     private var prompt: SheetPrompt? = null
     val showing get() = prompt?.activity != null
 
-    fun ask(intent: Intent, onClosed: (PromptEnd) -> Unit) {
+    fun ask(intent: Intent, onClosed: (PromptAnswer) -> Unit) {
         end()
         prompt = SheetPrompt(intent, onClosed)
         session.context.startActivity(
@@ -32,11 +32,11 @@ internal class SheetPrompts(
         return true
     }
 
-    fun end(end: PromptEnd = PromptEnd.CLOSED) {
+    fun end(answer: PromptAnswer = PromptAnswer(PromptEnd.CLOSED)) {
         val request = prompt ?: return
         prompt = null
         request.activity?.finishAndRemoveTask()
         if (sheetOpen()) session.window.show()
-        request.onClosed(end)
+        request.onClosed(answer)
     }
 }

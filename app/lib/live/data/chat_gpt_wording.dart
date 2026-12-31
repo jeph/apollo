@@ -1,8 +1,5 @@
 import 'package:apollo/live/domain/news.dart';
-import 'package:apollo/live/domain/sentences.dart';
 import 'package:apollo/live/domain/telling.dart';
-
-const _maxRequestBytes = 120;
 
 const gapInText = ' […] ';
 const noteLead = 'Progress, only for when the user asks: ';
@@ -22,7 +19,7 @@ String leadOf(
   bool isRestKnown = false,
 }) => switch (telling.reason) {
   _ when telling.kind == NewsKind.approval =>
-    'Hermes needs the user to approve something${_aboutRequest(telling)}. '
+    'Hermes needs the user to approve something${telling.aboutRequest}. '
         'You cannot approve it and do not know more. Tell the user now to look '
         'at the buttons on the screen.',
   TellingReason.wasSkipped =>
@@ -44,15 +41,8 @@ String leadOf(
 
 String _originOf(Telling telling) => switch (telling.kind) {
   NewsKind.question =>
-    'Hermes needs an answer from the user${_aboutRequest(telling)}.',
+    'Hermes needs an answer from the user${telling.aboutRequest}.',
   NewsKind.unrequested =>
     'News from Hermes, not something the user just asked for.',
-  _ => 'New result from Hermes${_aboutRequest(telling)}.',
+  _ => 'New result from Hermes${telling.aboutRequest}.',
 };
-
-String _aboutRequest(Telling telling) {
-  final request = telling.request;
-  if (request == null || request.trim().isEmpty) return '';
-  final parts = splitBetweenSentences(request, maxBytes: _maxRequestBytes);
-  return ' for "${parts.first}${parts.length > 1 ? '…' : ''}"';
-}

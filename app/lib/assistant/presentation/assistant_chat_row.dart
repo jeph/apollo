@@ -41,8 +41,10 @@ typedef _Circle = ({
   VoidCallback onRemove,
 });
 
-/// What the row shows of a Live call instead of the chats.
+/// What the row shows of a call instead of the chats.
 typedef AssistantCallRow = ({
+  String label,
+
   /// The bubble stays on the side of the screen where it was.
   bool isBubbleOnRight,
 
@@ -473,7 +475,7 @@ class _AssistantChatRowState()
                     ? _slotLeft(0, settled)
                     : _callBubbleLeft(call),
                 top: top,
-                child: call == null ? _buildNewChat() : _buildCallBubble(),
+                child: call == null ? _buildNewChat() : _buildCallBubble(call),
               ),
             ],
           ),
@@ -501,9 +503,9 @@ class _AssistantChatRowState()
     ];
   }
 
-  Widget _buildCallBubble() => _buildBubble(
+  Widget _buildCallBubble(AssistantCallRow call) => _buildBubble(
     AssistantRowCircle(
-      label: 'Live call',
+      label: call.label,
       tapHint: 'close the chat and go on talking',
       selected: true,
       outlined: widget.bubbleLanded,

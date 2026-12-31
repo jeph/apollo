@@ -59,6 +59,7 @@ class _LiveQuestionState() extends State<_LiveQuestion> {
         onRemedy: (remedy) => unawaited(assistant.remedyLive(remedy)),
       ),
       null => LiveIntroduction(
+        kind: assistant.callKind,
         onStart: () => unawaited(assistant.acceptLiveIntroduction()),
         onDecline: assistant.dismissLiveQuestion,
       ),

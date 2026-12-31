@@ -117,6 +117,15 @@ abstract interface class ApolloRpcClient() {
     String? conversationId,
   });
 
+  Future<String> startPilot({
+    required String offerSdp,
+    required int width,
+    required int height,
+    required String language,
+    required String agentName,
+    String? timeZone,
+  });
+
   Future<LiveStatus> liveStatus();
 
   /// Whether the user has heard all of [text], given what was [said] since.

@@ -95,5 +95,3 @@ _Split _splitAfter(String lead, String text, int maxBytes) {
     isComplete: middle.length <= 1,
   );
 }
-
-int bytesOf(String text) => utf8.encode(text).length;

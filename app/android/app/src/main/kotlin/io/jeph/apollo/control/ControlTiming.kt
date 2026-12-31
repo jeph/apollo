@@ -20,5 +20,6 @@ internal object ControlTiming {
 /** The screen has settled once it was quiet for [quietMs], or after [longestMs] at the latest. */
 internal enum class Pace(val quietMs: Long, val longestMs: Long) {
     ACTION(quietMs = 400, longestMs = 3_000),
+    SCROLL(quietMs = 120, longestMs = 1_200),
     APP_START(quietMs = 800, longestMs = 6_000)
 }

@@ -38,6 +38,9 @@ final class const VoiceSaid({
   List<Object?> get fields => [turnId, text, turn];
 }
 
+/// The voice does something itself, so the call isn't quiet.
+final class const VoiceActed() extends VoiceEvent;
+
 final class const RequestHandedOver({
   required final String id,
   required final String text,

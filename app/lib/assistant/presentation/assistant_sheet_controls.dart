@@ -92,6 +92,7 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
                 ),
                 if (introducing)
                   LiveIntroduction(
+                    kind: _controller.callKind,
                     onStart: () =>
                         unawaited(_controller.acceptLiveIntroduction()),
                     onDecline: _controller.declineLiveIntroduction,

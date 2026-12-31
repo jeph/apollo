@@ -61,6 +61,7 @@ import 'package:apollo/live/data/rpc_live_setup.dart';
 import 'package:apollo/live/data/rpc_telling_judge.dart';
 import 'package:apollo/live/data/shared_preferences_live_preferences.dart';
 import 'package:apollo/live/data/web_rtc_voice_line.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/android_push_handler.dart';
@@ -81,6 +82,9 @@ import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/pilot/data/method_channel_pilot_phone.dart';
+import 'package:apollo/pilot/data/rpc_pilot_starter.dart';
+import 'package:apollo/pilot/data/skydive_call.dart';
 import 'package:apollo/rpc/data/isolate_gateway_connector.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/noise_gateway_connector.dart';
@@ -374,6 +378,12 @@ Future<void> main() async {
     final liveSettings = await LiveSettings.load(
       SharedPreferencesLivePreferences(openAssistantFile()),
     );
+    final pilotPhone = MethodChannelPilotPhone(
+      const MethodChannel('apollo/pilot'),
+    );
+    String language() => PlatformDispatcher.instance.locale.toLanguageTag();
+    Future<String?> timeZone() =>
+        const MethodChannel('apollo/time-zone').invokeMethod<String>('name');
     final headset = AndroidHeadsetButton(const MethodChannel('apollo/headset'));
     final autoDismiss = await AutoDismissController.load(
       SharedPreferencesAutoDismiss(preferences),
@@ -422,26 +432,38 @@ Future<void> main() async {
           startTimer: Timer.new,
           describeStep: formatLiveActivityLabel,
         ),
-        createVoice: (conversationId) => ChatGptVoiceCall(
-          openLine: () => WebRtcVoiceLine.open(
-            microphoneLoudness: const EventChannel(
-              'apollo/live-microphone-loudness',
+        createVoice: (kind, conversationId) => switch (kind) {
+          CallKind.live => ChatGptVoiceCall(
+            openLine: () => WebRtcVoiceLine.open(
+              microphoneLoudness: const EventChannel(
+                'apollo/live-microphone-loudness',
+              ),
+              voiceLoudness: const EventChannel('apollo/live-voice-loudness'),
             ),
-            voiceLoudness: const EventChannel('apollo/live-voice-loudness'),
+            starter: RpcCallStarter(
+              () => gatewayClient.rpcClient,
+              language: language,
+              timeZone: timeZone,
+              agentName: () => agent.name,
+              conversationId: conversationId,
+            ),
+            voice: liveSettings.preferences.voice,
+            startTimer: Timer.new,
+            log: logger,
           ),
-          starter: RpcCallStarter(
-            () => gatewayClient.rpcClient,
-            language: () => PlatformDispatcher.instance.locale.toLanguageTag(),
-            timeZone: () =>
-                const MethodChannel('apollo/time-zone')
-                    .invokeMethod<String>('name'),
-            agentName: () => agent.name,
-            conversationId: conversationId,
+          CallKind.pilot => SkydiveCall(
+            phone: pilotPhone,
+            starter: RpcPilotStarter(
+              () => gatewayClient.rpcClient,
+              language: language,
+              timeZone: timeZone,
+              agentName: () => agent.name,
+            ),
+            newId: idGenerator.nextClientMessageId,
+            startTimer: Timer.new,
+            log: logger,
           ),
-          voice: liveSettings.preferences.voice,
-          startTimer: Timer.new,
-          log: logger,
-        ),
+        },
         judge: RpcTellingJudge(() => gatewayClient.rpcClient),
         service: chatService,
         introduction: SharedPreferencesLiveIntroduction(preferences),

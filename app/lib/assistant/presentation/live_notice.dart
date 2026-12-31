@@ -1,6 +1,7 @@
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/shared/wording.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ enum LiveRemedy(final String label) {
   allowMicrophone('Allow'),
   allowBubble('Allow'),
   openSettings('Open settings'),
+  turnOnControl('Open settings'),
 }
 
 typedef LiveNotice = ({
@@ -34,9 +36,9 @@ const LiveNotice microphoneBlockedNotice = (
   remedy: LiveRemedy.openSettings,
 );
 
-LiveNotice bubbleBlockedNotice(String agentName) => (
+LiveNotice bubbleBlockedNotice(CallKind kind, String agentName) => (
   icon: Icons.bubble_chart_outlined,
-  title: 'Live needs its bubble',
+  title: '${kind.label} needs its bubble',
   detail:
       'It shows that $agentName listens, and lets you mute and hang up. Allow '
       '“Display over other apps” in Android’s settings.',
@@ -48,9 +50,10 @@ extension LiveNoticeText on LiveNotice {
   String get text => [title, ?detail].join('. ');
 }
 
-/// Why a Live call ended or never started. Null when the user ended it.
+/// Why a call ended or never started. Null when the user ended it.
 LiveNotice? liveNotice(
   CallEnd end, {
+  required CallKind kind,
   required ChatConnectionSnapshot connection,
   required bool isUnpaired,
   required DateTime now,
@@ -59,7 +62,9 @@ LiveNotice? liveNotice(
   HungUp() => null,
   WentQuiet(:final quietTime) => (
     icon: Icons.schedule_rounded,
-    title: 'Live hung up after ${counted(quietTime.inMinutes, 'quiet minute')}',
+    title:
+        '${kind.label} hung up after '
+        '${counted(quietTime.inMinutes, 'quiet minute')}',
     detail: null,
     remedy: null,
   ),
@@ -71,19 +76,19 @@ LiveNotice? liveNotice(
   ),
   ConnectionLost() when connection.isConnected => (
     icon: Icons.cloud_off_rounded,
-    title: 'Live lost its connection to OpenAI',
+    title: '${kind.label} lost its connection to OpenAI',
     detail: _checkInternet,
     remedy: LiveRemedy.retry,
   ),
   ConnectionLost() => (
     icon: Icons.cloud_off_rounded,
-    title: 'Live ended because the device lost its connection',
+    title: '${kind.label} ended because the device lost its connection',
     detail: null,
     remedy: LiveRemedy.retry,
   ),
   CallUnavailable() when connection.isConnected => (
     icon: Icons.cloud_off_rounded,
-    title: 'Live couldn’t start',
+    title: '${kind.label} couldn’t start',
     detail: _checkInternet,
     remedy: LiveRemedy.retry,
   ),
@@ -95,7 +100,7 @@ LiveNotice? liveNotice(
   ),
   CallUnavailable() => (
     icon: Icons.cloud_off_rounded,
-    title: 'Live needs a connection to Hermes',
+    title: '${kind.label} needs a connection to Hermes',
     detail: connection.isRelayUnreachable
         ? _checkInternet
         : 'Check that your Hermes computer is on.',
@@ -109,7 +114,10 @@ LiveNotice? liveNotice(
   ),
   UsedUp(:final resetsAt) => (
     icon: Icons.schedule_rounded,
-    title: 'Your ChatGPT voice is used up',
+    title: switch (kind) {
+      CallKind.live => 'Your ChatGPT voice is used up',
+      CallKind.pilot => 'Your ChatGPT allowance for Pilot is used up',
+    },
     detail:
         'It’s back ${_whenBack(resetsAt.toLocal(), now)}. '
         'You can keep typing.',
@@ -117,14 +125,26 @@ LiveNotice? liveNotice(
   ),
   CallRefused(:final providerMessage) => (
     icon: Icons.error_outline_rounded,
-    title: 'OpenAI didn’t start Live',
+    title: 'OpenAI didn’t start ${kind.label}',
     detail: providerMessage,
+    remedy: LiveRemedy.retry,
+  ),
+  MobileControlOff() => (
+    icon: Icons.accessibility_new_rounded,
+    title: '${kind.label} needs Mobile control',
+    detail: 'Turn on Apollo in Android’s accessibility settings.',
+    remedy: LiveRemedy.turnOnControl,
+  ),
+  ScreenNotShared() => (
+    icon: Icons.screen_share_outlined,
+    title: '${kind.label} needs to see your screen',
+    detail: null,
     remedy: LiveRemedy.retry,
   ),
   MicrophoneRefused(:final reason) => switch (reason) {
     LiveMicrophoneRefusal.permission => (
       icon: Icons.mic_off_outlined,
-      title: 'Live needs the microphone',
+      title: '${kind.label} needs the microphone',
       detail: 'Otherwise $agentName can’t hear you.',
       remedy: LiveRemedy.allowMicrophone,
     ),
@@ -136,13 +156,13 @@ LiveNotice? liveNotice(
     ),
     LiveMicrophoneRefusal.call => (
       icon: Icons.mic_off_outlined,
-      title: 'Live can’t start during a phone call',
+      title: '${kind.label} can’t start during a phone call',
       detail: null,
       remedy: null,
     ),
     LiveMicrophoneRefusal.unavailable => (
       icon: Icons.mic_off_outlined,
-      title: 'Live couldn’t use the microphone',
+      title: '${kind.label} couldn’t use the microphone',
       detail: null,
       remedy: LiveRemedy.retry,
     ),

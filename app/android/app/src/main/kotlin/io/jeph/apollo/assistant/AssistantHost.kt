@@ -152,28 +152,27 @@ internal class AssistantHost(private val app: ApolloApplication) {
     }
 
     fun request(prompt: Intent?, reply: MethodChannel.Result, answer: (PromptEnd) -> Any) {
-        val closed = { end: PromptEnd ->
+        if (prompt == null) return reply.success(answer(PromptEnd.CLOSED))
+        val isAsking = ask(prompt) { (end) ->
             if (end == PromptEnd.UNAVAILABLE) {
                 reply.unavailable()
             } else {
                 reply.success(answer(end))
             }
         }
+        if (!isAsking) reply.unavailable()
+    }
+
+    /** Returns false if Apollo isn't open to ask, and never answers then. */
+    fun ask(prompt: Intent, onAnswer: (PromptAnswer) -> Unit): Boolean {
         val prompts = prompts
         val sheet = openSheet
         when {
-            prompt == null -> reply.success(answer(PromptEnd.CLOSED))
-            prompts != null -> prompts.show(prompt, closed)
-            sheet != null -> sheet.prompts.ask(prompt, closed)
-            else -> reply.unavailable()
+            prompts != null -> prompts.show(prompt, onAnswer)
+            sheet != null -> sheet.prompts.ask(prompt, onAnswer)
+            else -> return false
         }
-    }
-
-    private fun openLink(uri: Uri, reply: MethodChannel.Result) {
-        val sheet = openSheet ?: return reply.unavailable()
-        val opened = sheet.container.context.openLink(uri)
-        if (opened) sheet.hide()
-        reply.success(opened)
+        return true
     }
 
     private fun switch(to: String, reply: MethodChannel.Result) {
@@ -206,6 +205,13 @@ internal class AssistantHost(private val app: ApolloApplication) {
         "screenAccess" to if (access.screen) "granted" else "needed",
         "microphone" to if (access.microphone) "granted" else "needed"
     )
+}
+
+private fun AssistantHost.openLink(uri: Uri, reply: MethodChannel.Result) {
+    val sheet = openSheet ?: return reply.unavailable()
+    val opened = sheet.container.context.openLink(uri)
+    if (opened) sheet.hide()
+    reply.success(opened)
 }
 
 private fun AssistantHost.show(call: MethodCall, context: Context) {

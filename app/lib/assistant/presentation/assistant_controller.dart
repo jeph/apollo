@@ -22,7 +22,9 @@ import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart'
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/headset_button.dart';
+import 'package:apollo/live/domain/live_chat.dart';
 import 'package:flutter/foundation.dart';
 
 /// A chat to open in Apollo, or a new one, and what to tell the user there.
@@ -79,7 +81,7 @@ final class AssistantController({
   required final ChatShelf shelf,
   required final LastAssistantView _lastView,
   required final AppearanceController _appearance,
-  required AndroidControlPlatform androidControl,
+  required final AndroidControlPlatform _androidControl,
   required AndroidControlPreferencesRepository androidControlPreferences,
   required final AssistantLive _live,
   required final AutoDismissController _autoDismiss,
@@ -90,7 +92,7 @@ final class AssistantController({
     _chat = _createChat()..addListener(_scheduleUpdate);
     _bridge = DeviceBridge(
       requests: _chat.deviceRequests,
-      control: androidControl,
+      control: _androidControl,
       preferences: androidControlPreferences,
       capture: _platform.capture,
       currentTask: () => _deviceTask,
@@ -215,6 +217,9 @@ final class AssistantController({
 
   bool get isLiveStarting => _live.isStarting;
 
+  /// Of the call that is on, or else of the last one that was asked for.
+  CallKind get callKind => _live.kind;
+
   /// The chat of the last call and what it doesn't show itself.
   ValueListenable<LiveTalk?> get liveTalk => _live.liveTalk;
 
@@ -252,8 +257,8 @@ final class AssistantController({
   /// The card explains Live before the first call.
   bool get isIntroducingLive => _live.isIntroducing;
 
-  /// Whether a Live call would fail as things are. [startLive] then says why.
-  bool get isLiveBlocked => _live.isBlocked;
+  /// Whether a call would fail as things are. [startLive] then says why.
+  bool isLiveBlocked(CallKind kind) => _live.isBlocked(kind);
 
   /// Counts the openings, so that each one starts with a fresh sheet.
   int get openings => _openings;
@@ -428,13 +433,16 @@ final class AssistantController({
 
   Future<void> touchBubble() => _request(_platform.touchBubble);
 
-  /// Starts a Live call in the open chat, or in a new one. False when none
+  /// Starts a call in the open chat, or in a new one. False when none
   /// starts: the open card then says why, or first explains Live and asks for
   /// the microphone. After [AssistantRequestedInApp], Apollo does so.
-  Future<bool> startLive({bool allowsBubble = false}) async {
+  Future<bool> startLive({
+    CallKind kind = CallKind.live,
+    bool allowsBubble = false,
+  }) async {
     _isOpeningLive = true;
     try {
-      final starts = await _startLive(allowsBubble: allowsBubble);
+      final starts = await _startLive(kind, allowsBubble: allowsBubble);
       if (starts) _asksInApp = false;
       return starts;
     } finally {
@@ -443,10 +451,11 @@ final class AssistantController({
     }
   }
 
-  Future<bool> _startLive({required bool allowsBubble}) async {
+  Future<bool> _startLive(CallKind kind, {required bool allowsBubble}) async {
     if (isLive || !_isPaired()) return false;
     _offersScreenAccess = false;
     return await _live.start(
+      kind,
       conversationId: () =>
           _place == AssistantPlace.chat ? _chat.activeConversationId : null,
       callbacks: _liveCallbacks,
@@ -466,18 +475,24 @@ final class AssistantController({
   }
 
   LiveCallbacks get _liveCallbacks => (
-    deviceAccess: () => (
-      canShowScreen: _mayShowScreen,
-      canControlAndroid: _bridge.canControlAndroid,
-    ),
+    deviceAccess: () => _deviceAccess,
     onRequestSent: _followLiveRequest,
     onStopAsked: _followLiveStop,
     onSavedAlone: _followSavedCall,
   );
 
+  /// What to tell Hermes with a request. Even if Android blocks the screen: a
+  /// failed look is what offers to fix that.
+  DeviceAccess get _deviceAccess => _live.isPilotOn
+      ? (canShowScreen: false, canControlAndroid: false)
+      : (
+          canShowScreen: _mayShowScreen,
+          canControlAndroid: _bridge.canControlAndroid,
+        );
+
   Future<void> acceptLiveIntroduction() async {
     await _live.acceptIntroduction();
-    await startLive();
+    await startLive(kind: callKind);
   }
 
   void declineLiveIntroduction() => _live.declineIntroduction();
@@ -493,12 +508,24 @@ final class AssistantController({
   Future<void> remedyLive(LiveRemedy remedy) async {
     switch (remedy) {
       case LiveRemedy.retry || LiveRemedy.allowMicrophone:
-        await startLive();
+        await startLive(kind: callKind);
       case LiveRemedy.allowBubble:
-        await startLive(allowsBubble: true);
+        await startLive(kind: callKind, allowsBubble: true);
       case LiveRemedy.openSettings:
         await _request(_platform.openAppSettings);
+      case LiveRemedy.turnOnControl:
+        await _openControlSettings();
     }
+  }
+
+  Future<void> _openControlSettings() async {
+    try {
+      await _androidControl.openAccessibilitySettings();
+    } on AndroidControlFailure {
+      return;
+    }
+    // The card would cover them.
+    await close();
   }
 
   void hangUpLive() => _live.hangUp();
@@ -1188,12 +1215,12 @@ final class AssistantController({
       question.started = true;
     }
     final isNew = chat.activeConversationId == null;
+    final (:canShowScreen, :canControlAndroid) = _deviceAccess;
     final id = await chat.enqueueMessage(
       text,
       attachments: attachments,
-      // Even if Android blocks it: a failed look is what offers to fix that.
-      canShowScreen: _mayShowScreen,
-      canControlAndroid: _bridge.canControlAndroid,
+      canShowScreen: canShowScreen,
+      canControlAndroid: canControlAndroid,
     );
     if (id == null) return false;
     final isDismissed =

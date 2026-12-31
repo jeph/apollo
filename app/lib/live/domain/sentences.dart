@@ -15,6 +15,8 @@ final _betweenSentences = RegExp(
 );
 final _betweenWords = RegExp(r'(?=\s)');
 
+int bytesOf(String text) => utf8.encode(text).length;
+
 bool endsWithSentence(String text) =>
     _finalSentenceEnd.hasMatch(text) && !_trailingOff.hasMatch(text);
 
@@ -46,7 +48,7 @@ int _fittingLength(Iterable<String> characters, int maxBytes) {
   var bytes = 0;
   var length = 0;
   for (final character in characters) {
-    bytes += utf8.encode(character).length;
+    bytes += bytesOf(character);
     if (bytes > maxBytes) break;
     length += character.length;
   }

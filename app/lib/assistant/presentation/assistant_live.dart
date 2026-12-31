@@ -9,6 +9,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/headset_button.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
@@ -64,7 +65,8 @@ final class AssistantLive({
 
   /// Goes on in the given chat, or in a new one.
   required final Future<LiveChat> Function(String? conversationId) _openChat,
-  required final VoiceCall Function(String conversationId) _createVoice,
+  required final VoiceCall Function(CallKind kind, String conversationId)
+  _createVoice,
   required final TellingJudge _judge,
   required final ChatService _service,
   required final LiveIntroductionRepository _introduction,
@@ -89,6 +91,7 @@ final class AssistantLive({
   double _voiceLevel = 0;
   double _loudestVoice = _faintVoice;
   CallLoudness _shownLoudness = (user: 0, voice: 0);
+  CallKind _kind = CallKind.live;
   bool _isOn = false;
   bool _isHungUp = false;
 
@@ -115,7 +118,7 @@ final class AssistantLive({
 
   /// Ends the wait for the connection.
   Completer<void>? _connecting;
-  DateTime? _allowanceBackAt;
+  final _allowancesBackAt = <CallKind, DateTime>{};
   late final StreamSubscription<ChatConnectionSnapshot> _connections;
 
   /// Whether the power button starts a call.
@@ -123,6 +126,12 @@ final class AssistantLive({
 
   /// From the first tap until the microphone is free again.
   bool get isOn => _isOn;
+
+  /// Of the call that is on, or else of the last one that was asked for.
+  CallKind get kind => _kind;
+
+  /// Whether the device belongs to Skydive, so that Hermes must not use it.
+  bool get isPilotOn => _isOn && _kind == CallKind.pilot;
 
   bool get isStarting => switch (_session?.state) {
     LiveIdle() || LiveOngoing(phase: LivePhase.starting) => true,
@@ -176,9 +185,9 @@ final class AssistantLive({
   bool get isPreparing => _isPreparing;
 
   /// Whether a call would fail as things are.
-  bool get isBlocked =>
+  bool isBlocked(CallKind kind) =>
       _service.connectionSnapshot.hasFailed ||
-      (_allowanceBackAt?.isAfter(_now()) ?? false);
+      (_allowancesBackAt[kind]?.isAfter(_now()) ?? false);
 
   /// The sheet is opening for the chat of the call, whatever else has news.
   bool get opensChat => _openingSheet != null;
@@ -187,6 +196,7 @@ final class AssistantLive({
   /// question from the sheet that Hermes works on.
   DeviceTask? deviceTaskBesides(DeviceTask? typed) {
     if (!_isOn) return typed;
+    if (isPilotOn) return null;
     return _session?.deviceTask ??
         (_messageIds.contains(typed?.id) ? null : typed);
   }
@@ -195,13 +205,15 @@ final class AssistantLive({
   /// If not, the open card or Apollo says why or asks for what is missing.
   /// Without either nothing happens. [allowsBubble] first leads to Android's
   /// setting for it.
-  Future<bool> start({
+  Future<bool> start(
+    CallKind kind, {
     required String? Function() conversationId,
     required LiveCallbacks callbacks,
     bool allowsBubble = false,
   }) async {
     if (_isOn || _isPreparing || _isIntroducing) return false;
     _isFromHeadset = false;
+    _kind = kind;
     return await _start(conversationId, callbacks, allowsBubble: allowsBubble);
   }
 
@@ -211,6 +223,7 @@ final class AssistantLive({
     if (_isOn || _isPreparing || _isIntroducing) return refuseHeadset();
     _isFromHeadset = true;
     _saidListening = false;
+    _kind = CallKind.live;
     final starts = await _start(() => null, callbacks, allowsBubble: false);
     if (!starts) refuseHeadset();
   }
@@ -274,7 +287,7 @@ final class AssistantLive({
           ? await _platform.requestBubble()
           : await _platform.canShowBubble();
       if (!showsBubble) {
-        _show(bubbleBlockedNotice(_agentName()));
+        _show(bubbleBlockedNotice(_kind, _agentName()));
         return false;
       }
       if ((await _platform.state()).microphone) return true;
@@ -307,6 +320,7 @@ final class AssistantLive({
 
   LiveNotice? _noticeOf(CallEnd end) => liveNotice(
     end,
+    kind: _kind,
     connection: _service.connectionSnapshot,
     isUnpaired: _service.refusedDeviceId != null,
     now: _now(),
@@ -325,7 +339,11 @@ final class AssistantLive({
     try {
       final end = await _run(conversationId, callbacks);
       hasFailed = end is! HungUp && end is! WentQuiet;
-      _allowanceBackAt = end is UsedUp ? end.resetsAt : null;
+      if (end is UsedUp) {
+        _allowancesBackAt[_kind] = end.resetsAt;
+      } else {
+        _allowancesBackAt.remove(_kind);
+      }
       final notice = _noticeOf(end);
       if (_isFromHeadset) {
         // Doesn't open the card, but is there when the user does.
@@ -435,7 +453,7 @@ final class AssistantLive({
     final session = LiveSession(
       microphone: _microphone,
       chat: chat,
-      voice: _createVoice(chat.conversationId),
+      voice: _createVoice(_kind, chat.conversationId),
       judge: _judge,
       deviceAccess: callbacks.deviceAccess,
       quietTime: _settings.preferences.quietTime,

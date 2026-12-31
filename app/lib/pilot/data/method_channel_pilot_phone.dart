@@ -1,0 +1,63 @@
+import 'dart:async';
+
+import 'package:apollo/pilot/domain/pilot_phone.dart';
+import 'package:flutter/services.dart';
+
+final class MethodChannelPilotPhone(final MethodChannel _channel)
+    implements PilotPhone {
+  this {
+    _channel.setMethodCallHandler(_receive);
+  }
+
+  final _events = StreamController<PilotEvent>.broadcast(sync: true);
+
+  @override
+  Stream<PilotEvent> get events => _events.stream;
+
+  @override
+  Future<PilotOffer> open() async => switch (await _invoke('open')) {
+    {
+      'sdp': final String sdp,
+      'width': final int width,
+      'height': final int height,
+    } =>
+      (sdp: sdp, width: width, height: height),
+    _ => throw PilotPhoneFailure.unavailable,
+  };
+
+  @override
+  Future<void> accept(String answer) => _invoke('accept', answer);
+
+  @override
+  Future<void> send(String message) => _invoke('send', message);
+
+  @override
+  Future<void> setMuted({required bool muted}) => _invoke('setMuted', muted);
+
+  @override
+  Future<void> close() => _invoke('close');
+
+  Future<void> _receive(MethodCall call) async {
+    final event = switch ((call.method, call.arguments)) {
+      ('connected', _) => const PilotConnected(),
+      ('interrupted', _) => const PilotInterrupted(),
+      ('closed', _) => const PilotClosed(),
+      ('message', final String text) => PilotMessage(text),
+      ('said', final String text) => PilotSaid(text),
+      ('acted', _) => const PilotActed(),
+      ('level', final double level) => PilotLevel(level),
+      ('stopped', _) => const PilotStopped(),
+      _ => null,
+    };
+    if (event != null) _events.add(event);
+  }
+
+  Future<Object?> _invoke(String method, [Object? argument]) async {
+    try {
+      return await _channel.invokeMethod<Object?>(method, argument);
+    } on PlatformException catch (error) {
+      throw PilotPhoneFailure.values.asNameMap()[error.code] ??
+          PilotPhoneFailure.unavailable;
+    }
+  }
+}

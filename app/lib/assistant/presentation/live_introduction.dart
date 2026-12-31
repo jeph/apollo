@@ -2,10 +2,12 @@ import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Says once, before the first call, where the user's voice and screen go.
 class const LiveIntroduction({
+  required final CallKind kind,
   required final VoidCallback onStart,
   required final VoidCallback onDecline,
   super.key,
@@ -30,36 +32,47 @@ class const LiveIntroduction({
                     child: Semantics(
                       header: true,
                       liveRegion: true,
-                      child: Text(
-                        'Talk live with ${context.agentName}',
-                        style: ApolloTypography.title(context.apolloColors),
-                      ),
+                      child: Text(switch (kind) {
+                        CallKind.live => 'Talk live with ${context.agentName}',
+                        CallKind.pilot => 'Let Pilot use this device',
+                      }, style: ApolloTypography.title(context.apolloColors)),
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const _Point(
+                  _Point(
                     icon: Icons.graphic_eq_rounded,
-                    text:
+                    text: switch (kind) {
+                      CallKind.live =>
                         'Your voice goes from this device straight to OpenAI, '
-                        'on your ChatGPT plan. In an open chat, its latest '
-                        'messages go there too.',
+                            'on your ChatGPT plan. In an open chat, its latest '
+                            'messages go there too.',
+                      CallKind.pilot =>
+                        'Your voice and everything on your screen go from this '
+                            'device straight to OpenAI, on your ChatGPT plan.',
+                    },
                   ),
                   const _Point(
                     icon: Icons.check_circle_outline_rounded,
                     text: 'Real work still goes to your own Hermes.',
                   ),
-                  const _Point(
-                    icon: Icons.center_focus_weak_rounded,
-                    text:
-                        'Ask about your screen and Hermes takes one picture '
-                        'of it.',
-                  ),
+                  switch (kind) {
+                    CallKind.live => const _Point(
+                      icon: Icons.center_focus_weak_rounded,
+                      text:
+                          'Ask about your screen and Hermes takes one picture '
+                          'of it.',
+                    ),
+                    CallKind.pilot => const _Point(
+                      icon: Icons.touch_app_rounded,
+                      text: 'Pilot taps and types by itself until you stop it.',
+                    ),
+                  },
                 ],
               ),
             ),
           ),
           const SizedBox(height: 4),
-          ApolloButton(label: 'Start Live', onPressed: onStart),
+          ApolloButton(label: 'Start ${kind.label}', onPressed: onStart),
           const SizedBox(height: 10),
           ApolloButton(
             label: 'Not now',

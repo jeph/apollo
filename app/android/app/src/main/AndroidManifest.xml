@@ -151,6 +151,10 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
         <service
+            android:name=".pilot.PilotService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <service
             android:name=".control.ApolloAccessibilityService"
             android:exported="true"
             android:label="@string/android_control_service"

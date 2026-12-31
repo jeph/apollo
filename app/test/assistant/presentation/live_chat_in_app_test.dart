@@ -54,7 +54,7 @@ void main() {
           startTimer: timers.start,
           describeStep: (step) => step.toolName ?? '',
         ),
-        createVoice: (_) => voice,
+        createVoice: (_, _) => voice,
         judge: FakeTellingJudge(),
         settings: await LiveSettings.load(MemoryLivePreferencesRepository()),
         startTimer: timers.start,

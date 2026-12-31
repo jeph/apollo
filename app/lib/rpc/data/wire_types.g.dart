@@ -2317,6 +2317,67 @@ final class StartLiveResult {
   Map<String, dynamic> toJson() => {'answer_sdp': answerSdp};
 }
 
+final class StartPilotParams {
+  StartPilotParams({
+    required this.agentName,
+    required this.height,
+    required this.language,
+    required this.offerSdp,
+    this.timeZone,
+    required this.width,
+  });
+
+  final String agentName;
+  final int height;
+  final String language;
+  final String offerSdp;
+  final String? timeZone;
+  final int width;
+
+  factory StartPilotParams.fromJson(Map<String, dynamic> json) {
+    if (json.keys.any(
+      (key) => !const {
+        'agent_name',
+        'height',
+        'language',
+        'offer_sdp',
+        'time_zone',
+        'width',
+      }.contains(key),
+    ))
+      throw const FormatException('Unexpected field in StartPilotParams');
+    return StartPilotParams(
+      agentName: json['agent_name'] as String,
+      height: json['height'] as int,
+      language: json['language'] as String,
+      offerSdp: json['offer_sdp'] as String,
+      timeZone: json['time_zone'] == null ? null : json['time_zone'] as String,
+      width: json['width'] as int,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'agent_name': agentName,
+    'height': height,
+    'language': language,
+    'offer_sdp': offerSdp,
+    if (timeZone != null) 'time_zone': timeZone,
+    'width': width,
+  };
+}
+
+final class StartPilotResult {
+  StartPilotResult({required this.answerSdp});
+
+  final String answerSdp;
+
+  factory StartPilotResult.fromJson(Map<String, dynamic> json) {
+    return StartPilotResult(answerSdp: json['answer_sdp'] as String);
+  }
+
+  Map<String, dynamic> toJson() => {'answer_sdp': answerSdp};
+}
+
 final class StepDeltaEventParams {
   StepDeltaEventParams({
     required this.conversationId,
@@ -3049,6 +3110,7 @@ const rpcMethodSearch = 'search';
 const rpcMethodSend = 'send';
 const rpcMethodShareScreen = 'share_screen';
 const rpcMethodStartLive = 'start_live';
+const rpcMethodStartPilot = 'start_pilot';
 const rpcMethodStop = 'stop';
 const rpcMethodSync = 'sync';
 const rpcMethodUploadChunk = 'upload_chunk';
@@ -3237,6 +3299,13 @@ final class WireRequest<T> {
         rpcMethodStartLive,
         params.toJson(),
         StartLiveResult.fromJson,
+      );
+
+  static WireRequest<StartPilotResult> startPilot(StartPilotParams params) =>
+      WireRequest._(
+        rpcMethodStartPilot,
+        params.toJson(),
+        StartPilotResult.fromJson,
       );
 
   static WireRequest<StopResult> stop(StopParams params) =>

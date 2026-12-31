@@ -596,6 +596,28 @@ final class JsonRpcClientAdapter(
   );
 
   @override
+  Future<String> startPilot({
+    required String offerSdp,
+    required int width,
+    required int height,
+    required String language,
+    required String agentName,
+    String? timeZone,
+  }) => _callTyped(
+    WireRequest.startPilot(
+      StartPilotParams(
+        offerSdp: offerSdp,
+        width: width,
+        height: height,
+        language: language,
+        timeZone: timeZone,
+        agentName: agentName,
+      ),
+    ).map((result) => result.answerSdp),
+    failureMessage: 'Could not start Pilot.',
+  );
+
+  @override
   Future<LiveStatus> liveStatus() => _callTyped(
     WireRequest.liveStatus(LiveStatusParams()).map(liveStatusFromWire),
   );

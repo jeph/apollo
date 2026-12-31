@@ -149,7 +149,7 @@ void main() {
 
     for (final (access, explanation) in [
       (MicrophoneAccess.denied, 'microphone access'),
-      (MicrophoneAccess.usedByLive, 'Hang up Live'),
+      (MicrophoneAccess.usedByLive, 'Hang up to record'),
     ]) {
       testWidgets('should explain $access without sending', (tester) async {
         final recorder = _Recorder()..access = access;

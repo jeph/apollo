@@ -1532,6 +1532,26 @@ There is a file in the chat: times.csv.''',
       );
     });
 
+    for (final request in ['Check my mail.', '👍']) {
+      test('should be sent each time when nobody tells what the user says: '
+          '$request', () async {
+        final call = await _Call.start();
+        final first = call.handOverOnly('item_1', request);
+        call.voiceSays('Hermes is on it');
+        await first;
+
+        final second = call.handOverOnly('item_2', request);
+        call.timers.elapse(const Duration(milliseconds: 1500));
+        await second;
+        await pumpEventQueue();
+
+        expect(
+          [for (final sent in call.gateway.sentMessages) sent.text],
+          [request, request],
+        );
+      });
+    }
+
     test('should be sent when its words have yet to be heard', () async {
       final call = await _Call.start();
       await call.ask('item_1', 'Find a train');

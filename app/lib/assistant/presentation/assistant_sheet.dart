@@ -23,6 +23,7 @@ import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/smooth_height.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -438,6 +439,7 @@ class _AssistantSheetState()
     final from = _origin;
     final isMuted = _controller.isLiveMuted;
     return (
+      label: '${_controller.callKind.label} call',
       isBubbleOnRight:
           from == null || from.centerX > MediaQuery.widthOf(context) / 2,
       buttons: [
@@ -525,16 +527,11 @@ class _AssistantSheetState()
                       },
                       conversation: chat.activeConversation,
                       connection: chat.connectionSnapshot,
-                      live:
+                      calls:
                           place == AssistantPlace.chat &&
                               !_introducing &&
                               !_controller.isLiveChatOn
-                          ? LiveButton(
-                              isStarting: _controller.isLiveStarting,
-                              isBlocked: _controller.isLiveBlocked,
-                              onStart: () => unawaited(_controller.startLive()),
-                              onCancel: _controller.hangUpLive,
-                            )
+                          ? _CallButtons(_controller)
                           : null,
                       onReconnect: _reconnect,
                       onOpenApp: widget.onOpenApp,
@@ -591,6 +588,47 @@ class _AssistantSheetState()
   }
 }
 
+class const _CallButtons(final AssistantController controller)
+    extends StatelessWidget {
+  /// Everything beside the text of both buttons and the title.
+  static const _fixedWidth = 200.0;
+
+  /// Room for that text and the start of the title, in font sizes.
+  static const _textWidth = 11;
+  static const _fontSize = 14.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final fontSize = MediaQuery.textScalerOf(context).scale(_fontSize);
+    final showsLabels =
+        MediaQuery.widthOf(context) >= _fixedWidth + _textWidth * fontSize;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: showsLabels ? 8 : 0,
+      children: [
+        for (final kind in CallKind.values)
+          _button(kind, showsLabel: showsLabels),
+      ],
+    );
+  }
+
+  Widget _button(CallKind kind, {required bool showsLabel}) {
+    final isAnyStarting = controller.isLiveStarting;
+    final isStarting = isAnyStarting && controller.callKind == kind;
+    return LiveButton(
+      key: ValueKey('start-${kind.name}'),
+      kind: kind,
+      showsLabel: showsLabel,
+      isStarting: isStarting,
+      isBlocked: controller.isLiveBlocked(kind),
+      onStart: isAnyStarting
+          ? null
+          : () => unawaited(controller.startLive(kind: kind)),
+      onCancel: controller.hangUpLive,
+    );
+  }
+}
+
 class const _Header({
   /// Null for the title of the [conversation].
   required final String? title,
@@ -598,7 +636,7 @@ class const _Header({
   required final ChatConnectionSnapshot connection,
 
   /// Null where no call can start.
-  required final Widget? live,
+  required final Widget? calls,
   required final VoidCallback onReconnect,
   required final VoidCallback onOpenApp,
 }) extends StatelessWidget {
@@ -630,7 +668,7 @@ class const _Header({
             ),
           ),
           const SizedBox(width: 8),
-          ?live,
+          ?calls,
           ApolloRoundIconButton(
             tooltip: 'Open in Apollo',
             transparent: true,

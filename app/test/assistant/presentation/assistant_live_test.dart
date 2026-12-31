@@ -12,6 +12,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_session.dart';
@@ -39,6 +40,7 @@ void main() {
   late FakeLiveMicrophone microphone;
   late FakeHeadset headset;
   late FakeVoiceCall voice;
+  late List<CallKind> kinds;
   late FakeTimers timers;
   late FakeAndroidControl control;
   late Future<LiveChat> Function(String? conversationId) openChat;
@@ -54,6 +56,7 @@ void main() {
     microphone = FakeLiveMicrophone();
     headset = FakeHeadset();
     voice = FakeVoiceCall();
+    kinds = [];
     timers = FakeTimers();
     introduction = MemoryLiveIntroductionRepository(isAccepted: true);
     now = DateTime(2026, 12, 24, 9);
@@ -79,7 +82,10 @@ void main() {
         microphone: microphone,
         headset: headset,
         openChat: (conversationId) => openChat(conversationId),
-        createVoice: (_) => voice,
+        createVoice: (kind, _) {
+          kinds.add(kind);
+          return voice;
+        },
         judge: FakeTellingJudge(),
         service: stack.service,
         introduction: introduction,
@@ -259,6 +265,144 @@ void main() {
       await talk();
 
       expect(assistant.needsConnection, isTrue);
+    });
+  });
+
+  group('Pilot', () {
+    Future<void> tapPilot() async {
+      await open();
+      unawaited(assistant.startLive(kind: CallKind.pilot));
+      await pumpEventQueue();
+    }
+
+    test('should take the place of a Live call', () async {
+      await tapPilot();
+      final whileStarting = (assistant.isLiveStarting, assistant.callKind);
+
+      final startsLiveToo = await assistant.startLive();
+      await hear(const CallReady());
+
+      expect(whileStarting, (true, CallKind.pilot));
+      expect(startsLiveToo, isFalse);
+      expect(kinds, [CallKind.pilot]);
+      expect(microphone.holds, 1);
+      expect(assistant.callKind, CallKind.pilot);
+    });
+
+    test('should not start during a Live call', () async {
+      await talk();
+
+      final starts = await assistant.startLive(kind: CallKind.pilot);
+
+      expect(starts, isFalse);
+      expect(kinds, [CallKind.live]);
+      expect(assistant.callKind, CallKind.live);
+    });
+
+    test('should keep the device from Hermes, also for what is '
+        'typed', () async {
+      await open();
+      await assistant.submit('What is on my screen?');
+      await pumpEventQueue();
+      final typedChat = await startTurn();
+      final before = assistant.screenConversationId;
+      unawaited(assistant.startLive(kind: CallKind.pilot));
+      await pumpEventQueue();
+      await hear(const CallReady());
+      final whileOn = assistant.screenConversationId;
+
+      await askForTable();
+      final spoken = stack.gatewayClient.sentMessages.last;
+      await assistant.submit('For five people');
+      await pumpEventQueue();
+      final typed = stack.gatewayClient.sentMessages.last;
+
+      expect((before, whileOn), (typedChat, null));
+      expect(spoken.text, 'Find a table for two.');
+      expect((spoken.canShowScreen, spoken.canControlAndroid), (false, false));
+      expect(typed.text, 'For five people');
+      expect((typed.canShowScreen, typed.canControlAndroid), (false, false));
+      expect(assistant.screenConversationId, isNull);
+    });
+
+    test('should lead to Mobile control when that is off', () async {
+      await tapPilot();
+      await hear(const CallEnded(MobileControlOff()));
+      final notice = assistant.liveNotice;
+
+      await assistant.remedyLive(notice!.remedy!);
+
+      expect(
+        notice.text,
+        'Pilot needs Mobile control. '
+        'Turn on Apollo in Android’s accessibility settings.',
+      );
+      expect((control.accessibilityOpenings, platform.closes), (1, 1));
+    });
+
+    test('should try Pilot again when the screen was not shared', () async {
+      await tapPilot();
+      await hear(const CallEnded(ScreenNotShared()));
+      final notice = assistant.liveNotice;
+      voice = FakeVoiceCall();
+
+      await assistant.remedyLive(notice!.remedy!);
+      await pumpEventQueue();
+
+      expect(notice.text, 'Pilot needs to see your screen');
+      expect(kinds, [CallKind.pilot, CallKind.pilot]);
+    });
+
+    test('should say its own name when it could not start', () async {
+      await tapPilot();
+
+      await hear(const CallEnded(CallUnavailable()));
+
+      expect(
+        assistant.liveNotice?.text,
+        'Pilot couldn’t start. Check the device’s internet.',
+      );
+    });
+
+    test('should leave Live alone when its allowance is used up', () async {
+      await tapPilot();
+
+      await hear(
+        CallEnded(UsedUp(resetsAt: now.add(const Duration(hours: 5)))),
+      );
+
+      expect(
+        assistant.liveNotice?.title,
+        'Your ChatGPT allowance for Pilot is used up',
+      );
+      expect(assistant.isLiveBlocked(CallKind.pilot), isTrue);
+      expect(assistant.isLiveBlocked(CallKind.live), isFalse);
+    });
+
+    test('should go on as long as it uses the device', () async {
+      await tapPilot();
+      await hear(const CallReady());
+      timers.elapse(const Duration(minutes: 1, seconds: 59));
+
+      await hear(const VoiceActed());
+      timers.elapse(const Duration(minutes: 1, seconds: 59));
+      await pumpEventQueue();
+      final afterActing = assistant.isLive;
+      timers.elapse(const Duration(seconds: 1));
+      await pumpEventQueue();
+
+      expect((afterActing, assistant.isLive), (true, false));
+    });
+
+    test('should not come with the headset button', () async {
+      await tapPilot();
+      await hear(const CallEnded(HungUp()));
+      voice = FakeVoiceCall();
+
+      headset.press();
+      await pumpEventQueue();
+
+      expect(kinds, [CallKind.pilot, CallKind.live]);
     });
   });
 
@@ -626,11 +770,14 @@ void main() {
       await hear(
         CallEnded(UsedUp(resetsAt: now.add(const Duration(hours: 5)))),
       );
-      final whileUsedUp = assistant.isLiveBlocked;
+      final whileUsedUp = assistant.isLiveBlocked(CallKind.live);
 
       now = now.add(const Duration(hours: 5));
 
-      expect((whileUsedUp, assistant.isLiveBlocked), (true, false));
+      expect(
+        (whileUsedUp, assistant.isLiveBlocked(CallKind.live)),
+        (true, false),
+      );
     });
 
     test('should wait for a connection that is still coming', () async {

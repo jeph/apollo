@@ -5,10 +5,12 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/assistant/presentation/live_button.dart';
 import 'package:apollo/assistant/presentation/live_question_sheet.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/domain/call_end.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +32,7 @@ void main() {
   late FakeLiveMicrophone microphone;
   late MemoryLiveIntroductionRepository introduction;
   late FakeVoiceCall voice;
+  late List<CallKind> kinds;
   late FakeTimers timers;
   late LiveSettings settings;
   late AssistantController assistant;
@@ -45,6 +48,7 @@ void main() {
     microphone = FakeLiveMicrophone();
     introduction = MemoryLiveIntroductionRepository(isAccepted: true);
     voice = FakeVoiceCall();
+    kinds = [];
     settings = await LiveSettings.load(MemoryLivePreferencesRepository());
     timers = FakeTimers();
     assistant = await buildTestAssistant(
@@ -63,7 +67,10 @@ void main() {
           startTimer: timers.start,
           describeStep: (step) => step.toolName ?? '',
         ),
-        createVoice: (_) => voice,
+        createVoice: (kind, _) {
+          kinds.add(kind);
+          return voice;
+        },
         judge: FakeTellingJudge(),
         settings: settings,
         startTimer: timers.start,
@@ -295,23 +302,6 @@ void main() {
       expect(assistant.chat.page.draft, 'Find a table');
     });
 
-    testWidgets('should fit on a narrow screen with large text', (
-      tester,
-    ) async {
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearAllTestValues);
-      tester.view.physicalSize =
-          const Size(320, 640) * tester.view.devicePixelRatio;
-
-      await open(tester);
-
-      final button = tester.getRect(live);
-      expect(button.left, greaterThan(0));
-      expect(button.right, lessThan(320));
-      await tap(tester, live);
-      expect(tester.getRect(find.text('Cancel')).right, lessThan(320));
-    });
-
     testWidgets('should start a call while Hermes works', (tester) async {
       await open(tester);
       await tester.enterText(composer, 'Find a table');
@@ -343,6 +333,112 @@ void main() {
 
       expect(microphone.isHeld, isFalse);
       expect(live, findsOneWidget);
+    });
+  });
+
+  group('The Pilot button', () {
+    final pilot = find.text('Pilot');
+
+    testWidgets('should be beside the Live button and as high', (tester) async {
+      await open(tester);
+
+      final liveButton = tester.getRect(
+        find.byKey(const ValueKey('start-live')),
+      );
+      final pilotButton = tester.getRect(
+        find.byKey(const ValueKey('start-pilot')),
+      );
+      expect(pilotButton.left - liveButton.right, 8);
+      expect(pilotButton.top, liveButton.top);
+      expect(pilotButton.height, liveButton.height);
+    });
+
+    testWidgets('should start Pilot and leave the draft alone', (tester) async {
+      await open(tester);
+      await tester.enterText(composer, 'Find a table');
+      await settle(tester);
+
+      await tap(tester, pilot);
+
+      expect(kinds, [CallKind.pilot]);
+      expect(stack.gatewayClient.sentMessages, isEmpty);
+      expect(assistant.chat.page.draft, 'Find a table');
+    });
+
+    for (final (starting, label, other) in [
+      ('Pilot', 'Stop starting Pilot', 'Live'),
+      ('Live', 'Stop starting Live', 'Pilot'),
+    ]) {
+      testWidgets('should allow only to cancel while $starting starts', (
+        tester,
+      ) async {
+        await open(tester);
+        await tap(tester, find.text(starting));
+
+        await tap(tester, find.text(other));
+        final whileStarting = (assistant.isLiveStarting, kinds.length);
+        await tap(tester, find.bySemanticsLabel(label));
+
+        expect(whileStarting, (true, 1));
+        expect((assistant.isLive, microphone.isHeld), (false, false));
+        expect(live, findsOneWidget);
+        expect(pilot, findsOneWidget);
+      });
+    }
+
+    for (final (width, scale) in [
+      (320.0, 1.0),
+      (320.0, 2.0),
+      (360.0, 1.3),
+      (390.0, 2.0),
+    ]) {
+      testWidgets('should give up its text before there is no room, at $width '
+          'with text times $scale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        tester.view.physicalSize =
+            Size(width, 640) * tester.view.devicePixelRatio;
+
+        await open(tester);
+
+        final startLive = find.bySemanticsLabel('Talk live');
+        final startPilot = find.bySemanticsLabel('Start Pilot');
+        expect(live, findsNothing);
+        expect(pilot, findsNothing);
+        final title = tester.getRect(find.text('New chat'));
+        for (final button in [startLive, startPilot]) {
+          final touched = find.ancestor(
+            of: button,
+            matching: find.byType(LiveButton),
+          );
+          expect(tester.getSize(touched), const Size(48, 48));
+          expect(tester.getRect(touched).left, greaterThan(title.right));
+          expect(tester.getRect(touched).right, lessThan(width - 40));
+        }
+        await tap(tester, startPilot);
+        await tap(tester, find.bySemanticsLabel('Stop starting Pilot'));
+        expect(kinds, [CallKind.pilot]);
+        expect(assistant.isLive, isFalse);
+      });
+    }
+
+    testWidgets('should name Pilot in the row during its call', (tester) async {
+      await tester.runAsync(() => assistant.startLive(kind: CallKind.pilot));
+      await openInCall(tester);
+
+      expect(find.bySemanticsLabel('Pilot call'), findsOneWidget);
+      expect(find.bySemanticsLabel('Live call'), findsNothing);
+    });
+
+    testWidgets('should first explain Pilot instead of Live', (tester) async {
+      introduction.isAccepted = false;
+      await open(tester);
+      await tap(tester, pilot);
+      expect(find.textContaining('everything on your screen'), findsOneWidget);
+
+      await tap(tester, find.text('Start Pilot'));
+
+      expect(kinds, [CallKind.pilot]);
     });
   });
 

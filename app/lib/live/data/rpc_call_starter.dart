@@ -1,3 +1,4 @@
+import 'package:apollo/live/data/rpc_call_failure.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -27,14 +28,7 @@ final class const RpcCallStarter(
         conversationId: _conversationId,
       );
     } on ApolloRpcException catch (error) {
-      throw switch (error) {
-        LiveNotSignedInRpcException() => const NotSignedIn(),
-        LiveUsedUpRpcException(:final resetsAt) => UsedUp(resetsAt: resetsAt),
-        LiveRefusedRpcException(:final providerMessage) => CallRefused(
-          providerMessage: providerMessage,
-        ),
-        _ => const CallUnavailable(),
-      };
+      throw callFailureOf(error);
     }
   }
 }

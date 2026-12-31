@@ -1,6 +1,15 @@
 package io.jeph.apollo.control
 
-internal enum class TouchManner { TAP, DOUBLE_TAP, LONG_PRESS, SWIPE, DRAG }
+internal enum class TouchManner {
+    TAP,
+    DOUBLE_TAP,
+    LONG_PRESS,
+    SWIPE,
+
+    /** Rests before it lets go, so that what it moves stops at once. */
+    GLIDE,
+    DRAG
+}
 
 /** One thing to do on the device, with everything that is needed to do it. */
 internal sealed interface Deed {
