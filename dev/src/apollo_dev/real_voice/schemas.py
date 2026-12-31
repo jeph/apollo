@@ -29,6 +29,7 @@ class _ReplyDto(pydantic.BaseModel):
     status: int
     content_type: str
     location: str | None
+    session_id: str | None = None
     body: str
 
 
@@ -61,6 +62,7 @@ def parse_reply(raw_answer: str) -> domain.Reply:
         status=dto.status,
         content_type=dto.content_type,
         location=dto.location,
+        session_id=dto.session_id,
         body=dto.body.encode(),
     )
 

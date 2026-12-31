@@ -57,6 +57,7 @@ class Reply:
     content_type: str
     body: bytes = dataclasses.field(repr=False)
     location: str | None = dataclasses.field(default=None, repr=False)
+    session_id: str | None = dataclasses.field(default=None, repr=False)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -76,10 +77,13 @@ class HangUp(enum.Enum):
 class StartedCall:
     id: str
     headers: Mapping[str, str]
+    can_hang_up: bool = True
 
 
 class ChatGpt(Protocol):
     def start(self, request: PluginRequest) -> Reply: ...
+
+    def start_pilot(self, request: PluginRequest) -> Reply: ...
 
     def check(self, request: PluginRequest) -> Reply: ...
 
@@ -133,15 +137,29 @@ class RealCalls:
         self._known_allowance: _KnownAllowance | None = None
 
     def start(self, request: PluginRequest) -> Reply | UsedShare:
+        return self._start(request, self._chatgpt.start, can_hang_up=True)
+
+    def start_pilot(self, request: PluginRequest) -> Reply | UsedShare:
+        return self._start(request, self._chatgpt.start_pilot, can_hang_up=False)
+
+    def _start(
+        self,
+        request: PluginRequest,
+        send: Callable[[PluginRequest], Reply],
+        *,
+        can_hang_up: bool,
+    ) -> Reply | UsedShare:
         used = self._check_allowance(request)
         if used.percent >= self._limits.max_used_percent:
             self._report(f"Refused a call: {used.percent}% of the allowance is used.")
             return used
-        reply = self._chatgpt.start(request)
+        reply = send(request)
         if reply.status not in _SUCCESS:
             self._report(f"ChatGPT refused a call with HTTP {reply.status}.")
             return reply
-        number = self._end_in_time(StartedCall(_call_id(reply), request.headers))
+        number = self._end_in_time(
+            StartedCall(_call_id(reply), request.headers, can_hang_up=can_hang_up)
+        )
         self._report(
             f"Call {number} started. {used.percent}% of the allowance is used."
         )
@@ -197,6 +215,12 @@ class RealCalls:
         if running is None:
             return
         running.timer.cancel()
+        if not running.call.can_hang_up:
+            self._report(
+                f"CALL {number} MAY STILL BE RUNNING. Pilot can't be ended from here, "
+                "so end it on the device."
+            )
+            return
         outcome = self._try_to_hang_up(running.call)
         if outcome is None:
             self._report(f"CALL {number} MAY STILL BE RUNNING. End it on the device.")
@@ -225,7 +249,7 @@ class RealCalls:
 
 def _call_id(reply: Reply) -> str:
     path = urllib.parse.urlsplit(reply.location or "").path
-    call_id = path.rstrip("/").rpartition("/")[2]
+    call_id = reply.session_id or path.rstrip("/").rpartition("/")[2]
     if not _CALL_ID.fullmatch(call_id):
         msg = "ChatGPT started a call without a usable call ID."
         raise LoginHostError(msg)

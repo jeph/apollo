@@ -543,6 +543,7 @@ Keep the first command running while you test. It prints when a call starts and 
 - The login never leaves its host. A small script reads it there for each request, sends the request to OpenAI and returns only the answer. It stores nothing, never renews the login and doesn't touch Hermes itself. When the login has expired, sign in again on that host.
 - When a call reaches its time limit, the command says how it went: `closed` means that it was still running, `already over` and `over for a while` that it had ended before.
 - If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the device yourself.
+- Pilot's calls to OpenAI's Skydive go through the same command, with the same login and limits. The command can't hang them up, so when their time is over or you stop the command, end them on the device yourself.
 - Never save or share recordings of real calls that contain addresses, account details or private speech.
 
 ### Check what the real voice says

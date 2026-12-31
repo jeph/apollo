@@ -42,7 +42,12 @@ class _BadAnswerError(Exception):
 def main(raw_job: str) -> None:
     job = json.loads(raw_job)
     signal.alarm(job["seconds"])
-    run = {"request": _request, "check": _request, "hang_up": _hang_up}[job["do"]]
+    run = {
+        "request": _request,
+        "pilot": _request,
+        "check": _request,
+        "hang_up": _hang_up,
+    }[job["do"]]
     try:
         answer = run(job, _login_headers(job["login_path"]))
     except _NoLoginError:
@@ -110,6 +115,8 @@ def _request(job: dict[str, Any], login: dict[str, str]) -> dict[str, Any]:
     connection, response = _send(job, login)
     body = _decoded(response.read(), response.getheader("Content-Encoding"))
     connection.close()
+    if response.status in _SUCCESS and job["do"] == "pilot":
+        return {"status": response.status, **_pilot_answer(body)}
     if response.status in _SUCCESS and body.startswith(b"v=0"):
         return {
             "status": response.status,
@@ -129,6 +136,26 @@ def _request(job: dict[str, Any], login: dict[str, str]) -> dict[str, Any]:
         "content_type": "application/json",
         "location": None,
         "body": _without_private_parts(body, job["keep"]),
+    }
+
+
+def _pilot_answer(body: bytes) -> dict[str, Any]:
+    try:
+        answer = json.loads(body)
+        session_id = answer["session"]["id"]
+        sdp = answer["transport"]["sdp"]
+    except (LookupError, TypeError):
+        raise _BadAnswerError from None
+    if not isinstance(session_id, str) or not isinstance(sdp, str):
+        raise _BadAnswerError
+    if not session_id or not sdp.startswith("v=0"):
+        raise _BadAnswerError
+    kept = {"session": {"id": session_id}, "transport": {"sdp": sdp}}
+    return {
+        "content_type": "application/json",
+        "location": None,
+        "session_id": session_id,
+        "body": json.dumps(kept),
     }
 
 

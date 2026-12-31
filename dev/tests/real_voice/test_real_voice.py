@@ -22,8 +22,10 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Generator, Iterator
 
+_ACCOUNT_ID = "synthetic-account"
 _START_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
 _CHECK_PATH = "/backend-api/codex/responses"
+_PILOT_PATH = "/realtime/sd"
 _ALLOWANCE_PATH = "/backend-api/wham/usage"
 _PLUGIN_HEADERS = {
     "OpenAI-Alpha": "quicksilver=v2",
@@ -32,6 +34,28 @@ _PLUGIN_HEADERS = {
 }
 _START_BODY = {"sdp": "v=0 private-offer", "session": {"instructions": "Sé breve"}}
 _ANSWER = b"v=0 private-answer"
+_PILOT_HEADERS = {
+    "Accept": "application/json",
+    "User-Agent": "HermesAgent/1.0.6",
+    "originator": "hermes-agent",
+}
+_PILOT_BODY = {
+    "session": {"type": "skydive", "context": "Screen: 720x1600. São Bento"},
+    "transport": {"type": "webrtc", "dcid": 0, "sdp": "v=0 private-offer"},
+}
+_PILOT_ANSWER = {
+    "session": {
+        "id": "rtc_pilot",
+        "context": "private context",
+        "user": "user-synthetic",
+    },
+    "transport": {
+        "type": "webrtc",
+        "sdp": "v=0\r\nprivate-answer",
+        "token": "private-token",
+    },
+    "account": _ACCOUNT_ID,
+}
 _CHECK_HEADERS = {
     "Accept": "text/event-stream",
     "User-Agent": "HermesAgent/1.0.6",
@@ -39,7 +63,6 @@ _CHECK_HEADERS = {
 }
 _CHECK_BODY = {"input": [{"text": "private result, at 8:15 in São Bento"}]}
 _RESETS_AT = 1_798_743_088
-_ACCOUNT_ID = "synthetic-account"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,7 +81,7 @@ class _OpenAi(http.server.ThreadingHTTPServer):
         self.secondary_percent: int | None = None
         self.start_status = 201
         self.start_body = _ANSWER
-        self.location = "/v1/live/rtc_first"
+        self.location: str | None = "/v1/live/rtc_first"
         self.hang_up_status = 101
         self.unfinished_hang_ups = 0
         self.empty_hang_up_answers = 0
@@ -261,6 +284,10 @@ class _Bridge:
     def start(self) -> tuple[int, str | None, bytes]:
         headers = {**_PLUGIN_HEADERS, "Content-Type": "application/json"}
         return self.ask("POST", _START_PATH, headers, json.dumps(_START_BODY).encode())
+
+    def start_pilot(self) -> tuple[int, str | None, bytes]:
+        headers = {**_PILOT_HEADERS, "Content-Type": "application/json"}
+        return self.ask("POST", _PILOT_PATH, headers, json.dumps(_PILOT_BODY).encode())
 
     def check(self) -> tuple[int, bytes]:
         headers = {**_CHECK_HEADERS, "Content-Type": "application/json"}
@@ -481,6 +508,108 @@ class TestStartingACall:
         status, _, _ = bridge.start()
 
         assert status == 503
+
+
+class TestPilotCalls:
+    @pytest.fixture(autouse=True)
+    def skydive(self, openai: _OpenAi) -> None:
+        openai.location = None
+        openai.start_body = json.dumps(_PILOT_ANSWER).encode()
+
+    def test_should_sign_in_and_return_only_the_session_id_and_the_sdp(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        status, location, body = bridge.start_pilot()
+
+        assert (status, location) == (201, None)
+        assert json.loads(body) == {
+            "session": {"id": "rtc_pilot"},
+            "transport": {"sdp": "v=0\r\nprivate-answer"},
+        }
+        assert openai.paths == [_ALLOWANCE_PATH, _PILOT_PATH]
+        sent = openai.received[1]
+        assert json.loads(sent.body) == _PILOT_BODY
+        assert (
+            sent.headers.items()
+            >= {**_PILOT_HEADERS, "ChatGPT-Account-ID": _ACCOUNT_ID}.items()
+        )
+        assert sent.headers["Authorization"].startswith("Bearer ")
+
+    def test_should_refuse_as_used_up_at_the_limit(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        openai.primary_percent = 50
+
+        status, _, body = bridge.start_pilot()
+
+        assert status == 429
+        assert json.loads(body)["error"]["resets_at"] == _RESETS_AT
+        assert openai.paths == [_ALLOWANCE_PATH]
+
+    def test_should_pass_on_a_refusal_without_private_parts(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        openai.start_status = 403
+        openai.start_body = json.dumps(
+            {"error": {"message": "Not for user-synthetic"}, "account": _ACCOUNT_ID}
+        ).encode()
+
+        status, _, body = bridge.start_pilot()
+
+        assert status == 403
+        assert json.loads(body) == {"error": {"message": "Not for <hidden>"}}
+        assert bridge.clock.waiting == []
+
+    @pytest.mark.parametrize(
+        "answer",
+        [
+            b"v=0 private-answer",
+            b'["private-answer"]',
+            b'{"transport": {"sdp": "v=0 private-answer"}}',
+            b'{"session": {"id": 7}, "transport": {"sdp": "v=0 private-answer"}}',
+            b'{"session": {"id": "a/b"}, "transport": {"sdp": "v=0 private-answer"}}',
+            b'{"session": {"id": "rtc_pilot"}, "transport": {"sdp": "private-answer"}}',
+            b'{"session": {"id": "rtc_pilot"}, "transport": null}',
+        ],
+        ids=[
+            "not JSON",
+            "not an object",
+            "no session",
+            "ID is no text",
+            "unusable ID",
+            "no SDP",
+            "no transport",
+        ],
+    )
+    def test_should_keep_a_malformed_answer(
+        self, bridge: _Bridge, openai: _OpenAi, answer: bytes
+    ) -> None:
+        openai.start_body = answer
+
+        status, _, body = bridge.start_pilot()
+
+        assert status == 503
+        assert b"private-answer" not in body
+        assert bridge.clock.waiting == []
+
+    def test_should_ask_for_an_end_on_the_device_when_the_time_is_over(
+        self, bridge: _Bridge, openai: _OpenAi
+    ) -> None:
+        bridge.start_pilot()
+        [(seconds, time_is_over)] = bridge.clock.waiting
+
+        time_is_over()
+        bridge.calls.hang_up_all()
+
+        assert seconds == 90
+        assert openai.paths == [_ALLOWANCE_PATH, _PILOT_PATH]
+        assert bridge.reports == [
+            "Call 1 started. 3% of the allowance is used.",
+            (
+                "CALL 1 MAY STILL BE RUNNING. Pilot can't be ended from here, so end "
+                "it on the device."
+            ),
+        ]
 
 
 class TestCheckingWhatWasHeard:
