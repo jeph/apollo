@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pilot_window">Apollo Pilot</string>
-    <string name="pilot_name">Pilot</string>
-    <string name="pilot_stop">Stop</string>
+    <string name="pilot_on">Pilot is on</string>
     <string name="pilot_stop_label">Stop Pilot</string>
     <string name="pilot_confirm">Go on with this?</string>
     <string name="pilot_confirm_cancel">Cancel</string>

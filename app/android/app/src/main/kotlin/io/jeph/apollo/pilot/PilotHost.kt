@@ -137,8 +137,8 @@ private fun ApolloApplication.surroundings() = Surroundings(
     mayAct = {
         assistant.openSheet == null && control.phone?.tools?.ports?.presence?.isAway == true
     },
-    isOnApollo = { x, y ->
-        assistant.openSheet != null ||
-            assistant.floatingBubbles.any { it.boundsOnScreen.contains(x, y) }
-    }
+    apollo = ApolloWindows(
+        bubbles = { assistant.floatingBubbles.map { it.boundsOnScreen } },
+        isSheetOpen = { assistant.openSheet != null }
+    )
 )

@@ -32,6 +32,8 @@ internal fun ApolloAccessibilityService.control(
     val shots = ServiceShots(this, scope, openSheet)
     val gaps = SheetGaps(this, reading, openSheet)
     val overlays = { (bubbles() + listOfNotNull(overlay.reach)).toSet() }
+    val camera =
+        ServiceCamera(this, windows, shots, reading, gaps, overlays, packageManager::labelOf)
     val ports = ControlPorts(
         eyes = ServiceEyes(
             this,
@@ -44,10 +46,7 @@ internal fun ApolloAccessibilityService.control(
         hands = ServiceHands(this, overlay.ownGesture, reading),
         apps = apps,
         display = overlay,
-        camera = RetouchingCamera(
-            ServiceCamera(this, windows, shots, reading, gaps, overlays, packageManager::labelOf),
-            SystemClock::uptimeMillis
-        ),
+        camera = RetouchingCamera(camera, SystemClock::uptimeMillis),
         marks = MarkLayer(
             MarkWindow(this, windows),
             scope,
@@ -70,5 +69,5 @@ internal fun ApolloAccessibilityService.control(
             else -> tools.activity.changed()
         }
     }
-    return ControlledPhone(this, control, tools, reading)
+    return ControlledPhone(this, control, tools, camera, reading)
 }

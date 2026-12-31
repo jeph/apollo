@@ -27,6 +27,11 @@ internal interface Keystrokes {
     fun press(key: String, held: Set<String>): Boolean
 }
 
+internal fun interface TouchRoom {
+    /** Moves Pilot's own bar away from the [touches]. Returns false if something stays there. */
+    suspend fun clear(touches: List<PicturePoint>): Boolean
+}
+
 /** Lets Skydive's mouse and keyboard work as a finger, under the same rules as Hermes. */
 internal class PilotPhone(
     private val tools: ControlTools,
@@ -34,14 +39,14 @@ internal class PilotPhone(
     private val planner: PilotPlanner,
     private val keys: Keystrokes,
     private val picture: PictureFrame,
-    private val isOwnControl: (x: Int, y: Int) -> Boolean
+    private val room: TouchRoom
 ) : PilotHands {
     override suspend fun touch(from: PicturePoint, to: PicturePoint, manner: TouchManner): Miss? =
         missing {
+            if (!room.clear(listOf(from, to))) return@missing Miss.BLOCKED
             val sight = planner.look()
             val start = picture.onDisplay(from, sight.display)
             val end = picture.onDisplay(to, sight.display)
-            if (isOwnControl(start.x, start.y)) return@missing Miss.BLOCKED
             when (sight.screen.windowKindAt(start.x, start.y)) {
                 WindowKind.KEYBOARD, WindowKind.APOLLO -> return@missing Miss.BLOCKED
                 else -> Unit

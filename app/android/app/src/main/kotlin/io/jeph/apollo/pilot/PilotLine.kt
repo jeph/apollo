@@ -47,6 +47,9 @@ internal interface PilotLineListener {
     fun received(message: String)
 
     fun heard(level: Float)
+
+    /** On any thread. */
+    fun screenChanged()
 }
 
 /** The connection to Skydive: the screen and the microphone go out, orders come in. */
@@ -65,6 +68,7 @@ internal class PilotLine(
     private val egl = EglBase.create()
     private val texture = SurfaceTextureHelper.create("Pilot screen", egl.eglBaseContext)
     private val screen: VideoSource
+    private val frames: ScreenFrames
     private val voice: AudioSource
     private val microphone: AudioTrack
     private val capturer = ScreenCapturerAndroid(
@@ -99,6 +103,7 @@ internal class PilotLine(
         connection = requireNotNull(factory.createPeerConnection(configuration, Watcher()))
         // Skydive expects them in this order.
         val _ = connection.addTransceiver(microphone, sending(RtpTransceiverDirection.SEND_RECV))
+        frames = ScreenFrames(screen.capturerObserver, texture.handler, listener::screenChanged)
         sendScreen(picture)
         channel = connection.createDataChannel(
             "",
@@ -108,11 +113,7 @@ internal class PilotLine(
             }
         )
         channel.registerObserver(ChannelWatcher())
-        capturer.initialize(
-            texture,
-            context,
-            ScreenFrames(screen.capturerObserver, texture.handler)
-        )
+        capturer.initialize(texture, context, frames)
         try {
             capturer.startCapture(picture.width, picture.height, FRAMES_PER_SECOND)
         } catch (refusal: SecurityException) {
@@ -162,6 +163,10 @@ internal class PilotLine(
 
     fun mute(isMuted: Boolean) {
         microphone.setEnabled(!isMuted)
+    }
+
+    fun cover(strip: Strip?) {
+        frames.strip = strip
     }
 
     fun close() {

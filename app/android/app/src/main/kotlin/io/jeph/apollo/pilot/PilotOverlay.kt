@@ -1,15 +1,15 @@
 package io.jeph.apollo.pilot
 
 import android.content.Context
-import android.os.SystemClock
+import android.graphics.Rect
 import android.view.ContextThemeWrapper
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.WindowManager
 import io.jeph.apollo.R
-import io.jeph.apollo.control.OwnGesture
+import io.jeph.apollo.control.ControlOverlay
+import io.jeph.apollo.control.ControlOverlayListener
 import io.jeph.apollo.control.PicturePoint
-import io.jeph.apollo.control.TouchWatch
+import io.jeph.apollo.control.toScreenArea
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,39 +26,59 @@ internal interface PilotOverlayListener {
     fun onTurned()
 }
 
+/** Where Apollo is in the way, for Pilot's bar to keep off. */
+internal class ApolloWindows(val bubbles: () -> List<Rect>, val isSheetOpen: () -> Boolean)
+
 /** What Pilot shows over other apps. Main thread only. */
 internal class PilotOverlay(
-    context: Context,
-    manager: WindowManager,
+    private val context: Context,
+    private val manager: WindowManager,
     private val picture: PictureFrame,
-    private val isOnApollo: (x: Int, y: Int) -> Boolean,
-    private val listener: PilotOverlayListener
-) : PilotCanvas {
-    val ownGesture = OwnGesture(SystemClock::uptimeMillis)
+    apollo: ApolloWindows,
+    listener: PilotOverlayListener
+) : PilotCanvas,
+    TouchRoom {
     private val themed = ContextThemeWrapper(context, R.style.NormalTheme)
     private val windows = PilotWindows(themed, manager)
-    private val touches = TouchWatch(context, manager, ::touched)
     private val ink = InkView(themed).also {
         it.picture = picture
         it.onTurned = listener::onTurned
     }
-    private val island = PilotIsland(themed, windows.islandHeight, listener::onStop)
+    private val bar = ControlOverlay(
+        context,
+        manager,
+        bubbles = { apollo.bubbles() + windows.controlBounds },
+        apollo.isSheetOpen,
+        BarListener(listener),
+        R.string.pilot_stop_label
+    )
     private var answer: CompletableDeferred<Boolean>? = null
+
+    val ownGesture get() = bar.ownGesture
+    val display get() = manager.maximumWindowMetrics.bounds.toScreenArea()
+
+    /** Where the bar can be seen. */
+    val barReach get() = bar.reach
 
     /** Returns false if Android refuses to show it. Nobody could stop Pilot then. */
     fun open(): Boolean {
         windows.showInk(ink)
-        touches.watch(true)
-        return windows.showIsland(island.view)
+        bar.watchTouches(true)
+        bar.showStep(context.getString(R.string.pilot_on))
+        return bar.reach != null
     }
 
     fun close() {
-        touches.watch(false)
+        bar.watchTouches(false)
+        bar.hide()
         windows.close()
     }
 
-    /** Whether Skydive would touch Pilot's own controls there. */
-    fun covers(x: Int, y: Int) = windows.covers(x, y)
+    override suspend fun clear(touches: List<PicturePoint>): Boolean {
+        val fingertips = touches.map { picture.onDisplay(it, display) }
+        return bar.clear(fingertips, mark = null) &&
+            fingertips.none { windows.covers(it.x, it.y) }
+    }
 
     override fun point(at: PicturePoint) {
         ink.pointer = at
@@ -66,13 +86,14 @@ internal class PilotOverlay(
 
     override fun show(marks: List<InkMark>) {
         ink.marks = marks
+        marks.lastOrNull()?.let { bar.spared = ink.areaOf(it) }
     }
 
     override suspend fun confirm(confirm: SkydiveCommand.Confirm, at: PicturePoint): Boolean {
         val answer = CompletableDeferred<Boolean>().also { answer = it }
         val card = ConfirmCard(themed, confirm.what) { answer.complete(it) }
         val edge = if (at.y > picture.height / 2) Gravity.TOP else Gravity.BOTTOM
-        if (!windows.showCard(card.view, edge)) return false
+        if (!windows.showCard(card.view, edge, bar.clearArea)) return false
         return try {
             card.countDown(confirm.ms, answer)
         } finally {
@@ -86,16 +107,15 @@ internal class PilotOverlay(
     override fun cancelConfirm() {
         val _ = answer?.complete(false)
     }
+}
 
-    private fun touched(event: MotionEvent) {
-        val x = event.rawX.toInt()
-        val y = event.rawY.toInt()
-        // Android gives gestures of accessibility services no tool, unlike fingers.
-        val isOwn = event.getToolType(0) == MotionEvent.TOOL_TYPE_UNKNOWN &&
-            ownGesture.made(event.eventTime)
-        // Android only tells where a touch was if it was on another window of Apollo.
-        if (!isOwn && !covers(x, y) && !isOnApollo(x, y)) listener.onUserTouched()
-    }
+private class BarListener(private val listener: PilotOverlayListener) : ControlOverlayListener {
+    override fun onStop() = listener.onStop()
+
+    // Pilot is never paused.
+    override fun onResume() = Unit
+
+    override fun onUserTouched() = listener.onUserTouched()
 }
 
 /** Returns the answer, or true if there is none in time. */

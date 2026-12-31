@@ -4,45 +4,36 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import io.jeph.apollo.R
+import io.jeph.apollo.control.MAX_OVERLAY_WIDTH_DP
+import io.jeph.apollo.control.ScreenArea
 import io.jeph.apollo.overlay.boundsOnScreen
 import io.jeph.apollo.overlay.coverCutout
 import io.jeph.apollo.overlay.tryToAdd
-
-private const val ISLAND_DP = 34
-private const val CARD_MARGIN_DP = 16
 
 /** Pilot's own windows over other apps. */
 internal class PilotWindows(private val context: Context, private val windows: WindowManager) {
     private val density = context.resources.displayMetrics.density
     private val controls = mutableListOf<View>()
+    val controlBounds get() = controls.map { it.boundsOnScreen }
     private var ink: View? = null
-    private val bars
-        get() = windows.currentWindowMetrics.windowInsets
-            .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars())
-    val islandHeight get() = maxOf(bars.top, (ISLAND_DP * density).toInt())
 
     fun showInk(view: View) {
         val place = layout(LayoutParams.MATCH_PARENT, Gravity.TOP)
-        place.flags = place.flags or LayoutParams.FLAG_NOT_TOUCHABLE
+        place.flags = place.flags or
+            LayoutParams.FLAG_NOT_TOUCHABLE or
+            LayoutParams.FLAG_KEEP_SCREEN_ON
         if (windows.tryToAdd(view, place)) ink = view
     }
 
-    /** Returns false if Android refuses. */
-    fun showIsland(view: View): Boolean {
-        val place = layout(LayoutParams.WRAP_CONTENT, Gravity.TOP)
-        place.flags = place.flags or LayoutParams.FLAG_KEEP_SCREEN_ON
-        return showControl(view, place)
-    }
-
-    fun showCard(view: View, edge: Int): Boolean {
-        val margin = (CARD_MARGIN_DP * density).toInt()
+    /** At the [edge] of the [area]. Returns false if Android refuses. */
+    fun showCard(view: View, edge: Int, area: ScreenArea): Boolean {
         val place = layout(LayoutParams.WRAP_CONTENT, edge)
-        place.width = windows.currentWindowMetrics.bounds.width() - 2 * margin
-        place.y = margin + if (edge == Gravity.TOP) bars.top else bars.bottom
+        val display = windows.maximumWindowMetrics.bounds
+        place.width = area.width.coerceAtMost((MAX_OVERLAY_WIDTH_DP * density).toInt())
+        place.y = if (edge == Gravity.TOP) area.top - display.top else display.bottom - area.bottom
         return showControl(view, place)
     }
 
@@ -57,7 +48,7 @@ internal class PilotWindows(private val context: Context, private val windows: W
     }
 
     /** Whether one of Pilot's own controls is there. */
-    fun covers(x: Int, y: Int) = controls.any { it.boundsOnScreen.contains(x, y) }
+    fun covers(x: Int, y: Int) = controlBounds.any { it.contains(x, y) }
 
     private fun showControl(view: View, place: LayoutParams): Boolean {
         val isShown = windows.tryToAdd(view, place)

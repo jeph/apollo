@@ -53,7 +53,6 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/android_control_stop"
-            android:contentDescription="@string/android_control_stop_label"
             android:drawableStart="@drawable/ic_stop"
             android:drawablePadding="8dp"
             android:minWidth="0dp"

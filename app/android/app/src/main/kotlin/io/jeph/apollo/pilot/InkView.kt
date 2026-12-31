@@ -5,13 +5,16 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
+import androidx.core.graphics.toRect
 import androidx.core.graphics.withTranslation
 import io.jeph.apollo.control.PicturePoint
 import io.jeph.apollo.control.ScreenArea
+import io.jeph.apollo.control.toScreenArea
 import io.jeph.apollo.overlay.appFont
 import kotlin.math.ceil
 
@@ -75,6 +78,20 @@ internal class InkView(context: Context) : View(context) {
         pointer?.let { point(canvas, it) }
     }
 
+    fun areaOf(mark: InkMark) = when (mark) {
+        is InkMark.Text -> arrange(mark).platter
+
+        is InkMark.Stroke -> {
+            val radius = mark.width / 2
+            RectF(
+                x(mark.points.minOf { it.x } - radius),
+                y(mark.points.minOf { it.y } - radius),
+                x(mark.points.maxOf { it.x } + radius),
+                y(mark.points.maxOf { it.y } + radius)
+            )
+        }
+    }.toRect().toScreenArea()
+
     private fun x(point: Double) = (point.toFloat() - picture.left(display)) / scale
 
     private fun y(point: Double) = (point.toFloat() - picture.top(display)) / scale
@@ -124,18 +141,12 @@ internal class InkView(context: Context) : View(context) {
         private val top: Float,
         private val ground: Int
     ) {
+        val platter = RectF(left, top, left + text.width, top + text.height)
+            .apply { inset(-PADDING_DP * density, -PADDING_DP * density) }
+
         fun drawPlatter(canvas: Canvas) {
-            val padding = PADDING_DP * density
             fill.color = ground
-            canvas.drawRoundRect(
-                left - padding,
-                top - padding,
-                left + text.width + padding,
-                top + text.height + padding,
-                CORNER_DP * density,
-                CORNER_DP * density,
-                fill
-            )
+            canvas.drawRoundRect(platter, CORNER_DP * density, CORNER_DP * density, fill)
         }
 
         fun drawWords(canvas: Canvas) = canvas.withTranslation(left, top) { text.draw(this) }

@@ -190,4 +190,26 @@ class RetouchingCameraTest {
 
         assertEquals(ScreenPicture(CaptureFailure.CLOSED, null), picture)
     }
+
+    @Test
+    fun shouldTellWhatLiesBehindApolloFromBottomToTop() = runTest {
+        val parts = FakeParts(SHEET, KEYBOARD, MAIL)
+
+        assertEquals(
+            Patch(BAR, listOf(Layer("window 1", fullScreen))),
+            parts.behind(BAR, since = 0)
+        )
+        assertEquals(
+            listOf("window 1", "window 3"),
+            parts.behind(MOVED_BAR, since = 0)?.layers?.map { it.frame }
+        )
+    }
+
+    @Test
+    fun shouldNotGuessWhatLiesBehindApolloIfAnAppHidesIt() = runTest {
+        val parts = FakeParts(MAIL)
+        parts.answers[1] = Shot.Secret
+
+        assertEquals(null, parts.behind(BAR, since = 0))
+    }
 }

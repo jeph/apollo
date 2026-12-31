@@ -108,6 +108,23 @@ internal class RetouchingCamera<Frame>(
     }
 }
 
+/** What lies behind Apollo at the [area], or null if an app hides it or can't tell. */
+internal suspend fun <Frame> CameraParts<Frame>.behind(
+    area: ScreenArea,
+    since: Long
+): Patch<Frame>? {
+    val covered = windows()
+        .filter { it.packageName != null && !it.isApollo && it.area.overlaps(area) }
+        .sortedBy { it.layer }
+    val shots = coroutineScope {
+        covered.map { async { it to window(it.id, since) } }.awaitAll()
+    }
+    val layers = shots.mapNotNull { (window, shot) ->
+        (shot as? Shot.Taken)?.let { Layer(it.frame, window.area) }
+    }
+    return Patch(area, layers).takeIf { layers.isNotEmpty() && layers.size == covered.size }
+}
+
 private class Exposure<Frame>(
     val windows: List<ShownWindow>,
     val covered: Set<ScreenArea>,

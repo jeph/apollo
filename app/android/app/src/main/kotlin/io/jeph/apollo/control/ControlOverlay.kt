@@ -7,6 +7,7 @@ import android.view.ContextThemeWrapper
 import android.view.MotionEvent
 import android.view.View.MeasureSpec
 import android.view.WindowManager
+import androidx.annotation.StringRes
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.safeArea
 import kotlin.coroutines.resume
@@ -14,7 +15,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val MAX_WIDTH_DP = 384
+internal const val MAX_OVERLAY_WIDTH_DP = 384
 private const val FINGER = 24
 
 internal interface ControlOverlayListener {
@@ -25,13 +26,14 @@ internal interface ControlOverlayListener {
     fun onUserTouched()
 }
 
-/** What floats over other apps while Hermes controls the device. Main thread only. */
+/** What floats over other apps while Hermes or Pilot controls the device. Main thread only. */
 internal class ControlOverlay(
     private val context: Context,
     private val windows: WindowManager,
     private val bubbles: () -> List<Rect>,
     private val isSheetOpen: () -> Boolean,
-    private val listener: ControlOverlayListener
+    private val listener: ControlOverlayListener,
+    @StringRes private val stopLabel: Int = R.string.android_control_stop_label
 ) : ControlDisplay {
     /** Tell it when a gesture or click of Apollo starts and ends, or it counts as the user's. */
     val ownGesture = OwnGesture(SystemClock::uptimeMillis)
@@ -41,10 +43,16 @@ internal class ControlOverlay(
     private var status: ControlStatus? = null
     private var pill: ControlPill? = null
     private var fingertips = emptyList<ScreenPoint>()
-    private var marked: ScreenArea? = null
+
+    /** It keeps off this place if it can. */
+    var spared: ScreenArea? = null
+        set(value) {
+            field = value
+            place()
+        }
     private val density get() = context.resources.displayMetrics.density
     private val area get() = windows.safeArea().toScreenArea()
-    private val width get() = area.width.coerceAtMost((MAX_WIDTH_DP * density).roundToInt())
+    private val width get() = area.width.coerceAtMost((MAX_OVERLAY_WIDTH_DP * density).roundToInt())
 
     /** Where the overlay is on the display, or null while nothing is shown. */
     private val bounds get() = window.box?.toRect()
@@ -68,8 +76,8 @@ internal class ControlOverlay(
     }
 
     override fun hide() {
-        forgetTarget()
         status = null
+        forgetTarget()
         slide.leave()
     }
 
@@ -78,8 +86,7 @@ internal class ControlOverlay(
     /** Keeps clear from now on, and waits until gestures at the [fingertips] pass the overlay. */
     override suspend fun clear(fingertips: List<ScreenPoint>, mark: Mark?): Boolean {
         this.fingertips = fingertips
-        marked = (mark as? Mark.Outline)?.area
-        place()
+        spared = (mark as? Mark.Outline)?.area
         if (fingertips.isEmpty() || window.box == null) return true
         val hasMoved = withTimeoutOrNull(ControlTiming.OVERLAY_MOVES_MS) {
             suspendCancellableCoroutine { waiting ->
@@ -98,13 +105,13 @@ internal class ControlOverlay(
 
     private fun forgetTarget() {
         fingertips = emptyList()
-        marked = null
+        spared = null
     }
 
     private fun render() {
         val shown = status ?: return
         val themed = ContextThemeWrapper(context, R.style.NormalTheme)
-        val pill = pill ?: ControlPill(themed, listener).also { pill = it }
+        val pill = pill ?: ControlPill(themed, listener, stopLabel).also { pill = it }
         pill.show(shown, width)
         place()
     }
@@ -122,7 +129,7 @@ internal class ControlOverlay(
             wanted = ScreenArea(left, top, left + width, top + content.measuredHeight),
             area = area,
             avoided = bubbles().map { it.toScreenArea() } + fingertips.map { it.touched },
-            spared = listOfNotNull(marked)
+            spared = listOfNotNull(spared)
         )
         val display = windows.maximumWindowMetrics.bounds
         val edge = maxOf(area.top - display.top, display.bottom - area.bottom)

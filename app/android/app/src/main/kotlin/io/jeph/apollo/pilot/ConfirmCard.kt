@@ -5,13 +5,18 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
+import androidx.core.view.updatePadding
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.useAppFont
 
 private const val PADDING_DP = 20
+
+// The panel leaves this much around itself for its shadow.
+private const val SHADOW_DP = 12
+private const val SHADOW_BELOW_DP = 20
 private const val GAP_DP = 8
 private const val BUTTON_DP = 48
-private const val ELEVATION_DP = 8
+private const val ELEVATION_DP = 6
 private const val TITLE_SP = 17f
 private const val TEXT_SP = 14f
 
@@ -25,10 +30,11 @@ internal class ConfirmCard(
     private val countdown = text(R.color.assistant_ink, TEXT_SP, "Medium")
     val view = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.live_approval_panel)
+        setBackgroundResource(R.drawable.android_control_panel)
         elevation = ELEVATION_DP * density
-        val padding = (PADDING_DP * density).toInt()
+        val padding = ((SHADOW_DP + PADDING_DP) * density).toInt()
         setPadding(padding, padding, padding, padding)
+        updatePadding(bottom = ((SHADOW_BELOW_DP + PADDING_DP) * density).toInt())
         val title = text(R.color.assistant_ink, TITLE_SP, "SemiBold")
         title.text = what.ifEmpty { context.getString(R.string.pilot_confirm) }
             .replaceFirstChar(Char::uppercase)

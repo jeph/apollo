@@ -5,6 +5,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import io.jeph.apollo.R
@@ -16,7 +17,11 @@ internal sealed interface ControlStatus {
     data object Paused : ControlStatus
 }
 
-internal class ControlPill(context: Context, listener: ControlOverlayListener) {
+internal class ControlPill(
+    context: Context,
+    listener: ControlOverlayListener,
+    @StringRes stopLabel: Int
+) {
     val view = View.inflate(context, R.layout.android_control_pill, null) as LinearLayout
     private val status = view.findViewById<TextView>(R.id.android_control_status)
     private val resume = view.findViewById<TextView>(R.id.android_control_resume)
@@ -25,6 +30,7 @@ internal class ControlPill(context: Context, listener: ControlOverlayListener) {
     init {
         listOf(status, resume, stop).forEach { it.useAppFont("SemiBold") }
         resume.setOnClickListener { listener.onResume() }
+        stop.contentDescription = context.getString(stopLabel)
         stop.setOnClickListener { listener.onStop() }
     }
 
