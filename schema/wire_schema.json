@@ -2743,6 +2743,18 @@
           "title": "Agent Name",
           "type": "string"
         },
+        "conversation_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conversation Id"
+        },
         "height": {
           "maximum": 8191,
           "minimum": 64,

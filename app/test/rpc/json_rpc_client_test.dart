@@ -1885,36 +1885,41 @@ void main() {
       ]);
     });
 
-    test('should start Pilot with the size of the picture', () async {
-      final requests = <Object?>[];
-      final (:client, peer: _) = await _connect((peer) {
-        peer.registerMethod('start_pilot', (json_rpc_2.Parameters params) {
-          requests.add(params.value);
-          return {'answer_sdp': 'v=0 answer'};
+    test(
+      'should start Pilot with the size of the picture and the chat',
+      () async {
+        final requests = <Object?>[];
+        final (:client, peer: _) = await _connect((peer) {
+          peer.registerMethod('start_pilot', (json_rpc_2.Parameters params) {
+            requests.add(params.value);
+            return {'answer_sdp': 'v=0 answer'};
+          });
         });
-      });
 
-      final received = await client.startPilot(
-        offerSdp: 'v=0 offer',
-        width: 720,
-        height: 1600,
-        language: 'pt-PT',
-        timeZone: 'Europe/Lisbon',
-        agentName: 'Señor Bot',
-      );
+        final received = await client.startPilot(
+          offerSdp: 'v=0 offer',
+          width: 720,
+          height: 1600,
+          language: 'pt-PT',
+          timeZone: 'Europe/Lisbon',
+          agentName: 'Señor Bot',
+          conversationId: 'chat-1',
+        );
 
-      expect(received, 'v=0 answer');
-      expect(requests, [
-        {
-          'offer_sdp': 'v=0 offer',
-          'width': 720,
-          'height': 1600,
-          'language': 'pt-PT',
-          'time_zone': 'Europe/Lisbon',
-          'agent_name': 'Señor Bot',
-        },
-      ]);
-    });
+        expect(received, 'v=0 answer');
+        expect(requests, [
+          {
+            'offer_sdp': 'v=0 offer',
+            'width': 720,
+            'height': 1600,
+            'language': 'pt-PT',
+            'time_zone': 'Europe/Lisbon',
+            'agent_name': 'Señor Bot',
+            'conversation_id': 'chat-1',
+          },
+        ]);
+      },
+    );
 
     test('should ask whether the user heard a result', () async {
       final requests = <Object?>[];

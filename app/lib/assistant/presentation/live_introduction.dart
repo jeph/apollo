@@ -48,7 +48,9 @@ class const LiveIntroduction({
                             'messages go there too.',
                       CallKind.pilot =>
                         'Your voice and everything on your screen go from this '
-                            'device straight to OpenAI, on your ChatGPT plan.',
+                            'device straight to OpenAI, on your ChatGPT plan. '
+                            'In an open chat, its latest messages go there '
+                            'too.',
                     },
                   ),
                   const _Point(

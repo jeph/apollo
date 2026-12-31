@@ -249,6 +249,36 @@ class TestStartingPilot:
             )
         ]
 
+    def test_should_pass_on_the_chat_it_goes_on_in(self) -> None:
+        line = earlier_chat.Line(earlier_chat.Writer.USER, "Find a train")
+        earlier = earlier_chat.EarlierChat((line,), is_complete=False)
+        pilot = _Pilot(domain.Call(call_id="call-1", answer_sdp="v=0"))
+
+        _call(
+            domain.LiveService(None, pilot=pilot),
+            "start_pilot",
+            {
+                "offer_sdp": "v=0",
+                "width": 720,
+                "height": 1600,
+                "language": "pt-PT",
+                "agent_name": "Jarvis",
+                "conversation_id": "trip",
+            },
+            _Chats(earlier),
+        )
+
+        assert pilot.offers == [
+            domain.PilotOffer(
+                sdp="v=0",
+                width=720,
+                height=1600,
+                language="pt-PT",
+                agent_name="Jarvis",
+                earlier=earlier,
+            )
+        ]
+
     @pytest.mark.parametrize(
         ("pilot", "reason"),
         [

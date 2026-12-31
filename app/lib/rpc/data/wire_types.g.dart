@@ -2320,6 +2320,7 @@ final class StartLiveResult {
 final class StartPilotParams {
   StartPilotParams({
     required this.agentName,
+    this.conversationId,
     required this.height,
     required this.language,
     required this.offerSdp,
@@ -2328,6 +2329,7 @@ final class StartPilotParams {
   });
 
   final String agentName;
+  final String? conversationId;
   final int height;
   final String language;
   final String offerSdp;
@@ -2338,6 +2340,7 @@ final class StartPilotParams {
     if (json.keys.any(
       (key) => !const {
         'agent_name',
+        'conversation_id',
         'height',
         'language',
         'offer_sdp',
@@ -2348,6 +2351,9 @@ final class StartPilotParams {
       throw const FormatException('Unexpected field in StartPilotParams');
     return StartPilotParams(
       agentName: json['agent_name'] as String,
+      conversationId: json['conversation_id'] == null
+          ? null
+          : json['conversation_id'] as String,
       height: json['height'] as int,
       language: json['language'] as String,
       offerSdp: json['offer_sdp'] as String,
@@ -2358,6 +2364,7 @@ final class StartPilotParams {
 
   Map<String, dynamic> toJson() => {
     'agent_name': agentName,
+    if (conversationId != null) 'conversation_id': conversationId,
     'height': height,
     'language': language,
     'offer_sdp': offerSdp,

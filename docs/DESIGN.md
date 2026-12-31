@@ -464,6 +464,7 @@ Calls from the app:
 | `share_screen` | The answer to a `screen_request`: the picture, the element list or both, or why there is neither. Only the connection that was asked can answer |
 | `report_android_action` | How an action that Hermes asked for with `android_action` ended, with the new element list. Only the connection that was asked can answer |
 | `start_live` | Start a Live call: passes the device's WebRTC offer to OpenAI, with the latest messages of the chat if the call goes on in one, and returns the answer |
+| `start_pilot` | Start a Pilot call: passes the device's WebRTC offer to OpenAI's Skydive, with the latest messages of the chat if the call goes on in one, and returns the answer |
 | `live_status` | Whether Hermes is signed in for Live, and which voices there are |
 | `check_telling` | Whether the user heard all of an interrupted Live result |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |

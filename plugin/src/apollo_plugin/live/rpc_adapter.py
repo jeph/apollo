@@ -14,18 +14,13 @@ class LiveRpcAdapter:
     async def handle_start_live(
         self, request: rpc_domain.StartLiveRequest
     ) -> rpc_domain.StartLiveResponse:
-        earlier = (
-            earlier_chat.NO_CHAT
-            if request.conversation_id is None
-            else await self._chats.read_latest(request.conversation_id)
-        )
         offer = domain.Offer(
             sdp=request.offer_sdp,
             voice=request.voice,
             language=request.language,
             time_zone=request.time_zone,
             agent_name=request.agent_name,
-            earlier=earlier,
+            earlier=await self._read_earlier(request.conversation_id),
         )
         try:
             call = await self._live.start(offer)
@@ -43,12 +38,20 @@ class LiveRpcAdapter:
             language=request.language,
             time_zone=request.time_zone,
             agent_name=request.agent_name,
+            earlier=await self._read_earlier(request.conversation_id),
         )
         try:
             call = await self._live.start_pilot(offer)
         except domain.LiveError as exc:
             raise _rpc_error(exc) from exc
         return rpc_domain.StartPilotResponse(call.answer_sdp)
+
+    async def _read_earlier(
+        self, conversation_id: str | None
+    ) -> earlier_chat.EarlierChat:
+        if conversation_id is None:
+            return earlier_chat.NO_CHAT
+        return await self._chats.read_latest(conversation_id)
 
     async def handle_live_status(
         self, request: rpc_domain.LiveStatusRequest

@@ -603,6 +603,7 @@ final class JsonRpcClientAdapter(
     required String language,
     required String agentName,
     String? timeZone,
+    String? conversationId,
   }) => _callTyped(
     WireRequest.startPilot(
       StartPilotParams(
@@ -612,6 +613,7 @@ final class JsonRpcClientAdapter(
         language: language,
         timeZone: timeZone,
         agentName: agentName,
+        conversationId: conversationId,
       ),
     ).map((result) => result.answerSdp),
     failureMessage: 'Could not start Pilot.',

@@ -461,6 +461,7 @@ Future<void> main() async {
               language: language,
               timeZone: timeZone,
               agentName: () => agent.name,
+              conversationId: conversationId,
             ),
             newId: idGenerator.nextClientMessageId,
             startTimer: Timer.new,

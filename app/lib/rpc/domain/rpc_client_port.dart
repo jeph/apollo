@@ -124,6 +124,7 @@ abstract interface class ApolloRpcClient() {
     required String language,
     required String agentName,
     String? timeZone,
+    String? conversationId,
   });
 
   Future<LiveStatus> liveStatus();

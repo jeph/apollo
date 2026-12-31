@@ -403,6 +403,7 @@ class StartPilotRequest:
     language: str
     agent_name: str
     time_zone: str | None = None
+    conversation_id: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)

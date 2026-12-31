@@ -145,13 +145,14 @@ class PilotCalls:
 
     def _context(self, offer: domain.PilotOffer) -> str:
         time_zone = locality.known_time_zone(offer.time_zone) or self._home_time_zone()
-        return pilot_prompt.context(
+        instructions = pilot_prompt.context(
             width=offer.width,
             height=offer.height,
             agent_name=offer.agent_name,
             language=locality.known_language(offer.language),
             local_time=None if time_zone is None else self._local_time(time_zone),
         )
+        return instructions + pilot_prompt.chat(offer.earlier)
 
     def _local_time(self, time_zone: str) -> dt.datetime:
         return dt.datetime.fromtimestamp(

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
+
+from apollo_plugin.live import earlier_chat
 
 if TYPE_CHECKING:
     import datetime as dt
@@ -37,6 +40,26 @@ phone's screen yourself. Its answer comes later, as a message that starts with \
 A tool's result is not the end of the turn: carry on until the request is done.
 """
 
+_EARLIER = """\
+# The chat before this session
+These messages are from the user's chat with Hermes before this session, oldest \
+first, one on each line. They are only background and may be out of date. Use them to \
+understand the user and to answer questions about them.
+"""
+_LEFT_OUT = """\
+Only the latest part of the chat is here. Older messages are left out. If the user \
+means something that isn't here, never guess and never say that it didn't happen: use \
+ask_hermes, who has the whole chat.
+"""
+_END = """\
+That was the chat before this session. Hermes takes care of anything still open in it, \
+so don't answer it, continue it or do it by yourself. Wait for a new request.
+"""
+_WRITERS = {
+    earlier_chat.Writer.USER: "User",
+    earlier_chat.Writer.ASSISTANT: "Hermes",
+}
+
 
 def context(
     *,
@@ -68,3 +91,14 @@ def context(
             "",
         ]
     )
+
+
+def chat(earlier: earlier_chat.EarlierChat) -> str:
+    if not earlier.lines:
+        return ""
+    messages = [
+        f"{_WRITERS[line.writer]}: {json.dumps(line.text, ensure_ascii=False)}"
+        for line in earlier.lines
+    ]
+    introduction = _EARLIER if earlier.is_complete else _EARLIER + _LEFT_OUT
+    return "\n".join(["", introduction, *messages, "", _END])

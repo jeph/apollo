@@ -40,6 +40,7 @@ class PilotOffer:
     language: str
     agent_name: str
     time_zone: str | None = None
+    earlier: earlier_chat.EarlierChat = earlier_chat.NO_CHAT
 
 
 @dataclasses.dataclass(frozen=True)

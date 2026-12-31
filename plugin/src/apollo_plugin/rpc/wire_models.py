@@ -664,6 +664,7 @@ class StartPilotParams(ApolloWireModel):
         default=None, max_length=live_domain.MAX_LOCALITY_LENGTH
     )
     agent_name: _AgentName
+    conversation_id: _OmitNone[str] = None
 
 
 class StartPilotResult(ApolloWireModel):
