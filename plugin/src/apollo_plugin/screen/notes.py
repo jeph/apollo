@@ -19,9 +19,8 @@ class Access(enum.Enum):
 
 
 _IF_ABOUT_THE_SCREEN = (
-    "If the request refers to something on their screen, such as "
-    '"what is this?" or "fact check this", and not to something said earlier in the '
-    "chat,"
+    "If the user mentions their screen, or refers to something that is neither in "
+    "their message, such as a link, text or attachment, nor earlier in the chat,"
 )
 _WHEN_ACCESS_ENDS = (
     "Access ends when the user closes the chat overlay, locks the device or opens the "

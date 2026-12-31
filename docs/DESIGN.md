@@ -893,7 +893,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 **The tools are always registered.** Hermes fixes a chat's list of tools when the chat starts running. Tools that appeared only once a device offered control would be missing from the chat that needs them. Instead, a note in the user's message tells Hermes when control becomes available and when it ends. A call without a device returns `unavailable`.
 
-**The device or Hermes's own tools.** The same note tells Hermes to look at the screen when the request refers to something on it, and to act on the device only when the user asks for something to be done there. It does everything else in its own workspace, which doesn't take over the screen. So "Open Spotify" may not reach the device unless the user names it. In every Apollo chat, Hermes is also told that its terminal, files and browser are usually on another machine than the user's.
+**The device or Hermes's own tools.** The same note tells Hermes to look at the screen when the user mentions it or refers to something that is neither in the message nor earlier in the chat. So "fact check this" with a link is about the link. The note also tells Hermes to act on the device only when the user asks for something to be done there. It does everything else in its own workspace, which doesn't take over the screen. So "Open Spotify" may not reach the device unless the user names it. In every Apollo chat, Hermes is also told that its terminal, files and browser are usually on another machine than the user's.
 
 **Why an accessibility service.** It is the way Android offers an ordinary app to read other apps' elements and act on them, and the user has to turn it on.
 
