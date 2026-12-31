@@ -38,18 +38,6 @@ class PictureFrameTest {
     }
 
     @Test
-    fun shouldEncloseAnAreaOfTheDisplayWithEvenEdges() {
-        assertEquals(
-            ScreenArea(30, 86, 668, 162),
-            picture.around(ScreenArea(48, 135, 1032, 249), upright)
-        )
-        assertEquals(
-            ScreenArea(0, 1500, 698, 1568),
-            picture.around(ScreenArea(0, 2320, 1080, 2424), upright)
-        )
-    }
-
-    @Test
     fun shouldKeepAScrollingFingerAwayFromTheEdges() {
         assertEquals(1000 to 300, glide(at = 1000, distance = -700, edge = 1568))
         assertEquals(1427 to 141, glide(at = 1500, distance = -9_000, edge = 1568))

@@ -19,8 +19,6 @@ internal class ScreenShare(
     private val listener: Listener
 ) {
     interface Listener {
-        fun screenChanged()
-
         /** Android or the user ended it. */
         fun screenGone()
     }
@@ -29,8 +27,7 @@ internal class ScreenShare(
     private val frames = ScreenFrames(
         to,
         texture.handler,
-        FallbackPainter(GraphicsPainter(texture.handler), ProcessorPainter()),
-        listener::screenChanged
+        FallbackPainter(GraphicsPainter(texture.handler), ProcessorPainter())
     )
     private var capturer: ScreenCapturerAndroid? = null
 
@@ -52,8 +49,6 @@ internal class ScreenShare(
             false
         }
     }
-
-    fun cover(covers: List<Cover>) = frames.cover(covers)
 
     /** Sends a picture soon, even if nothing changes. */
     fun await() = frames.await()

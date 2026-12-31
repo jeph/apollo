@@ -69,5 +69,5 @@ internal fun ApolloAccessibilityService.control(
             else -> tools.activity.changed()
         }
     }
-    return ControlledPhone(this, control, tools, camera, reading)
+    return ControlledPhone(this, control, tools, reading)
 }

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PointF
 import android.graphics.Rect
-import android.graphics.RectF
 import android.hardware.input.InputManager
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -47,9 +46,6 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
     /** Not with animations turned off in Android's settings or while the screen is off. */
     val isAnimated get() = frames.enabled
-
-    /** Where it can draw on the display right now. */
-    val drawnArea get() = window.drawnArea
 
     /** Whether other apps get the touches on it. For that, Android wants it to be see-through. */
     var letsTouchesPass by window::letsTouchesPass
@@ -291,12 +287,6 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
                 screen.left + params.x + centerX * density,
                 screen.top + params.y + centerY * density
             )
-
-        val drawnArea
-            get() = with(spot) {
-                val side = reach * density
-                RectF(x - side, y - above, x + side, y + below)
-            }
 
         var letsTouchesPass = false
             set(value) {

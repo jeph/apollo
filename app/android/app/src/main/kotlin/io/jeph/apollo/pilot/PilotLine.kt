@@ -44,9 +44,6 @@ internal interface PilotLineListener {
     fun received(message: String)
 
     fun heard(level: Float)
-
-    /** On any thread. */
-    fun screenChanged()
 }
 
 /**
@@ -193,8 +190,6 @@ internal class PilotLine(
     }
 
     private inner class ShareWatcher : ScreenShare.Listener {
-        override fun screenChanged() = listener.screenChanged()
-
         override fun screenGone() = onMain(listener::closed)
     }
 

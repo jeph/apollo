@@ -4,8 +4,6 @@ import io.jeph.apollo.assistant.fittedSize
 import io.jeph.apollo.control.PicturePoint
 import io.jeph.apollo.control.ScreenArea
 import io.jeph.apollo.control.ScreenPoint
-import kotlin.math.ceil
-import kotlin.math.floor
 
 /**
  * The size of Skydive's picture, which stays the same for a whole session. Once the display is
@@ -27,21 +25,6 @@ internal data class PictureFrame(val width: Int, val height: Int) {
             display.left + x.toInt().coerceIn(0, display.width - 1),
             display.top + y.toInt().coerceIn(0, display.height - 1)
         )
-    }
-
-    /** Where the picture shows the [area], with even edges for video. */
-    fun around(area: ScreenArea, display: ScreenArea): ScreenArea {
-        val scale = scale(display)
-
-        fun x(edge: Int) = (edge - display.left) * scale + left(display)
-
-        fun y(edge: Int) = (edge - display.top) * scale + top(display)
-        return ScreenArea(
-            floor(x(area.left) / 2).toInt() * 2,
-            floor(y(area.top) / 2).toInt() * 2,
-            ceil(x(area.right) / 2).toInt() * 2,
-            ceil(y(area.bottom) / 2).toInt() * 2
-        ).within(ScreenArea(0, 0, width, height))
     }
 
     companion object {

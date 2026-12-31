@@ -2,13 +2,10 @@ package io.jeph.apollo.pilot
 
 import android.graphics.Rect
 import android.view.View
-import androidx.core.graphics.toRect
 import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.assistant.LATCHING_FRAMES
 import io.jeph.apollo.assistant.afterFrames
-import io.jeph.apollo.control.ScreenArea
 import io.jeph.apollo.control.ScreenPoint
-import io.jeph.apollo.control.toScreenArea
 import io.jeph.apollo.overlay.DockedBubble
 import io.jeph.apollo.overlay.boundsOnScreen
 import kotlin.coroutines.resume
@@ -18,9 +15,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 internal interface ApolloWindows {
     val isSheetOpen: Boolean
     val bubbles: List<Rect>
-
-    /** Where Pip and the other bubbles can be seen on the display. */
-    val drawn: List<ScreenArea>
     val magic: Magic
 
     /** Bubbles don't get the [touch] that begins at [at]. What the user has opened does. */
@@ -28,14 +22,10 @@ internal interface ApolloWindows {
 }
 
 internal class FloatingWindows(private val assistant: AssistantHost) : ApolloWindows {
-    private val wand = BubbleMagic(assistant.bubble) { assistant.orb }
     private val windows get() = assistant.floatingBubbles
-    override val magic: Magic get() = wand
+    override val magic: Magic = BubbleMagic(assistant.bubble) { assistant.orb }
     override val isSheetOpen get() = assistant.openSheet != null
     override val bubbles get() = windows.map { it.boundsOnScreen }
-    override val drawn
-        get() = windows.map { it.drawn.toScreenArea() } +
-            listOfNotNull(wand.area?.toRect()?.toScreenArea())
 
     override suspend fun during(at: ScreenPoint, touch: suspend () -> Miss?): Miss? {
         val covering = windows.filter { it.boundsOnScreen.contains(at.x, at.y) }
@@ -47,8 +37,6 @@ internal class FloatingWindows(private val assistant: AssistantHost) : ApolloWin
         }
     }
 }
-
-private val View.drawn get() = (this as? DockedBubble)?.drawnArea?.toRect() ?: boundsOnScreen
 
 private suspend fun List<DockedBubble>.lettingPass(touch: suspend () -> Miss?): Miss? = try {
     forEach { it.letsTouchesPass = true }

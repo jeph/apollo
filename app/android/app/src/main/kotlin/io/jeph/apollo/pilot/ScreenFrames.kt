@@ -15,26 +15,15 @@ import org.webrtc.VideoFrame
 internal class ScreenFrames(
     private val to: CapturerObserver,
     private val handler: Handler,
-    private val painter: ScreenPainter,
-    private val onChange: () -> Unit
+    private val painter: ScreenPainter
 ) : CapturerObserver {
     private val times = SendTimes()
     private val tick = Runnable(::send)
-    private var covers = emptyList<Cover>()
 
     /** Android's texture, which always holds the latest picture. */
     private var screen: VideoFrame.TextureBuffer? = null
     private var painted: VideoFrame.Buffer? = null
     private var isOutdated = false
-
-    /** From now on these go over every picture. On any thread. */
-    fun cover(covers: List<Cover>) {
-        handler.post {
-            if (this.covers == covers) return@post
-            this.covers = covers
-            changed()
-        }
-    }
 
     /** Skydive waits for the next picture. On any thread. */
     fun await() {
@@ -57,11 +46,6 @@ internal class ScreenFrames(
 
     override fun onFrameCaptured(frame: VideoFrame) {
         screen = (frame.buffer as TextureBufferImpl).lasting()
-        onChange()
-        changed()
-    }
-
-    private fun changed() {
         isOutdated = true
         times.changed(SystemClock.uptimeMillis())
         schedule()
@@ -85,7 +69,7 @@ internal class ScreenFrames(
     }
 
     private fun repaint(screen: VideoFrame.TextureBuffer) {
-        val picture = painter.paint(screen, covers) ?: return
+        val picture = painter.paint(screen) ?: return
         painted?.release()
         painted = picture
         isOutdated = false

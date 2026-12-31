@@ -68,14 +68,7 @@ internal class PilotSession(
         Reports(),
         System::currentTimeMillis
     )
-    private val behindApollo = BehindApollo(
-        phone.camera,
-        picture,
-        overlay::display,
-        hiding = { if (surroundings.mayAct()) overlay.hiding else emptyList() },
-        onSeen = { line.pictures.cover(it) }
-    )
-    private val line: PilotLine = PilotLine(context, picture, Skydive())
+    private val line = PilotLine(context, picture, Skydive())
     private var isConnected = false
     private var isWorking = false
     var isShared = false
@@ -100,7 +93,6 @@ internal class PilotSession(
         phone.control.pictures.watchForControl(true)
         if (!overlay.open()) return listener.ended("closed")
         runner.start()
-        val _ = behindApollo.watch(scope)
     }
 
     fun accept(answer: String) = line.accept(answer)
@@ -168,8 +160,6 @@ internal class PilotSession(
         override fun closed() = listener.ended("closed")
 
         override fun heard(level: Float) = listener.tell("level", level.toDouble())
-
-        override fun screenChanged() = behindApollo.screenChanged()
 
         override fun received(message: String) {
             val event = try {

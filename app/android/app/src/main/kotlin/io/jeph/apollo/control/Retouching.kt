@@ -50,13 +50,12 @@ private fun Canvas.drawLayers(areas: Map<Patch<Bitmap>, Rect>) {
 }
 
 /** A picture of a window also has the margin for its shadow, which is the same on all sides. */
-internal fun Canvas.drawCentred(window: Bitmap, area: ScreenArea, paint: Paint? = null) =
-    drawBitmap(
-        window,
-        area.left - (window.width - area.width) / 2f,
-        area.top - (window.height - area.height) / 2f,
-        paint
-    )
+private fun Canvas.drawCentred(window: Bitmap, area: ScreenArea) = drawBitmap(
+    window,
+    area.left - (window.width - area.width) / 2f,
+    area.top - (window.height - area.height) / 2f,
+    null
+)
 
 /**
  * Stands in for a background that belongs to no window, such as the wallpaper. Has the pixels of

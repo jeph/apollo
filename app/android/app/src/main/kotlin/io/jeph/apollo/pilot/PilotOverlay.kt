@@ -56,9 +56,6 @@ internal class PilotOverlay(
     val ownGesture get() = bar.ownGesture
     val display get() = manager.maximumWindowMetrics.bounds.toScreenArea()
 
-    /** Where Skydive would see Apollo instead of the app. */
-    val hiding get() = listOfNotNull(bar.reach?.toScreenArea()) + apollo.drawn
-
     /** Returns false if Android refuses to show it. Nobody could stop Pilot then. */
     fun open(): Boolean {
         windows.showInk(

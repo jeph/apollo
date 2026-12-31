@@ -13,9 +13,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** How far the wand and its stars get from the middle of Pip, in his radii. */
-internal const val WAND_REACH = 3f
-
 /** Draws Pip's wand from the edge of his hand, and the stars that fly off it. */
 internal class WandPainter {
     private val star = star(tips = 5, size = STAR, dent = STAR_DENT)

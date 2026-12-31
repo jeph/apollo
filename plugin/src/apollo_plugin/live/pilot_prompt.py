@@ -31,6 +31,17 @@ Use confirm before you send a message, buy something or delete something.
 When the user says that they are finished or that you can stop, use hangup.
 """
 
+_APOLLO = """\
+# Apollo on the screen
+The user reaches you through the app Apollo. It shows up on the screen over other \
+apps, and it is there for the user, so don't use it yourself:
+- A small round character or another bubble at the edge of the screen. A tap on it \
+reaches the app behind it. The buttons and cards beside it are only for the user.
+- A banner with "Pilot is on" and a Stop button. It moves away when you tap there.
+- A sheet with the user's chat with {agent_name}. While it is open, everything you try \
+is blocked. If you need the app behind it, ask the user to close it.
+"""
+
 _TOOLS = """\
 # Tools
 {agent_name} is the user's agent Hermes. It knows the user's chats, memory, files, \
@@ -86,6 +97,7 @@ def context(
         [
             f"Screen: {width}x{height}. Coordinates are pixels in the image.",
             _PHONE,
+            _APOLLO.format(agent_name=agent_name),
             _TOOLS.format(agent_name=agent_name),
             *about_the_user,
             "",

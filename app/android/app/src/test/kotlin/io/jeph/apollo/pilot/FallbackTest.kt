@@ -111,10 +111,7 @@ class FallbackTest {
 
     private inner class Painter(private val name: String, private val fails: Boolean = false) :
         ScreenPainter {
-        override fun paint(
-            screen: VideoFrame.TextureBuffer,
-            covers: List<Cover>
-        ): VideoFrame.Buffer {
+        override fun paint(screen: VideoFrame.TextureBuffer): VideoFrame.Buffer {
             log += name
             check(!fails)
             return screen
@@ -161,7 +158,7 @@ class FallbackTest {
             problems::add
         )
 
-        val pictures = List(2) { painter.paint(Screen, emptyList()) }
+        val pictures = List(2) { painter.paint(Screen) }
         painter.close()
 
         assertEquals(List(2) { Screen }, pictures)
