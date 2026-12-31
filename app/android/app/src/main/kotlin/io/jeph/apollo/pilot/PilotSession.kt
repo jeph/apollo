@@ -32,8 +32,12 @@ internal interface PilotSessionListener {
     fun ended(event: String)
 }
 
-/** What Apollo's own windows allow Pilot at the moment. */
-internal class Surroundings(val mayAct: () -> Boolean, val apollo: ApolloWindows)
+/** What else of Apollo is on the device, and what it allows Pilot. */
+internal class Surroundings(
+    val freedom: () -> Freedom,
+    val leaveApollo: () -> Boolean,
+    val apollo: ApolloWindows
+)
 
 /** One session of Skydive. It does nothing before the user has agreed to [share]. Main thread only. */
 internal class PilotSession(
@@ -48,7 +52,7 @@ internal class PilotSession(
     private val overlay =
         PilotOverlay(phone.service, windows, picture, surroundings.apollo, this)
     private val hands = phone.hands(overlay.ownGesture)
-    private val tools = PilotTools(phone.tools, hands, surroundings.mayAct)
+    private val tools = PilotTools(phone.tools, hands, surroundings.freedom)
     private val runner = PilotRunner(
         scope,
         picture,
@@ -59,7 +63,8 @@ internal class PilotSession(
             overlay,
             PilotReach(
                 overlay::display,
-                surroundings.mayAct,
+                surroundings.freedom,
+                surroundings.leaveApollo,
                 awaitRest = { phone.tools.activity.settle(Pace.SCROLL) },
                 SystemClock::uptimeMillis
             )

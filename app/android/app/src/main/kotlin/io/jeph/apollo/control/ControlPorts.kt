@@ -69,6 +69,9 @@ internal interface DevicePresence {
     /** Whether the user has the device unlocked and is in another app than Apollo. */
     val isAway: Boolean
 
+    /** Whether the user has the device unlocked and is in Apollo itself. */
+    val isInApollo: Boolean
+
     /** Returns whether Apollo's sheet is off the screen. */
     suspend fun hideSheet(): Boolean
 }

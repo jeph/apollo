@@ -32,7 +32,8 @@ class PilotPhoneTest {
 
     private val deeds = mutableListOf<Deed>()
     private val field = Field()
-    private var mayAct = true
+    private var freedom = Freedom.USE
+    private var departures = 0
     private var isInTheWay = false
 
     private fun TestScope.phone() = PilotPhone(
@@ -45,7 +46,11 @@ class PilotPhoneTest {
         room = { _, touch -> if (isInTheWay) Miss.BLOCKED else touch() },
         PilotReach(
             display = { ScreenArea(0, 0, 200, 400) },
-            mayAct = { mayAct },
+            freedom = { freedom },
+            leaveApollo = {
+                departures++
+                true
+            },
             awaitRest = {},
             now = { currentTime }
         )
@@ -72,19 +77,43 @@ class PilotPhoneTest {
     }
 
     @Test
-    fun shouldDoNothingWhileApolloIsOpen() = runTest {
-        mayAct = false
+    fun shouldDoNothingWhileTheSheetOrTheLockScreenIsOpen() = runTest {
+        freedom = Freedom.NOTHING
         val phone = phone()
 
         val misses = listOf(
             phone.tap(),
             phone.type("Olá"),
             phone.press("escape", emptySet()),
+            phone.press("win", emptySet()),
             phone.press("a", setOf("ctrl"))
         )
 
-        assertEquals(List(4) { Miss.BLOCKED }, misses)
+        assertEquals(List(5) { Miss.BLOCKED }, misses)
         assertEquals(emptyList<Any>(), deeds + field.log)
+        assertEquals(0, departures)
+    }
+
+    @Test
+    fun shouldOnlyLeaveApolloWhenItIsOpen() = runTest {
+        freedom = Freedom.LEAVE
+        val phone = phone()
+
+        val uses = listOf(
+            phone.tap(),
+            phone.scroll(PicturePoint(50, 100), 0, 50),
+            phone.type("Olá"),
+            phone.press("enter", emptySet()),
+            phone.press("a", setOf("ctrl"))
+        )
+        val back = phone.press("escape", emptySet())
+        val home = phone.press("win", emptySet())
+
+        assertEquals(List(5) { Miss.BLOCKED }, uses)
+        assertEquals(emptyList<String>(), field.log)
+        assertEquals(null to null, back to home)
+        assertEquals(1, departures)
+        assertEquals(listOf(Deed.Press(AndroidKey.HOME)), deeds)
     }
 
     @Test

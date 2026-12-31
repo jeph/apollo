@@ -4,13 +4,16 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
+import android.view.View.MeasureSpec
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import io.jeph.apollo.R
 import io.jeph.apollo.control.MAX_OVERLAY_WIDTH_DP
 import io.jeph.apollo.control.ScreenArea
+import io.jeph.apollo.control.toScreenArea
 import io.jeph.apollo.overlay.boundsOnScreen
 import io.jeph.apollo.overlay.coverCutout
+import io.jeph.apollo.overlay.safeArea
 import io.jeph.apollo.overlay.tryToAdd
 
 /** Pilot's own windows over other apps. */
@@ -28,11 +31,17 @@ internal class PilotWindows(private val context: Context, private val windows: W
         if (windows.tryToAdd(view, place)) ink = view
     }
 
-    /** At the [edge] of the [area]. Returns false if Android refuses. */
-    fun showCard(view: View, edge: Int, area: ScreenArea): Boolean {
+    /** At the [edge] of the [free] area if it fits in there. Returns false if Android refuses. */
+    fun showCard(view: View, edge: Int, free: ScreenArea): Boolean {
         val place = layout(LayoutParams.WRAP_CONTENT, edge)
         val display = windows.maximumWindowMetrics.bounds
-        place.width = area.width.coerceAtMost((MAX_OVERLAY_WIDTH_DP * density).toInt())
+        place.width = free.width.coerceAtMost((MAX_OVERLAY_WIDTH_DP * density).toInt())
+        view.measure(
+            MeasureSpec.makeMeasureSpec(place.width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        )
+        val area = free.takeIf { view.measuredHeight <= it.height }
+            ?: windows.safeArea().toScreenArea()
         place.y = if (edge == Gravity.TOP) area.top - display.top else display.bottom - area.bottom
         return showControl(view, place)
     }

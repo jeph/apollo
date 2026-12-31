@@ -6,10 +6,10 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.FrameLayout
 import io.jeph.apollo.R
-import io.jeph.apollo.control.ControlOverlay
-import io.jeph.apollo.control.ControlOverlayListener
+import io.jeph.apollo.control.ControlBarListener
 import io.jeph.apollo.control.Deed
 import io.jeph.apollo.control.PicturePoint
+import io.jeph.apollo.control.UserTouches
 import io.jeph.apollo.control.toScreenArea
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -43,17 +43,20 @@ internal class PilotOverlay(
         it.onTurned = listener::onTurned
     }
     private val wand = WandView(themed).also { it.magic = apollo.magic }
-    private val bar = ControlOverlay(
+    private val bar = PilotBar(context, manager, { apollo.bubbles }, BarListener(listener))
+    private val touches = UserTouches(
         context,
         manager,
-        bubbles = { apollo.bubbles + windows.controlBounds },
+        apollo = {
+            (apollo.bubbles + windows.controlBounds).map { it.toScreenArea() } +
+                listOfNotNull(bar.touchable)
+        },
         isSheetOpen = { apollo.isSheetOpen },
-        BarListener(listener),
-        R.string.pilot_stop_label
+        listener::onUserTouched
     )
     private var answer: CompletableDeferred<Boolean>? = null
 
-    val ownGesture get() = bar.ownGesture
+    val ownGesture get() = touches.ownGesture
     val display get() = manager.maximumWindowMetrics.bounds.toScreenArea()
 
     /** Returns false if Android refuses to show it. Nobody could stop Pilot then. */
@@ -64,22 +67,20 @@ internal class PilotOverlay(
                 addView(wand)
             }
         )
-        bar.watchTouches(true)
-        bar.showStep(context.getString(R.string.pilot_on))
-        return bar.reach != null
+        touches.watch(true)
+        return bar.show()
     }
 
     fun close() {
-        bar.watchTouches(false)
+        touches.watch(false)
         bar.hide()
         windows.close()
     }
 
     override suspend fun during(touch: Deed.Touch, made: suspend () -> Miss?): Miss? {
-        val fingertips = listOf(touch.from, touch.to)
-        val isClear = bar.clear(fingertips, mark = null) &&
-            fingertips.none { windows.covers(it.x, it.y) }
-        return if (isClear) apollo.during(touch.from, made) else Miss.BLOCKED
+        val isBlocked = listOf(touch.from, touch.to).any { windows.covers(it.x, it.y) }
+        if (isBlocked) return Miss.BLOCKED
+        return bar.during(touch.from) { apollo.during(touch.from, made) }
     }
 
     /** Shows that Skydive does something. */
@@ -91,7 +92,6 @@ internal class PilotOverlay(
 
     override fun show(marks: List<InkMark>) {
         ink.marks = marks
-        marks.lastOrNull()?.let { bar.spared = ink.areaOf(it) }
     }
 
     override suspend fun confirm(confirm: SkydiveCommand.Confirm, at: PicturePoint): Boolean {
@@ -114,13 +114,11 @@ internal class PilotOverlay(
     }
 }
 
-private class BarListener(private val listener: PilotOverlayListener) : ControlOverlayListener {
+private class BarListener(private val listener: PilotOverlayListener) : ControlBarListener {
     override fun onStop() = listener.onStop()
 
     // Pilot is never paused.
     override fun onResume() = Unit
-
-    override fun onUserTouched() = listener.onUserTouched()
 }
 
 /** Returns the answer, or true if there is none in time. */

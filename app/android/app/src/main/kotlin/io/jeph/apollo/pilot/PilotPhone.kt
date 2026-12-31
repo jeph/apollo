@@ -34,10 +34,23 @@ internal fun interface TouchRoom {
     suspend fun during(touch: Deed.Touch, made: suspend () -> Miss?): Miss?
 }
 
-/** What it takes to use the device. [mayAct] is false while Apollo or the lock screen is open. */
+/** What Skydive may do with what is on the screen. */
+internal enum class Freedom {
+    USE,
+
+    /** Apollo itself is open, which only the user may use. */
+    LEAVE,
+
+    /** Apollo's sheet or the lock screen is open. */
+    NOTHING
+}
+
+/** What it takes to use the device. */
 internal class PilotReach(
     val display: () -> ScreenArea,
-    val mayAct: () -> Boolean,
+    val freedom: () -> Freedom,
+    /** Goes back to the app that was open before Apollo. Returns false if that didn't work. */
+    val leaveApollo: () -> Boolean,
     val awaitRest: suspend () -> Unit,
     val now: () -> Long
 )
@@ -73,8 +86,8 @@ internal class PilotPhone(
     override suspend fun press(key: String, held: Set<String>): Miss? {
         val global = GLOBAL_KEYS[key]
         return when {
-            global != null -> perform(Deed.Press(global))
-            !reach.mayAct() -> Miss.BLOCKED
+            global != null -> go(global)
+            reach.freedom() != Freedom.USE -> Miss.BLOCKED
             key.length == 1 && held.isEmpty() -> type(key)
             key == "enter" && held.isEmpty() -> inField(keys::enter)
             else -> Miss.UNSUPPORTED.takeUnless { keys.press(key, held) }
@@ -84,7 +97,7 @@ internal class PilotPhone(
     override suspend fun awaitRest() = reach.awaitRest()
 
     private suspend fun inField(act: () -> Boolean): Miss? {
-        if (!reach.mayAct()) return Miss.BLOCKED
+        if (reach.freedom() != Freedom.USE) return Miss.BLOCKED
         delay(touchedAt + CURSOR_MOVES_MS - reach.now())
         val isDone = withTimeoutOrNull(FIELD_TAKES_MS) {
             while (!act()) delay(TRY_AGAIN_MS)
@@ -93,13 +106,21 @@ internal class PilotPhone(
         return Miss.FAILED.takeUnless { isDone == true }
     }
 
-    private suspend fun perform(deed: Deed): Miss? {
-        if (!reach.mayAct()) return Miss.BLOCKED
-        return when (hands.perform(deed)) {
-            Attempt.Done -> null
-            is Attempt.Refused, is Attempt.Unsure -> Miss.FAILED
-            Attempt.Disturbed -> Miss.INTERRUPTED
-        }
+    /** In Apollo, Android's Back would go through its pages first. */
+    private suspend fun go(key: AndroidKey): Miss? = when (reach.freedom()) {
+        Freedom.USE -> attempt(Deed.Press(key))
+        Freedom.LEAVE if key == AndroidKey.BACK -> Miss.FAILED.takeUnless { reach.leaveApollo() }
+        Freedom.LEAVE -> attempt(Deed.Press(key))
+        Freedom.NOTHING -> Miss.BLOCKED
+    }
+
+    private suspend fun perform(deed: Deed): Miss? =
+        if (reach.freedom() == Freedom.USE) attempt(deed) else Miss.BLOCKED
+
+    private suspend fun attempt(deed: Deed): Miss? = when (hands.perform(deed)) {
+        Attempt.Done -> null
+        is Attempt.Refused, is Attempt.Unsure -> Miss.FAILED
+        Attempt.Disturbed -> Miss.INTERRUPTED
     }
 }
 

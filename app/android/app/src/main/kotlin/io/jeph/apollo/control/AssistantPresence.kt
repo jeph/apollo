@@ -13,6 +13,7 @@ internal class AssistantPresence(
 ) : DevicePresence {
     override val isAway
         get() = !keyguard.isKeyguardLocked && (assistant.openSheet != null || assistant.floating)
+    override val isInApollo get() = !keyguard.isKeyguardLocked && assistant.inApp
 
     override suspend fun hideSheet(): Boolean {
         assistant.sheet?.hide()

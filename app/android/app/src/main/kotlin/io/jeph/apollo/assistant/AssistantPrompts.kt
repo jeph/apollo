@@ -46,6 +46,9 @@ internal class AssistantPrompts(private val activity: FragmentActivity) {
         }
     }
 
+    /** Goes back to the app that was open before Apollo. */
+    fun leaveApp() = activity.moveTaskToBack(true)
+
     fun cancel() = finish(PromptAnswer(PromptEnd.CLOSED))
 
     /**

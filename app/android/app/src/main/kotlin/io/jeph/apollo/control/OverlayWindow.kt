@@ -7,6 +7,7 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Region
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -19,6 +20,7 @@ import androidx.core.view.updatePadding
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.LATCHING_FRAMES
 import io.jeph.apollo.assistant.afterFrames
+import io.jeph.apollo.assistant.awaitFrames
 import io.jeph.apollo.overlay.coverCutout
 import io.jeph.apollo.overlay.tryToAdd
 
@@ -28,6 +30,7 @@ private const val SLIDE_OUT_MS = 150L
 internal class OverlayWindow(
     context: Context,
     private val windows: WindowManager,
+    private val drag: BarDrag?,
     private val onConfigurationChange: () -> Unit
 ) : SlidingBar {
     // Focusing a text field for Hermes makes Android highlight whatever has focus in any window.
@@ -70,6 +73,9 @@ internal class OverlayWindow(
         // A window that is still sliding would be in the way of the next gesture.
         setCanPlayMoveAnimation(false)
     }
+
+    /** Whether whatever is behind the window gets the touches on it. */
+    val letsTouchesPass get() = params.flags and LayoutParams.FLAG_NOT_TOUCHABLE != 0
 
     fun shows(content: View) = content.parent === frame
 
@@ -140,14 +146,17 @@ internal class OverlayWindow(
         return if (box.top + box.bottom < 2 * middle) -distance else distance
     }
 
+    suspend fun <T> lettingPass(touch: suspend () -> T): T = try {
+        letTouchesPass(true)
+        frame.awaitFrames(LATCHING_FRAMES)
+        touch()
+    } finally {
+        letTouchesPass(false)
+    }
+
     private fun letTouchesPass(pass: Boolean) {
-        val flags = if (pass) {
-            params.flags or LayoutParams.FLAG_NOT_TOUCHABLE
-        } else {
-            params.flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        }
-        if (params.flags == flags) return
-        params.flags = flags
+        if (letsTouchesPass == pass) return
+        params.flags = params.flags xor LayoutParams.FLAG_NOT_TOUCHABLE
         if (box != null) windows.updateViewLayout(frame, params)
     }
 
@@ -163,6 +172,16 @@ internal class OverlayWindow(
     }
 
     private inner class Frame(context: Context) : FrameLayout(context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            val drag = drag ?: return super.dispatchTouchEvent(event)
+            val wasDragging = drag.isDragging && event.actionMasked != MotionEvent.ACTION_DOWN
+            drag.follow(event)
+            // The finger no longer presses the button that it may have come down on.
+            if (drag.isDragging) event.action = MotionEvent.ACTION_CANCEL
+            if (!wasDragging) super.dispatchTouchEvent(event)
+            return true
+        }
+
         override fun onConfigurationChanged(newConfig: Configuration) {
             super.onConfigurationChanged(newConfig)
             post { if (box != null) onConfigurationChange() }

@@ -12,6 +12,7 @@ private const val OPEN_APP = "open_app"
 private const val OPEN_LINK = "open_link"
 private const val READ_SCREEN = "read_screen"
 private const val NOT_AWAY = "Apollo's own window or the lock screen is open."
+private const val ONLY_FOR_USER = "Only the user may open Apollo."
 
 internal data class ToolAnswer(val isDone: Boolean, val text: String)
 
@@ -19,11 +20,11 @@ internal data class ToolAnswer(val isDone: Boolean, val text: String)
 internal class PilotTools(
     private val tools: ControlTools,
     private val hands: DeviceHands,
-    private val mayAct: () -> Boolean
+    private val freedom: () -> Freedom
 ) {
     suspend fun use(tool: String, argument: String): ToolAnswer = try {
         when {
-            !mayAct() -> ToolAnswer(isDone = false, NOT_AWAY)
+            !mayUse(tool) -> ToolAnswer(isDone = false, NOT_AWAY)
             tool == OPEN_APP -> open(tools.planner.openApp(AndroidAction.OpenApp(argument)))
             tool == OPEN_LINK -> open(tools.planner.openLink(AndroidAction.OpenLink(argument)))
             else -> read()
@@ -32,11 +33,21 @@ internal class PilotTools(
         ToolAnswer(isDone = false, refusal.detail ?: refusal.error.name)
     }
 
-    private suspend fun open(plan: Plan) = when (val attempt = hands.perform(plan.deed)) {
-        Attempt.Done -> ToolAnswer(isDone = true, "${plan.target.orEmpty()} is opening.")
-        is Attempt.Refused -> ToolAnswer(isDone = false, attempt.detail)
-        is Attempt.Unsure -> ToolAnswer(isDone = false, attempt.detail)
-        Attempt.Disturbed -> ToolAnswer(isDone = false, "The user touched the screen.")
+    /** Opening another app also leaves Apollo. */
+    private fun mayUse(tool: String) = when (freedom()) {
+        Freedom.USE -> true
+        Freedom.LEAVE -> tool in CHANGING
+        Freedom.NOTHING -> false
+    }
+
+    private suspend fun open(plan: Plan): ToolAnswer {
+        if (plan.app?.isApollo == true) return ToolAnswer(isDone = false, ONLY_FOR_USER)
+        return when (val attempt = hands.perform(plan.deed)) {
+            Attempt.Done -> ToolAnswer(isDone = true, "${plan.target.orEmpty()} is opening.")
+            is Attempt.Refused -> ToolAnswer(isDone = false, attempt.detail)
+            is Attempt.Unsure -> ToolAnswer(isDone = false, attempt.detail)
+            Attempt.Disturbed -> ToolAnswer(isDone = false, "The user touched the screen.")
+        }
     }
 
     private suspend fun read(): ToolAnswer {

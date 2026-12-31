@@ -10,11 +10,9 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
-import androidx.core.graphics.toRect
 import androidx.core.graphics.withTranslation
 import io.jeph.apollo.control.PicturePoint
 import io.jeph.apollo.control.ScreenArea
-import io.jeph.apollo.control.toScreenArea
 import io.jeph.apollo.overlay.appFont
 import kotlin.math.ceil
 
@@ -23,8 +21,8 @@ private const val PADDING_DP = 8f
 private const val CORNER_DP = 10f
 private const val MARGIN_DP = 8f
 private const val NARROWEST_SHARE = 0.5f
-private const val POINTER_DP = 20f
-private const val POINTER_EDGE_DP = 1.5f
+private const val POINTER_DP = 12f
+private const val POINTER_EDGE_DP = 1f
 
 // An arrow on a square whose edge is 1, with its tip in the corner.
 private val ARROW =
@@ -77,20 +75,6 @@ internal class InkView(context: Context) : View(context) {
         texts.forEach { it.drawWords(canvas) }
         pointer?.let { point(canvas, it) }
     }
-
-    fun areaOf(mark: InkMark) = when (mark) {
-        is InkMark.Text -> arrange(mark).platter
-
-        is InkMark.Stroke -> {
-            val radius = mark.width / 2
-            RectF(
-                x(mark.points.minOf { it.x } - radius),
-                y(mark.points.minOf { it.y } - radius),
-                x(mark.points.maxOf { it.x } + radius),
-                y(mark.points.maxOf { it.y } + radius)
-            )
-        }
-    }.toRect().toScreenArea()
 
     private fun x(point: Double) = (point.toFloat() - picture.left(display)) / scale
 

@@ -15,6 +15,8 @@ import androidx.core.view.doOnAttach
 import io.jeph.apollo.control.labelOf
 import io.jeph.apollo.overlay.afterFrame
 import kotlin.concurrent.thread
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 private const val CAPTURE = "capture"
 
@@ -116,4 +118,8 @@ internal val VoiceInteractionSession.content: View
 internal fun View.afterFrames(count: Int, action: () -> Unit) {
     rootView.invalidate()
     afterFrame { if (count == 1) action() else afterFrames(count - 1, action) }
+}
+
+internal suspend fun View.awaitFrames(count: Int) = suspendCancellableCoroutine { waiting ->
+    afterFrames(count) { waiting.resume(Unit) }
 }

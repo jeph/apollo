@@ -74,7 +74,7 @@ internal class FakeHands : DeviceHands {
 }
 
 internal class FakeApps : DeviceApps {
-    private val installed = listOf(MAIL_APP, MAPS_APP, HOME_APP)
+    var installed = listOf(MAIL_APP, MAPS_APP, HOME_APP)
     var linkHandler: LinkHandler? = null
 
     override suspend fun launchable() = installed.map { InstalledApp(it, "${it.packageName}.Main") }
@@ -165,6 +165,7 @@ internal class FakeCamera : DeviceCamera {
 
 internal class FakePresence : DevicePresence {
     override var isAway = true
+    override var isInApollo = false
     var closesSheet = true
 
     override suspend fun hideSheet() = closesSheet
@@ -180,7 +181,8 @@ internal class FakeDevice(scope: CoroutineScope) {
     val presence = FakePresence()
     val apps = FakeApps()
     private val ports = ControlPorts(eyes, hands, apps, display, marks, camera, presence)
-    val control = AndroidControl(scope, ControlTools(ports))
+    val tools = ControlTools(ports)
+    val control = AndroidControl(scope, tools)
 
     fun perform(action: AndroidAction, task: String = TASK): List<ControlOutcome> {
         val answers = mutableListOf<ControlOutcome>()

@@ -1,15 +1,12 @@
 package io.jeph.apollo.pilot
 
 import android.graphics.Rect
-import android.view.View
 import io.jeph.apollo.assistant.AssistantHost
 import io.jeph.apollo.assistant.LATCHING_FRAMES
-import io.jeph.apollo.assistant.afterFrames
+import io.jeph.apollo.assistant.awaitFrames
 import io.jeph.apollo.control.ScreenPoint
 import io.jeph.apollo.overlay.DockedBubble
 import io.jeph.apollo.overlay.boundsOnScreen
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Apollo's own windows beside Pilot's. */
 internal interface ApolloWindows {
@@ -40,12 +37,8 @@ internal class FloatingWindows(private val assistant: AssistantHost) : ApolloWin
 
 private suspend fun List<DockedBubble>.lettingPass(touch: suspend () -> Miss?): Miss? = try {
     forEach { it.letsTouchesPass = true }
-    forEach { it.awaitShown() }
+    forEach { it.awaitFrames(LATCHING_FRAMES) }
     touch()
 } finally {
     forEach { it.letsTouchesPass = false }
-}
-
-private suspend fun View.awaitShown() = suspendCancellableCoroutine { waiting ->
-    afterFrames(LATCHING_FRAMES) { waiting.resume(Unit) }
 }

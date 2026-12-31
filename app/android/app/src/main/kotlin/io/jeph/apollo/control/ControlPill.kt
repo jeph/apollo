@@ -11,6 +11,12 @@ import androidx.core.view.updateLayoutParams
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.useAppFont
 
+internal interface ControlBarListener {
+    fun onStop()
+
+    fun onResume()
+}
+
 internal sealed interface ControlStatus {
     data class Step(val text: String) : ControlStatus
 
@@ -19,7 +25,7 @@ internal sealed interface ControlStatus {
 
 internal class ControlPill(
     context: Context,
-    listener: ControlOverlayListener,
+    listener: ControlBarListener,
     @StringRes stopLabel: Int
 ) {
     val view = View.inflate(context, R.layout.android_control_pill, null) as LinearLayout

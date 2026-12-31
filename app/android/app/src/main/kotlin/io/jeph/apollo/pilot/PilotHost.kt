@@ -7,6 +7,7 @@ import android.media.projection.MediaProjectionManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.jeph.apollo.control.DevicePresence
 import io.jeph.apollo.overlay.ApolloApplication
 import kotlinx.coroutines.MainScope
 
@@ -51,8 +52,9 @@ internal class PilotHost(private val app: ApolloApplication) : PilotSessionListe
         val phone = app.control.phone ?: return reply.refuse("controlOff")
         if (isOn) return reply.refuse("unavailable")
         opening = reply
+        val surroundings = app.surroundings(phone.tools.ports.presence)
         // Connects while the user reads Android's question.
-        val asking = PilotSession(app, phone, app.surroundings(), MainScope(), this)
+        val asking = PilotSession(app, phone, surroundings, MainScope(), this)
         session = asking
         val isAsking = app.askForScreen { grant ->
             if (session !== asking) return@askForScreen
@@ -120,9 +122,15 @@ private fun ApolloApplication.askForScreen(onAnswer: (Intent?) -> Unit): Boolean
     }
 }
 
-private fun ApolloApplication.surroundings() = Surroundings(
-    mayAct = {
-        assistant.openSheet == null && control.phone?.tools?.ports?.presence?.isAway == true
+private fun ApolloApplication.surroundings(presence: DevicePresence) = Surroundings(
+    freedom = {
+        when {
+            assistant.openSheet != null -> Freedom.NOTHING
+            presence.isAway -> Freedom.USE
+            presence.isInApollo -> Freedom.LEAVE
+            else -> Freedom.NOTHING
+        }
     },
+    leaveApollo = { assistant.prompts?.leaveApp() == true },
     apollo = FloatingWindows(assistant)
 )
