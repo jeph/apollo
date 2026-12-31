@@ -230,7 +230,6 @@ void main() {
           keepsBubble: true,
           seat: _seat,
           live: null,
-          offersChat: true,
           isChatOn: false,
           approval: null,
         ));

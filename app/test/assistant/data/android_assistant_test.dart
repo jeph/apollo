@@ -111,7 +111,6 @@ void main() {
         keepsBubble: true,
         seat: (centerX: 540, centerY: 900.5, diameter: 320),
         live: null,
-        offersChat: true,
         isChatOn: false,
         approval: null,
       ));
@@ -127,7 +126,6 @@ void main() {
             'keepsBubble': true,
             'seat': {'centerX': 540.0, 'centerY': 900.5, 'diameter': 320.0},
             'live': null,
-            'offersChat': true,
             'isChatOn': false,
             'approval': null,
           },
@@ -151,7 +149,6 @@ void main() {
           isOnHold: false,
           isHermesWorking: false,
         ),
-        offersChat: true,
         isChatOn: false,
         approval: null,
       ));
@@ -172,7 +169,6 @@ void main() {
               'isOnHold': false,
               'isHermesWorking': false,
             },
-            'offersChat': true,
             'isChatOn': false,
             'approval': null,
           },
@@ -210,7 +206,6 @@ void main() {
           isOnHold: false,
           isHermesWorking: true,
         ),
-        offersChat: true,
         isChatOn: false,
         approval: (
           promptId: 'prompt-7',

@@ -289,20 +289,6 @@ void main() {
       expect(assistant.callKind, CallKind.pilot);
     });
 
-    test('should offer the chat again only once it is over', () async {
-      bool offersChat() => platform.renders.last.offersChat;
-      await tapPilot();
-      await hear(const CallReady());
-      final duringPilot = offersChat();
-      assistant.hangUpLive();
-      await pumpEventQueue();
-      voice = FakeVoiceCall();
-
-      await talk();
-
-      expect((duringPilot, offersChat()), (false, true));
-    });
-
     test('should not start during a Live call', () async {
       await talk();
 

@@ -305,13 +305,22 @@ internal class AssistantBubble(
 
             override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(info)
-                val look = look ?: return
-                val live = look.live ?: return
-                info.nameLiveActions(look.sideButtons(context, live), look.isChatOn)
+                look?.live?.let {
+                    info.nameLiveActions(
+                        chatButton(context, isChatOn),
+                        it.muteButton(context),
+                        hangUpButton(context)
+                    )
+                }
             }
 
             override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
-                val gesture = LIVE_ACTIONS.entries.find { it.value == action }?.key
+                val gesture = when (action) {
+                    R.id.toggle_mute -> BubbleGesture.TOGGLE_MUTE
+                    R.id.toggle_chat -> BubbleGesture.TOGGLE_CHAT
+                    R.id.hang_up -> BubbleGesture.HANG_UP
+                    else -> null
+                }
                 if (gesture == null || look?.live == null) {
                     return super.performAccessibilityAction(action, arguments)
                 }

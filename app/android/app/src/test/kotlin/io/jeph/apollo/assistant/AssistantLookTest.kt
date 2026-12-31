@@ -84,7 +84,6 @@ class AssistantLookTest {
             "keepsBubble" to keepsBubble,
             "seat" to null,
             "live" to live,
-            "offersChat" to true,
             "isChatOn" to false
         )
     ).assistantLook()

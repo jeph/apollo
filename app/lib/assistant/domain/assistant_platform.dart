@@ -34,8 +34,7 @@ typedef AssistantEntrance = ({int bubble, OrbPlace? from});
 /// the screen shows it instead of `mood` and news, and `approval` beside it. An
 /// approval that can't be shown whole or safely can only be denied there. A tap
 /// on its "Open chat" is a [BubbleGesture.openChat]. With `isChatOn`, a tap on
-/// the bubble opens the sheet instead of its buttons. Its chat button is only
-/// there with `offersChat`.
+/// the bubble opens the sheet instead of its buttons.
 typedef AssistantFrame = ({
   AssistantMood mood,
   AppearanceMode appearance,
@@ -44,7 +43,6 @@ typedef AssistantFrame = ({
   bool keepsBubble,
   OrbPlace? seat,
   BubbleLook? live,
-  bool offersChat,
   bool isChatOn,
   LiveApproval? approval,
 });

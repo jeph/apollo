@@ -19,21 +19,19 @@ internal fun liveDescription(agentName: String, live: BubbleLook) = buildString 
     if (live.isHermesWorking) append(", Hermes is working")
 }
 
-internal val LIVE_ACTIONS = mapOf(
-    BubbleGesture.TOGGLE_CHAT to R.id.toggle_chat,
-    BubbleGesture.TOGGLE_MUTE to R.id.toggle_mute,
-    BubbleGesture.HANG_UP to R.id.hang_up
-)
-
-internal fun AccessibilityNodeInfo.nameLiveActions(buttons: List<SideButton>, isChatOn: Boolean) {
+internal fun AccessibilityNodeInfo.nameLiveActions(
+    chat: SideButton,
+    mute: SideButton,
+    hangUp: SideButton
+) {
     replaceAction(
         AccessibilityNodeInfo.ACTION_CLICK,
-        if (isChatOn) "Open chat" else "Show or hide buttons"
+        if (chat.isOn) "Open chat" else "Show or hide buttons"
     )
     replaceAction(AccessibilityNodeInfo.ACTION_DISMISS, "Hang up and remove bubble")
-    buttons.forEach {
-        addAction(AccessibilityAction(LIVE_ACTIONS.getValue(it.gesture), it.label))
-    }
+    addAction(AccessibilityAction(R.id.toggle_chat, chat.label))
+    addAction(AccessibilityAction(R.id.toggle_mute, mute.label))
+    addAction(AccessibilityAction(R.id.hang_up, hangUp.label))
 }
 
 private fun AccessibilityNodeInfo.replaceAction(id: Int, label: String) {

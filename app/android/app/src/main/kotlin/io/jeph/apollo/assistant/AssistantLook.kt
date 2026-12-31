@@ -32,7 +32,6 @@ internal class AssistantLook(
     val keepsBubble: Boolean,
     val seat: OrbPlace?,
     val live: BubbleLook?,
-    val offersChat: Boolean,
 
     /** Whether the call goes on beside the sheet, which a tap on the bubble then opens. */
     val isChatOn: Boolean,
@@ -60,7 +59,6 @@ internal fun MethodCall.assistantLook() = AssistantLook(
             isOnHold = it.getValue("isOnHold") as Boolean
         )
     },
-    offersChat = requireNotNull(argument("offersChat")),
     isChatOn = requireNotNull(argument("isChatOn")),
     approval = argument<Map<String, Any?>>("approval")?.liveApproval()
 )
