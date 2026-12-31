@@ -50,5 +50,6 @@ internal class PilotTools(
 
     companion object {
         val NAMES = setOf(OPEN_APP, OPEN_LINK, READ_SCREEN)
+        val CHANGING = setOf(OPEN_APP, OPEN_LINK)
     }
 }

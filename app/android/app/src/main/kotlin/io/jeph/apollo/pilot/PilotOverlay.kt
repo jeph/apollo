@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.WindowManager
+import android.widget.FrameLayout
 import io.jeph.apollo.R
 import io.jeph.apollo.control.ControlOverlay
 import io.jeph.apollo.control.ControlOverlayListener
@@ -26,8 +27,12 @@ internal interface PilotOverlayListener {
     fun onTurned()
 }
 
-/** Where Apollo is in the way, for Pilot's bar to keep off. */
-internal class ApolloWindows(val bubbles: () -> List<Rect>, val isSheetOpen: () -> Boolean)
+/** Apollo's own windows beside Pilot's. */
+internal class ApolloWindows(
+    val bubbles: () -> List<Rect>,
+    val isSheetOpen: () -> Boolean,
+    val magic: Magic
+)
 
 /** What Pilot shows over other apps. Main thread only. */
 internal class PilotOverlay(
@@ -44,6 +49,7 @@ internal class PilotOverlay(
         it.picture = picture
         it.onTurned = listener::onTurned
     }
+    private val wand = WandView(themed).also { it.magic = apollo.magic }
     private val bar = ControlOverlay(
         context,
         manager,
@@ -62,7 +68,12 @@ internal class PilotOverlay(
 
     /** Returns false if Android refuses to show it. Nobody could stop Pilot then. */
     fun open(): Boolean {
-        windows.showInk(ink)
+        windows.showInk(
+            FrameLayout(themed).apply {
+                addView(ink)
+                addView(wand)
+            }
+        )
         bar.watchTouches(true)
         bar.showStep(context.getString(R.string.pilot_on))
         return bar.reach != null
@@ -79,6 +90,9 @@ internal class PilotOverlay(
         return bar.clear(fingertips, mark = null) &&
             fingertips.none { windows.covers(it.x, it.y) }
     }
+
+    /** Shows that Skydive does something. */
+    fun castMagic() = wand.cast()
 
     override fun point(at: PicturePoint) {
         ink.pointer = at

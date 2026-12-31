@@ -123,6 +123,8 @@ internal class PilotSession(
             send(resultsEvent(results, held, seconds))
         }
 
+        override fun acts() = overlay.castMagic()
+
         override fun wrote(text: String) = listener.tell("said", text)
 
         override fun hungUp() = listener.ended("stopped")
@@ -175,10 +177,12 @@ internal class PilotSession(
 
         private fun use(event: JSONObject) {
             listener.tell("acted")
+            val name = event.optString("name")
+            if (name in PilotTools.CHANGING) overlay.castMagic()
             val arguments = event.optJSONObject("arguments")
             val argument = arguments?.keys()?.asSequence()?.firstOrNull()?.let(arguments::optString)
             val _ = scope.launch {
-                val answer = tools.use(event.optString("name"), argument.orEmpty())
+                val answer = tools.use(name, argument.orEmpty())
                 send(toolResultEvent(event.optString("call_id"), answer))
             }
         }

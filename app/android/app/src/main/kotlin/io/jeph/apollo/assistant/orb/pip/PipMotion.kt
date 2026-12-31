@@ -52,8 +52,9 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
 
     /** The call can report the end of a turn before its last word is heard. */
     private val isTalking get() = live != null && lastSaid.isWithin(TALKING_MS)
-    private val isListening
-        get() = isLit && !isTalking && lastHeard.isWithin(LISTENING_MS)
+    private val isListening: Boolean
+        get() = isLit && !isTalking &&
+            lastHeard.isWithin(if (wand.isWanted) PAUSE_MS else LISTENING_MS)
     private val isLit get() = live?.lit == true
     private val isMuted get() = live?.isQuiet == true
     private val isOnHold get() = live?.isOnHold == true
@@ -83,7 +84,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
 
     val work get() = workFade.shown
     val news get() = newsFade.shown
-    val cheer get() = cheerFade.shown
+    val cheer get() = maxOf(cheerFade.shown, wand.joy * (1 - work))
     val light get() = lightFade.shown
     val mute get() = muteFade.shown
     val grey get() = greyFade.shown
@@ -127,6 +128,8 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         canChangeHats = { canShowHatChange }
     )
 
+    val wand: PipWand = PipWand { live != null && !isListening && !isOnHold }
+
     private val blinksNowAndThen get() = rolling && !idle.hasEyes
 
     /** How far the eyes are shut. */
@@ -142,9 +145,9 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     /** Which side it looks to while it thinks, from -1 to 1. */
     var aside = 0f
         private set
-    val gazeX get() = GAZE * thinking * aside + inward * idle[IdlePart.GAZE_X]
-    val gazeY get() = GAZE * thinking + idle[IdlePart.GAZE_Y]
-    val rise get() = HOP * said - SEAT + idle[IdlePart.RISE]
+    val gazeX get() = GAZE * thinking * aside + inward * (idle[IdlePart.GAZE_X] + wand.gazeX)
+    val gazeY get() = GAZE * thinking + idle[IdlePart.GAZE_Y] + wand.gazeY
+    val rise get() = HOP * said - SEAT + idle[IdlePart.RISE] + wand.rise
 
     /** 1 with the inner hand on the left and -1 with it on the right. */
     val inward get() = 2 * handed - 1
@@ -153,7 +156,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     val spin get() = inward * idle.hatChange.spin
 
     /** How much lower the body is than when it is round. It breathes at rest. */
-    val squash get() = idle[IdlePart.SQUASH] - idle.breath()
+    val squash get() = idle[IdlePart.SQUASH] + wand.squash - idle.breath()
 
     /** How far the head leans to the left, in radians. */
     var lean = 0f
@@ -202,13 +205,15 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     /** It is awake with both hands free, or would change hats without a move anyway. */
     val isReadyForHat get() = !rolling || (!idle.isAsleep && wave.raised == 0f)
     private val areFadesMoving get() = wave.moving || fades.any { it.moving }
-    private val changing get() = mouth.moving || idle.hatChange.isPlaying || areFadesMoving
+    private val changing get() = mouth.moving || idle.hatChange.isPlaying || areFadesMoving ||
+        wand.moving
     private val lively
         get() = changing ||
             maxOf(work, listening, talking) > 0f ||
             maxOf(abs(heard - userShown), abs(said - voiceShown)) > SILENT ||
             blinks.elapsed != null ||
             wave.isWaving ||
+            wand.isOut ||
             idle.moving ||
             hat?.motion?.moving == true
     private val userShown get() = if (isLit) userLevel else 0f
@@ -240,6 +245,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         val ease = easing(FADE_RATE, seconds)
         fades.forEach { it.advance(ease) }
         wave.advance(elapsed / MILLIS_PER_SECOND, ease, rolling)
+        wand.advance(elapsed / MILLIS_PER_SECOND, seconds)
         heard = followVoice(heard, userShown, seconds)
         said = followVoice(said, voiceShown, seconds)
         mouth.follow(voiceShown, seconds)
@@ -293,6 +299,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         fades.forEach(Fade::jump)
         blinks.stop()
         wave.jump()
+        wand.jump()
         idle.jump()
         lag.stop()
         rolling = false
@@ -306,6 +313,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         lastHeard = null
         lastSaid = null
         liveFades.forEach(Fade::jump)
+        wand.jump()
     }
 
     private fun pose() {
@@ -315,7 +323,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         lean = LEAN * (work * aside + thinking * facing + listening * swing(NOD)) +
             TALKING_LEAN * talking * swing(SWAY) -
             DRAGGED_LEAN * lag.x +
-            inward * idle[IdlePart.LEAN]
+            inward * (idle[IdlePart.LEAN] + wand.lean)
         poseHands()
     }
 
@@ -327,6 +335,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
             rest(turned)
             reach(PipPose.THINK.inner, work)
             reach(PipPose.WAVE.inner, wave.raised, wave.besideX, wave.besideY)
+            reach(PipPose.CAST.inner, wand.shown, wand.besideX, wand.besideY)
             reach(PipPose.LISTEN.inner, listening, -NUDGE * heard, NUDGE * heard)
             reach(
                 PipPose.TALK.inner,
@@ -334,7 +343,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
                 -SPREAD * said,
                 gesture * (1 + swing(GESTURES))
             )
-            reach(PipPose.COVER_EARS.inner, covering)
+            reach(PipPose.COVER_EARS.inner, covering * (1 - wand.shown))
             reach(PipPose.STRETCH.inner, idle[IdlePart.HANDS_RAISED])
             reach(PipPose.RUB_EYE.inner, idle[IdlePart.RUB])
             shift(idle[IdlePart.INNER_X], idle[IdlePart.INNER_Y])
@@ -408,6 +417,9 @@ private const val SPEECH = 0.25f
 // Long enough for the hands to stay where they are between two sentences.
 private const val LISTENING_MS = 900L
 private const val TALKING_MS = 800L
+
+/** Longer than between two words. It is enough for the hand to leave the ear for the wand. */
+private const val PAUSE_MS = 350L
 
 // Speeds are in radians per second, and distances in radii of the bubble.
 private const val HAND_DELAY = 0.5f

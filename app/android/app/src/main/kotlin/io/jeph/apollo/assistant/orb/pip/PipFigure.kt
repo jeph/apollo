@@ -21,6 +21,8 @@ internal class PipFigure(private val resources: Resources, hat: PipHat?) {
     private var hat = hat
     private var painter = PipPainter(resources, hat)
     private val stars by lazy(::HatStars)
+    private val wandPainter by lazy(::WandPainter)
+    val wand by motion::wand
 
     var mood by motion::mood
 
@@ -85,6 +87,9 @@ internal class PipFigure(private val resources: Resources, hat: PipHat?) {
 
     /** Shows everything at once, without a transition. */
     fun jumpToMood() = motion.jumpToMood()
+
+    /** The wand reaches out of the square that the rest of Pip is in. */
+    fun drawWand(canvas: Canvas, place: OrbPlace) = wandPainter.draw(canvas, place, motion)
 
     fun draw(canvas: Canvas, place: OrbPlace) {
         val side = place.diameter / ORB_BODY_RATIO

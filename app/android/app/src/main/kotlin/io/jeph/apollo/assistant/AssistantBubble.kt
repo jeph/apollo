@@ -109,6 +109,10 @@ internal class AssistantBubble(
     private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
     private lateinit var home: DockPlace
 
+    /** On the display, when it was last drawn. */
+    var drawnAt: OrbPlace? = null
+        private set
+
     /** Dropped on the X, but Dart hasn't ended the call yet. */
     private var hangingUp = false
     var service: AssistantService? = null
@@ -276,6 +280,7 @@ internal class AssistantBubble(
                     val still = isLocked || look?.live?.isSilent == true
                     val spot = OrbPlace(spot.x, spot.y, BUBBLE_DIAMETER * density)
                     orb.edge = this@AssistantBubble.edge
+                    drawnAt = spot.copy(diameter = ball.diameter)
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, still, spot)
                     }

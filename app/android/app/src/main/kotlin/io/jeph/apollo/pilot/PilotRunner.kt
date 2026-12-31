@@ -37,6 +37,9 @@ internal interface PilotCanvas {
 }
 
 internal interface PilotReports {
+    /** Skydive is about to change something on the screen. */
+    fun acts()
+
     fun report(results: List<OrderResult>, held: Set<String>)
 
     fun wrote(text: String)
@@ -129,6 +132,7 @@ internal class PilotRunner(
     private suspend fun carryOut(order: Order): Verdict {
         val command = order.command
         val isStale = command.aims && order.seenAt != null && order.seenAt < finger.movedAt
+        if (!isStale && command.changesScreen) reports.acts()
         return when (val miss = if (isStale) Miss.STALE else act(command)) {
             null -> Verdict.Done
             Miss.DECLINED -> Verdict.Skipped(miss)
@@ -173,8 +177,13 @@ internal class PilotRunner(
         if (!mayGoOn) declined += waiting
         return when {
             !mayGoOn -> Miss.DECLINED
+
             finger.movedAt != movedBefore -> Miss.STALE
-            else -> finger.tap()
+
+            else -> {
+                reports.acts()
+                finger.tap()
+            }
         }
     }
 }
@@ -189,7 +198,12 @@ internal inline fun done(act: () -> Unit): Miss? {
 private val SkydiveCommand.aims
     get() = this is SkydiveCommand.Click || this == SkydiveCommand.Grab
 
-private val SkydiveCommand.actsOnScreen
+private val SkydiveCommand.worksOnApp
     get() = aims || this is SkydiveCommand.Scroll || this is SkydiveCommand.Type ||
-        this is SkydiveCommand.Press || this == SkydiveCommand.Release ||
-        this is SkydiveCommand.Confirm
+        this is SkydiveCommand.Press
+
+private val SkydiveCommand.actsOnScreen
+    get() = worksOnApp || this == SkydiveCommand.Release || this is SkydiveCommand.Confirm
+
+/** At once, unlike a confirmation. */
+private val SkydiveCommand.changesScreen get() = worksOnApp || this is SkydiveCommand.Draw

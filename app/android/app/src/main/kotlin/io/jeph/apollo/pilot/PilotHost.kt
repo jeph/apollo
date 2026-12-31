@@ -139,6 +139,7 @@ private fun ApolloApplication.surroundings() = Surroundings(
     },
     apollo = ApolloWindows(
         bubbles = { assistant.floatingBubbles.map { it.boundsOnScreen } },
-        isSheetOpen = { assistant.openSheet != null }
+        isSheetOpen = { assistant.openSheet != null },
+        magic = BubbleMagic(assistant.bubble) { assistant.orb }
     )
 )

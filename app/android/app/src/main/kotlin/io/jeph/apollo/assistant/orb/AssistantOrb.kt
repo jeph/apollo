@@ -32,6 +32,7 @@ internal class AssistantOrb(
         }
     var live by pip::live
     var mood by pip::mood
+    val wand by pip::wand
     val isPerforming by pip::isPerforming
     val isReadyForHat by pip::isReadyForHat
     val isChangingHats by pip::isChangingHats
@@ -52,6 +53,8 @@ internal class AssistantOrb(
         pip.hear(user, voice)
         if (maxOf(user, voice) > 0f && pip.settled) wake()
     }
+
+    fun drawWand(canvas: Canvas, place: OrbPlace) = pip.drawWand(canvas, place)
 
     /** [spot] is where the bubble is on the screen, or null while something else moves it. */
     fun draw(

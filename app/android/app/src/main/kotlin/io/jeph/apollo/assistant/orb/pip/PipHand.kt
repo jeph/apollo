@@ -38,6 +38,13 @@ internal enum class PipPose(val inner: HandPlace, val outer: HandPlace) {
         ),
         outer = REST.outer
     ),
+    CAST(
+        inner = HandPlace(
+            turned = Spot(x = -0.97f, y = -0.22f),
+            ahead = Spot(x = -0.92f, y = -0.26f)
+        ),
+        outer = REST.outer
+    ),
     LISTEN(
         inner = HandPlace(
             turned = Spot(x = -0.9f, y = 0.12f),

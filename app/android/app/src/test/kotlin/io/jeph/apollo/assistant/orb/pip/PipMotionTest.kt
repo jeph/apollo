@@ -360,6 +360,119 @@ class PipMotionTest {
     }
 
     @Test
+    fun shouldFlickItsWandOnceAndPutItAwayWhenNothingFollows() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.run(1_000)
+
+        pip.wand.cast()
+        val angles = pip.record(1_000) { it.wand.angle }
+        val out = pip.wand.shown
+        pip.run(2_500)
+
+        assertTrue("turned by ${angles.max() - angles.min()}", angles.max() - angles.min() > 1.3f)
+        assertEquals(1f to 0f, out to pip.wand.shown)
+        assertTrue(!pip.wand.isOut)
+    }
+
+    @Test
+    fun shouldPutItsWandAwayOnADeviceThatHasBeenOnForAYear() {
+        val pip = inCall(LiveLook.LISTENING)
+        clocks[pip] = 365L * 24 * 60 * 60 * 1_000
+
+        pip.wand.cast()
+        pip.run(3_500)
+
+        assertTrue(!pip.wand.isOut)
+    }
+
+    @Test
+    fun shouldOnlyNodWithItsWandForWhatFollowsShortlyAfter() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.wand.cast()
+        pip.run(1_000)
+
+        pip.wand.cast()
+        val angles = pip.record(1_000) { it.wand.angle }
+
+        val turned = angles.max() - angles.min()
+        assertTrue("turned by $turned", turned > 0.2f && turned < 0.6f)
+    }
+
+    @Test
+    fun shouldPutItsWandAwayToListen() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.wand.cast()
+        pip.run(500)
+
+        pip.userLevel = 0.8f
+        pip.run(1_000)
+        val during = pip.wand.shown to pip.listening
+        pip.userLevel = 0f
+        pip.run(700)
+
+        assertEquals(0f to 1f, during)
+        assertEquals("came back without a reason", 0f, pip.wand.shown, 0f)
+    }
+
+    @Test
+    fun shouldFlickItsWandOnceTheUserPausesIfSkydiveActedMeanwhile() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.userLevel = 0.8f
+        pip.run(1_000)
+
+        pip.wand.cast()
+        pip.run(1_000)
+        val during = pip.wand.shown
+        pip.userLevel = 0f
+        pip.run(600)
+
+        assertEquals(0f, during, 0f)
+        assertTrue("shown by ${pip.wand.shown}", pip.wand.shown > 0.8f)
+        assertTrue("hand at ${pip.inner.y}", pip.inner.y < 0.1f)
+    }
+
+    @Test
+    fun shouldForgetWhatSkydiveDidIfTheUserKeepsTalking() {
+        val pip = inCall(LiveLook.LISTENING)
+        pip.userLevel = 0.8f
+        pip.wand.cast()
+        pip.run(3_000)
+
+        pip.userLevel = 0f
+        pip.run(600)
+
+        assertTrue(!pip.wand.isOut)
+    }
+
+    @Test
+    fun shouldKeepTappingItsChinWhileItWavesItsWand() {
+        val thinking = inCall(LiveLook.LISTENING, isHermesWorking = true)
+        val both = inCall(LiveLook.LISTENING, isHermesWorking = true)
+        thinking.run(2_000)
+        both.run(2_000)
+
+        both.wand.cast()
+        both.run(1_500)
+        thinking.run(1_500)
+
+        assertEquals(1f, both.wand.shown, 0f)
+        assertEquals(thinking.outer.x to thinking.outer.y, both.outer.x to both.outer.y)
+    }
+
+    @Test
+    fun shouldKeepOneHandOnItsEarWhileItWavesItsWandMuted() {
+        val pip = muted(LiveLook.LISTENING)
+        pip.run(2_000, rolling = false)
+
+        pip.wand.cast()
+        pip.run(1_500, rolling = false)
+
+        assertEquals(1f, pip.wand.shown, 0f)
+        assertTrue("outer hand at ${pip.outer.y}", pip.outer.y > 0f)
+        assertTrue("inner hand at ${pip.inner.y}", pip.inner.y < -0.1f)
+    }
+
+    @Test
     fun shouldNotJumpBetweenItsLooks() {
         val looks = listOf<(PipMotion) -> Unit>(
             { it.edge = null },

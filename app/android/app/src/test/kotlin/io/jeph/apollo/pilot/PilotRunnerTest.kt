@@ -201,6 +201,23 @@ class PilotRunnerTest {
         assertEquals(listOf("wrote Done", "0 Done", "1 Done"), reports.log)
     }
 
+    @Test
+    fun shouldTellAboutEveryChangeItIsAboutToMake() = runnerTest { runner ->
+        runner.take(
+            orders(
+                moveTo(300, 1000),
+                SkydiveCommand.Grab,
+                SkydiveCommand.Release,
+                SkydiveCommand.Sleep(10),
+                SkydiveCommand.Type("hi"),
+                SkydiveCommand.Rest
+            )
+        )
+        testScheduler.advanceTimeBy(1_000)
+
+        assertEquals(2, reports.acts)
+    }
+
     private class Phone : PilotHands {
         val log = mutableListOf<String>()
         var miss: Miss? = null
@@ -244,6 +261,12 @@ class PilotRunnerTest {
 
         override fun report(results: List<OrderResult>, held: Set<String>) {
             log += results.map { "${it.id} ${it.verdict}" }
+        }
+
+        var acts = 0
+
+        override fun acts() {
+            acts++
         }
 
         override fun wrote(text: String) {
