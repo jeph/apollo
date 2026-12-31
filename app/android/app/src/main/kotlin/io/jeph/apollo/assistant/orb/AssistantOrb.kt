@@ -36,6 +36,10 @@ internal class AssistantOrb(
     val isPerforming by pip::isPerforming
     val isReadyForHat by pip::isReadyForHat
     val isChangingHats by pip::isChangingHats
+    val pop by pip::pop
+
+    /** It moves farther out than it usually does. */
+    val needsRoom get() = isChangingHats || pop.isPlaying
 
     fun touch() = pip.touch()
 

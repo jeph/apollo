@@ -93,10 +93,6 @@ internal enum class HatMove(
     )
 }
 
-/** Starts from rest, unlike a [spring]. */
-private fun bounce(from: Float, size: Float, speed: Float) =
-    spring(from, size, speed) * ramp(from, seconds = 0.04f)
-
 private fun hop(from: Float, to: Float, size: Float) = Curve { seconds ->
     size * sin(PI.toFloat() * seconds.between(from, to))
 }

@@ -42,6 +42,7 @@ internal class PipFigure(private val resources: Resources, hat: PipHat?) {
     val isPerforming by motion::isPerforming
     val isReadyForHat by motion::isReadyForHat
     val isChangingHats get() = motion.idle.hatChange.isPlaying
+    val pop get() = motion.idle.pop
 
     /** How loud both sides of the call are, from 0 to 1. */
     fun hear(user: Float, voice: Float) {
@@ -91,7 +92,10 @@ internal class PipFigure(private val resources: Resources, hat: PipHat?) {
     /** The wand reaches out of the square that the rest of Pip is in. */
     fun drawWand(canvas: Canvas, place: OrbPlace) = wandPainter.draw(canvas, place, motion)
 
-    fun draw(canvas: Canvas, place: OrbPlace) {
+    /** [seat] is where it is at its usual size. */
+    fun draw(canvas: Canvas, seat: OrbPlace) {
+        val place =
+            if (pop.isPlaying) seat.copy(diameter = seat.diameter * pop.size) else seat
         val side = place.diameter / ORB_BODY_RATIO
         motion.idle.hatChange.stars?.let { stars.draw(canvas, place, it) }
         canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {

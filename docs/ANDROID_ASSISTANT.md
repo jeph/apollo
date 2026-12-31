@@ -60,6 +60,8 @@ The assistant button of a Bluetooth headset can start a call, with your phone in
 
 A result that waits until you pause has no look of its own.
 
+If Pip isn't on the screen when a call starts, for example with the headset button, it pops up at the edge. If nothing was said and you don't keep the bubble on the screen, it pops away after the call. Otherwise it stays and only stops glowing.
+
 | Touch | What it does |
 | --- | --- |
 | Tap | Brings up three buttons beside it. The speech bubble opens the chat, the microphone mutes you and the red phone hangs up. A filled button is on, and another tap turns it off. Tap the bubble again or anywhere else to put them away. While the chat is on, a tap opens the chat instead |

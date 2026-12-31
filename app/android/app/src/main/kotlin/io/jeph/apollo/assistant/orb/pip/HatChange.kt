@@ -9,9 +9,8 @@ internal class HatChange(private val random: Random) {
     var move: HatMove? = null
         private set
 
-    /** The time before its first frame doesn't count, however long that was. */
-    private var elapsed: Float? = null
-    private val seconds get() = elapsed ?: 0f
+    private val clock = MoveClock()
+    private val seconds get() = clock.seconds
     val isPlaying get() = move != null
     val takenOff get() = move?.takenOff?.at(seconds)
     val putOn get() = if (isPlaying) move?.putOn?.at(seconds) else HatPose.WORN
@@ -37,17 +36,16 @@ internal class HatChange(private val random: Random) {
 
     fun advance(seconds: Float) {
         val move = move ?: return
-        val now = elapsed?.plus(seconds.coerceAtMost(LONGEST_STEP)) ?: 0f
-        if (now >= move.seconds) return stop()
-        elapsed = now
-        val turned = move.spin.at(now)
+        clock.advance(seconds)
+        if (clock.seconds >= move.seconds) return stop()
+        val turned = move.spin.at(clock.seconds)
         spinSpeed = if (seconds > 0f) (turned - spin) / seconds else 0f
         spin = turned
     }
 
     fun stop() {
         move = null
-        elapsed = null
+        clock.reset()
         spin = 0f
         spinSpeed = 0f
     }
@@ -56,6 +54,3 @@ internal class HatChange(private val random: Random) {
         move?.tracks?.forEach { jolts.add(it, seconds) }
     }
 }
-
-/** A device that is busy shows the whole move a little slower and not only its end. */
-private const val LONGEST_STEP = 0.1f

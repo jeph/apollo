@@ -59,10 +59,10 @@ internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
 
 private fun SharedPreferences.recall(day: LocalDate) = BubbleMemory(all, day)
 
-private fun AssistantOrb.reach(hat: PipHat?) = if (isChangingHats) HAT_CHANGE_REACH else hat.reach
+private fun AssistantOrb.reach(hat: PipHat?) = if (needsRoom) HAT_CHANGE_REACH else hat.reach
 
 private fun AssistantOrb.headroom(hat: PipHat?) =
-    if (isChangingHats) HAT_CHANGE_HEADROOM else hat.headroom
+    if (needsRoom) HAT_CHANGE_HEADROOM else hat.headroom
 
 /**
  * Pip shows it only here, where nothing else is going on. If he sleeps or waves, the hat stays due
@@ -107,6 +107,7 @@ internal class AssistantBubble(
     )
     private var memory: BubbleMemory = preferences.recall(hats.day)
     private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
+    private val pop = BubblePop(pip = { app.assistant.orb.pop }, onGone = ::refresh)
     private lateinit var home: DockPlace
 
     /** On the display, when it was last drawn. */
@@ -124,9 +125,12 @@ internal class AssistantBubble(
         set(value) {
             if (field?.live != value?.live) app.assistant.orb.live = value?.live
             if (value == null) hangingUp = false
-            val callStarts = field?.live == null && value?.live != null
+            val wasLive = isLive
             field = value
-            if (callStarts) dismissed = false
+            if (isLive != wasLive) {
+                if (app.assistant.sheet?.shown != true) pop.prepare(view(), belongsHere)
+                if (isLive) dismissed = false
+            }
             refresh()
         }
     private val allowed get() = service != null && Settings.canDrawOverlays(app)
@@ -143,6 +147,10 @@ internal class AssistantBubble(
         get() = allowed &&
             memory.holdsChat(isLive, keepsChat, isWorking = working && look?.title != null)
     val kept get() = allowed && memory.showsBubble(isLive, keepsChat)
+
+    /** Apollo has nothing else to mute a call with or to hang up. */
+    private val belongsHere
+        get() = kept && (isLive || !app.overlayPreferences.activityVisible)
     var dismissed
         get() = memory.dismissed
         set(value) {
@@ -207,17 +215,15 @@ internal class AssistantBubble(
         // The bubble would be gone for a moment before the sheet shows its own.
         if (sheet?.appearing == true) return
         val behindSheet = sheet?.visible == true && !sheet.landing
-        // Apollo has nothing else to mute a call with or to hang up.
-        val inApp = app.overlayPreferences.activityVisible && look?.live == null
-        val covered = behindSheet || inApp
-        if (covered || hangingUp || !kept) {
+        if (behindSheet || hangingUp || !belongsHere) {
             side.hide()
-            view?.let {
+            view?.takeIf { behindSheet || !pop.isLeaving }?.let {
                 it.hide()
                 if (!behindSheet) app.assistant.orb.settleLive()
             }
             return
         }
+        pop.stay()
         val mood = mood
         app.assistant.orb.mood = mood
         view().apply {
@@ -274,7 +280,7 @@ internal class AssistantBubble(
                 drawLeader = draw@{ canvas ->
                     if (app.assistant.sheet?.landing == true) return@draw
                     val isLocked = keyguard.isKeyguardLocked
-                    val wasChangingHats = orb.isChangingHats
+                    val neededRoom = orb.needsRoom
                     val scale = 1 / density
                     val ball = OrbPlace(0f, 0f, BUBBLE_DIAMETER * size * density)
                     val still = isLocked || look?.live?.isSilent == true
@@ -284,7 +290,7 @@ internal class AssistantBubble(
                     canvas.withScale(scale, scale) {
                         orb.draw(this, ball, drawingTime, frames, still, spot)
                     }
-                    if (wasChangingHats && !orb.isChangingHats) post(::refresh)
+                    if (neededRoom && !orb.needsRoom) post(::refresh)
                     // A finger has the bubble until it lands, and its window changes with the hat.
                     // This comes last, as there may be no other frame once it stands still.
                     if (!isLocked && hasTime && hats.isDue) post { if (hasTime) changeHats(orb) }
@@ -348,6 +354,7 @@ internal class AssistantBubble(
     private fun dismiss() {
         dismissed = true
         hangingUp = false
+        view?.hide()
         view = null
         onDismiss()
         hats.prepareNext()

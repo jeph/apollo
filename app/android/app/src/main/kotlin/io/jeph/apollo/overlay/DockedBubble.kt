@@ -45,6 +45,9 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     protected open val headroom get() = DOCK_INSET
     val dragged get() = dock.dragging
 
+    /** Not with animations turned off in Android's settings or while the screen is off. */
+    val isAnimated get() = frames.enabled
+
     /** Where it can draw on the display right now. */
     val drawnArea get() = window.drawnArea
 

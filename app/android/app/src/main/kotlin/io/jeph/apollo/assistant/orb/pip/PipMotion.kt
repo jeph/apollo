@@ -29,9 +29,13 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     var edge: OrbEdge? = null
         set(value) {
             field = value
+            if (value != null) {
+                isRightHanded = value == OrbEdge.RIGHT
+                return
+            }
             // The hands don't swap on the way into the open assistant.
-            if (value != null) isRightHanded = value == OrbEdge.RIGHT
-            if (value == null) idle.hatChange.stop()
+            idle.hatChange.stop()
+            idle.pop.stop()
         }
     private var isRightHanded = true
     var live: BubbleLook? = null
@@ -102,7 +106,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         private set
     val mouth = PipMouth {
         when {
-            isCheerful -> MouthShape.GRIN
+            isCheerful || idle.pop.isGrinning -> MouthShape.GRIN
             isTalking -> MouthShape.TALK
             isMuted -> MouthShape.TIGHT
             isListening -> MouthShape.OH
@@ -205,8 +209,8 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
     /** It is awake with both hands free, or would change hats without a move anyway. */
     val isReadyForHat get() = !rolling || (!idle.isAsleep && wave.raised == 0f)
     private val areFadesMoving get() = wave.moving || fades.any { it.moving }
-    private val changing get() = mouth.moving || idle.hatChange.isPlaying || areFadesMoving ||
-        wand.moving
+    private val changing get() = mouth.moving || idle.hatChange.isPlaying ||
+        idle.pop.isPlaying || areFadesMoving || wand.moving
     private val lively
         get() = changing ||
             maxOf(work, listening, talking) > 0f ||
@@ -314,6 +318,7 @@ internal class PipMotion(random: Random = Random.Default, hat: HatFit? = null) {
         lastSaid = null
         liveFades.forEach(Fade::jump)
         wand.jump()
+        idle.pop.stop()
     }
 
     private fun pose() {

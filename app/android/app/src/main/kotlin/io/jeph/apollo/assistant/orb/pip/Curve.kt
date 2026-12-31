@@ -48,6 +48,10 @@ internal fun spring(from: Float, size: Float, speed: Float) = Curve {
     if (since < 0f) 0f else size * cos(since * speed) * exp(-SPRING_DAMPING * since)
 }
 
+/** Starts from rest, unlike a [spring]. */
+internal fun bounce(from: Float, size: Float, speed: Float) =
+    spring(from, size, speed) * ramp(from, seconds = 0.04f)
+
 /** Jumps up at once and settles slowly. */
 internal fun jolt(from: Float, size: Float) =
     hold(from = from, to = from + 1f, soft = 0.14f, softEnd = 0.85f, size = size)
