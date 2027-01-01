@@ -1,5 +1,6 @@
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/pilot/data/rpc_pilot_starter.dart';
+import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +9,10 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
   final requests = <Map<String, Object?>>[];
   ApolloRpcException? refusal;
 
-  /// Older plugins know no chat here.
-  bool knowsChats = true;
-
   @override
   Future<String> startPilot({
     required String offerSdp,
+    required PilotPlatform platform,
     required int width,
     required int height,
     required String language,
@@ -23,6 +22,7 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
   }) async {
     requests.add({
       'offer': offerSdp,
+      'platform': platform,
       'width': width,
       'height': height,
       'language': language,
@@ -30,9 +30,6 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
       'agent name': agentName,
       'chat': conversationId,
     });
-    if (!knowsChats && conversationId != null) {
-      throw const InvalidRpcParamsException('Unknown field');
-    }
     if (refusal case final refusal?) throw refusal;
     return 'the answer';
   }
@@ -45,6 +42,7 @@ void main() {
 
     Future<String> start({required ApolloRpcClient? client}) => RpcPilotStarter(
       () => client,
+      platform: PilotPlatform.macos,
       language: () => 'pt-PT',
       timeZone: () async => 'Europe/Lisbon',
       agentName: () => 'Jarvis',
@@ -56,6 +54,7 @@ void main() {
       expect(client.requests, [
         {
           'offer': 'the offer',
+          'platform': PilotPlatform.macos,
           'width': 720,
           'height': 1600,
           'language': 'pt-PT',
@@ -64,16 +63,6 @@ void main() {
           'chat': 'chat-1',
         },
       ]);
-    });
-
-    test('should start without the chat when the plugin is older', () async {
-      client.knowsChats = false;
-
-      expect(await start(client: client), 'the answer');
-      expect(
-        [for (final request in client.requests) request['chat']],
-        ['chat-1', null],
-      );
     });
 
     test('should be unavailable without a connection to Hermes', () async {

@@ -918,6 +918,7 @@ class TestJsonRpcNoiseSession:
                 "start_pilot",
                 {
                     "offer_sdp": "v=0",
+                    "platform": "android",
                     "width": 720,
                     "height": 1600,
                     "language": "en-US",

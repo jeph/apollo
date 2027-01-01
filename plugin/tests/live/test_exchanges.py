@@ -26,7 +26,12 @@ _NOW_MS = 1_797_000_000_000
 _CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=avas"
 _CHECK_PATH = "/backend-api/codex/responses"
 _PILOT_OFFER = domain.PilotOffer(
-    sdp="v=0", width=720, height=1600, language="en-US", agent_name="Apollo"
+    sdp="v=0",
+    platform=domain.PilotPlatform.ANDROID,
+    width=720,
+    height=1600,
+    language="en-US",
+    agent_name="Apollo",
 )
 _IDENTITY = {"User-Agent": "HermesAgent/1.0.6", "originator": "hermes-agent"}
 _ROUTE = chatgpt_exchange.Route(

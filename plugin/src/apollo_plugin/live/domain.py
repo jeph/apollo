@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import enum
 from typing import TYPE_CHECKING, Protocol
 
 from apollo_plugin.live import earlier_chat
@@ -32,9 +33,16 @@ class Offer:
     earlier: earlier_chat.EarlierChat = earlier_chat.NO_CHAT
 
 
+class PilotPlatform(enum.StrEnum):
+    ANDROID = "android"
+    MACOS = "macos"
+    WINDOWS = "windows"
+
+
 @dataclasses.dataclass(frozen=True)
 class PilotOffer:
     sdp: str = dataclasses.field(repr=False)
+    platform: PilotPlatform
     width: int
     height: int
     language: str

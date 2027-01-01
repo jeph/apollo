@@ -7,6 +7,7 @@ import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
+import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
@@ -477,6 +478,13 @@ RespondParams promptResponseToWire(
     ChatCancelPromptResponse() => params(cancel: true),
   };
 }
+
+WirePilotPlatform pilotPlatformToWire(PilotPlatform platform) =>
+    switch (platform) {
+      PilotPlatform.android => WirePilotPlatform.ANDROID,
+      PilotPlatform.macos => WirePilotPlatform.MACOS,
+      PilotPlatform.windows => WirePilotPlatform.WINDOWS,
+    };
 
 WireScreenError screenErrorToWire(ScreenCaptureFailure reason) {
   return switch (reason) {

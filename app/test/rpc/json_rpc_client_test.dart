@@ -19,6 +19,7 @@ import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
+import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
@@ -1885,9 +1886,12 @@ void main() {
       ]);
     });
 
-    test(
-      'should start Pilot with the size of the picture and the chat',
-      () async {
+    for (final (platform, name) in [
+      (PilotPlatform.android, 'android'),
+      (PilotPlatform.macos, 'macos'),
+      (PilotPlatform.windows, 'windows'),
+    ]) {
+      test('should start Pilot for $name with the picture and chat', () async {
         final requests = <Object?>[];
         final (:client, peer: _) = await _connect((peer) {
           peer.registerMethod('start_pilot', (json_rpc_2.Parameters params) {
@@ -1898,6 +1902,7 @@ void main() {
 
         final received = await client.startPilot(
           offerSdp: 'v=0 offer',
+          platform: platform,
           width: 720,
           height: 1600,
           language: 'pt-PT',
@@ -1910,6 +1915,7 @@ void main() {
         expect(requests, [
           {
             'offer_sdp': 'v=0 offer',
+            'platform': name,
             'width': 720,
             'height': 1600,
             'language': 'pt-PT',
@@ -1918,8 +1924,8 @@ void main() {
             'conversation_id': 'chat-1',
           },
         ]);
-      },
-    );
+      });
+    }
 
     test('should ask whether the user heard a result', () async {
       final requests = <Object?>[];

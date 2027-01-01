@@ -95,6 +95,12 @@ class WireSpeaker(enum.StrEnum):
     VOICE = "voice"
 
 
+class WirePilotPlatform(enum.StrEnum):
+    ANDROID = "android"
+    MACOS = "macos"
+    WINDOWS = "windows"
+
+
 class WireStepKind(enum.StrEnum):
     THOUGHT = "thought"
     TOOL = "tool"
@@ -657,6 +663,7 @@ class StartPilotParams(ApolloWireModel):
     offer_sdp: str = pydantic.Field(
         min_length=1, max_length=live_domain.MAX_SDP_LENGTH, repr=False
     )
+    platform: WirePilotPlatform = pydantic.Field(strict=False)
     width: _PictureLength
     height: _PictureLength
     language: str = pydantic.Field(max_length=live_domain.MAX_LOCALITY_LENGTH)
@@ -1116,6 +1123,21 @@ def report_android_action_params_to_domain(
             ),
             detail=params.detail,
         ),
+    )
+
+
+def start_pilot_params_to_domain(
+    params: StartPilotParams,
+) -> rpc_domain.StartPilotRequest:
+    return rpc_domain.StartPilotRequest(
+        offer_sdp=params.offer_sdp,
+        platform=live_domain.PilotPlatform(params.platform),
+        width=params.width,
+        height=params.height,
+        language=params.language,
+        agent_name=params.agent_name,
+        time_zone=params.time_zone,
+        conversation_id=params.conversation_id,
     )
 
 

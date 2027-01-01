@@ -398,6 +398,7 @@ class StartLiveResponse:
 @dataclasses.dataclass(frozen=True)
 class StartPilotRequest:
     offer_sdp: str = dataclasses.field(repr=False)
+    platform: live_domain.PilotPlatform
     width: int
     height: int
     language: str

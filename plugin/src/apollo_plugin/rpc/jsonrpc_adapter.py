@@ -268,8 +268,10 @@ def build_rpc_methods(
             _bind_fields(
                 contract.START_LIVE, rpc_domain.StartLiveRequest, handlers.start_live
             ),
-            _bind_fields(
-                contract.START_PILOT, rpc_domain.StartPilotRequest, handlers.start_pilot
+            _bind(
+                contract.START_PILOT,
+                wire_models.start_pilot_params_to_domain,
+                handlers.start_pilot,
             ),
             _bind_fields(
                 contract.LIVE_STATUS, rpc_domain.LiveStatusRequest, handlers.live_status

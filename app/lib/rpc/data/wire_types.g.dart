@@ -2324,6 +2324,7 @@ final class StartPilotParams {
     required this.height,
     required this.language,
     required this.offerSdp,
+    required this.platform,
     this.timeZone,
     required this.width,
   });
@@ -2333,6 +2334,7 @@ final class StartPilotParams {
   final int height;
   final String language;
   final String offerSdp;
+  final WirePilotPlatform platform;
   final String? timeZone;
   final int width;
 
@@ -2344,6 +2346,7 @@ final class StartPilotParams {
         'height',
         'language',
         'offer_sdp',
+        'platform',
         'time_zone',
         'width',
       }.contains(key),
@@ -2357,6 +2360,7 @@ final class StartPilotParams {
       height: json['height'] as int,
       language: json['language'] as String,
       offerSdp: json['offer_sdp'] as String,
+      platform: WirePilotPlatform.fromJson(json['platform']),
       timeZone: json['time_zone'] == null ? null : json['time_zone'] as String,
       width: json['width'] as int,
     );
@@ -2368,6 +2372,7 @@ final class StartPilotParams {
     'height': height,
     'language': language,
     'offer_sdp': offerSdp,
+    'platform': platform.toJson(),
     if (timeZone != null) 'time_zone': timeZone,
     'width': width,
   };
@@ -2937,6 +2942,22 @@ enum WireMessageRole {
     'user' => WireMessageRole.USER,
     'assistant' => WireMessageRole.ASSISTANT,
     _ => throw const FormatException('Invalid WireMessageRole'),
+  };
+}
+
+enum WirePilotPlatform {
+  ANDROID('android'),
+  MACOS('macos'),
+  WINDOWS('windows');
+
+  const WirePilotPlatform(this.value);
+  final String value;
+  String toJson() => value;
+  factory WirePilotPlatform.fromJson(Object? json) => switch (json) {
+    'android' => WirePilotPlatform.ANDROID,
+    'macos' => WirePilotPlatform.MACOS,
+    'windows' => WirePilotPlatform.WINDOWS,
+    _ => throw const FormatException('Invalid WirePilotPlatform'),
   };
 }
 

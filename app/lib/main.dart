@@ -83,6 +83,7 @@ import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/pilot/data/device_pilot_platform.dart';
 import 'package:apollo/pilot/data/method_channel_pilot_phone.dart';
 import 'package:apollo/pilot/data/rpc_pilot_starter.dart';
 import 'package:apollo/pilot/data/skydive_call.dart';
@@ -458,6 +459,7 @@ Future<void> main() async {
             phone: pilotPhone,
             starter: RpcPilotStarter(
               () => gatewayClient.rpcClient,
+              platform: devicePilotPlatform(),
               language: language,
               timeZone: timeZone,
               agentName: () => agent.name,

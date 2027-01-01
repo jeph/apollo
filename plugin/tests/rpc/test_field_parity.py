@@ -14,6 +14,7 @@ from apollo_plugin.chat import attachments as media
 from apollo_plugin.chat import domain as chat_domain
 from apollo_plugin.chat import search as chat_search
 from apollo_plugin.commands import domain as commands_domain
+from apollo_plugin.live import domain as live_domain
 from apollo_plugin.prompts import domain as prompts_domain
 from apollo_plugin.push import domain as push_domain
 from apollo_plugin.relay import domain as relay_domain
@@ -24,6 +25,7 @@ from apollo_plugin.rpc import wire_models
 _TYPE_CHECKING_IMPORTS = {
     "chat_domain": chat_domain,
     "dt": dt,
+    "live_domain": live_domain,
     "media": media,
     "search": chat_search,
     "talk": talk,

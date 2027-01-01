@@ -202,6 +202,17 @@ class TestStartingACall:
         assert reply["error"]["data"]["provider_message"] == "é" * 300
 
 
+_PILOT_PARAMS: dict[str, object] = {
+    "offer_sdp": _LARGE_OFFER,
+    "platform": "macos",
+    "width": 720,
+    "height": 1600,
+    "language": "pt-PT",
+    "time_zone": "Europe/Lisbon",
+    "agent_name": "Jarvis",
+}
+
+
 class _Pilot:
     def __init__(self, outcome: domain.Call | domain.LiveError) -> None:
         self._outcome = outcome
@@ -215,20 +226,20 @@ class _Pilot:
 
 
 def _start_pilot(
-    pilot: domain.PilotStarter | None, *, width: int = 720, height: int = 1600
+    pilot: domain.PilotStarter | None, **changes: object
 ) -> dict[str, Any]:
     return _call(
         domain.LiveService(None, pilot=pilot),
         "start_pilot",
-        {
-            "offer_sdp": _LARGE_OFFER,
-            "width": width,
-            "height": height,
-            "language": "pt-PT",
-            "time_zone": "Europe/Lisbon",
-            "agent_name": "Jarvis",
-        },
+        {**_PILOT_PARAMS, **changes},
     )
+
+
+_INVALID_PARAMS = {
+    "code": -32602,
+    "message": "Invalid params",
+    "data": {"reason": "invalid_params", "details": "Invalid request parameters"},
+}
 
 
 class TestStartingPilot:
@@ -241,6 +252,7 @@ class TestStartingPilot:
         assert pilot.offers == [
             domain.PilotOffer(
                 sdp=_LARGE_OFFER,
+                platform=domain.PilotPlatform.MACOS,
                 width=720,
                 height=1600,
                 language="pt-PT",
@@ -259,6 +271,7 @@ class TestStartingPilot:
             "start_pilot",
             {
                 "offer_sdp": "v=0",
+                "platform": "android",
                 "width": 720,
                 "height": 1600,
                 "language": "pt-PT",
@@ -271,6 +284,7 @@ class TestStartingPilot:
         assert pilot.offers == [
             domain.PilotOffer(
                 sdp="v=0",
+                platform=domain.PilotPlatform.ANDROID,
                 width=720,
                 height=1600,
                 language="pt-PT",
@@ -293,6 +307,45 @@ class TestStartingPilot:
         reply = _start_pilot(pilot)
 
         assert reply["error"]["data"]["reason"] == reason
+
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ("android", domain.PilotPlatform.ANDROID),
+            ("macos", domain.PilotPlatform.MACOS),
+            ("windows", domain.PilotPlatform.WINDOWS),
+        ],
+    )
+    def test_should_know_which_platform_the_device_runs(
+        self, name: str, expected: domain.PilotPlatform
+    ) -> None:
+        pilot = _Pilot(domain.Call(call_id="call-1", answer_sdp="v=0"))
+
+        reply = _start_pilot(pilot, platform=name)
+
+        assert reply["result"] == {"answer_sdp": "v=0"}
+        (offer,) = pilot.offers
+        assert offer.platform is expected
+
+    @pytest.mark.parametrize("platform", ["linux", "macOS", "", None, 1])
+    def test_should_refuse_an_unknown_platform(self, platform: object) -> None:
+        pilot = _Pilot(domain.Call(call_id="call-1", answer_sdp="v=0"))
+
+        reply = _start_pilot(pilot, platform=platform)
+
+        assert reply["error"] == _INVALID_PARAMS
+        assert pilot.offers == []
+
+    def test_should_refuse_a_device_that_names_no_platform(self) -> None:
+        pilot = _Pilot(domain.Call(call_id="call-1", answer_sdp="v=0"))
+        params = {
+            name: value for name, value in _PILOT_PARAMS.items() if name != "platform"
+        }
+
+        reply = _call(domain.LiveService(None, pilot=pilot), "start_pilot", params)
+
+        assert reply["error"] == _INVALID_PARAMS
+        assert pilot.offers == []
 
     @pytest.mark.parametrize(
         ("width", "height", "is_accepted"),

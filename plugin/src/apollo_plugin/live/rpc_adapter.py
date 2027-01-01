@@ -33,6 +33,7 @@ class LiveRpcAdapter:
     ) -> rpc_domain.StartPilotResponse:
         offer = domain.PilotOffer(
             sdp=request.offer_sdp,
+            platform=request.platform,
             width=request.width,
             height=request.height,
             language=request.language,

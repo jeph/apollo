@@ -25,7 +25,12 @@ _WRITERS = ("User: ", "Hermes: ")
 _MAX_CONTEXT_BYTES = 32_768
 _REFUSED_KEYWORDS = {"enum", "minimum", "maximum", "minLength", "default"}
 _OFFER = domain.PilotOffer(
-    sdp=_OFFER_SDP, width=720, height=1600, language="en-US", agent_name="Jarvis"
+    sdp=_OFFER_SDP,
+    platform=domain.PilotPlatform.ANDROID,
+    width=720,
+    height=1600,
+    language="en-US",
+    agent_name="Jarvis",
 )
 
 

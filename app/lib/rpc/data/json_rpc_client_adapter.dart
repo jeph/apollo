@@ -12,6 +12,7 @@ import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
+import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/rpc/data/rpc_message_codec.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
@@ -598,6 +599,7 @@ final class JsonRpcClientAdapter(
   @override
   Future<String> startPilot({
     required String offerSdp,
+    required PilotPlatform platform,
     required int width,
     required int height,
     required String language,
@@ -608,6 +610,7 @@ final class JsonRpcClientAdapter(
     WireRequest.startPilot(
       StartPilotParams(
         offerSdp: offerSdp,
+        platform: pilotPlatformToWire(platform),
         width: width,
         height: height,
         language: language,

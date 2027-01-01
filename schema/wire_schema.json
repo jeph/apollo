@@ -2772,6 +2772,9 @@
           "title": "Offer Sdp",
           "type": "string"
         },
+        "platform": {
+          "$ref": "#/$defs/WirePilotPlatform"
+        },
         "time_zone": {
           "anyOf": [
             {
@@ -2794,6 +2797,7 @@
       },
       "required": [
         "offer_sdp",
+        "platform",
         "width",
         "height",
         "language",
@@ -3445,6 +3449,15 @@
         "assistant"
       ],
       "title": "WireMessageRole",
+      "type": "string"
+    },
+    "WirePilotPlatform": {
+      "enum": [
+        "android",
+        "macos",
+        "windows"
+      ],
+      "title": "WirePilotPlatform",
       "type": "string"
     },
     "WirePromptActionStyle": {
