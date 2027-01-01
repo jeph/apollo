@@ -203,6 +203,7 @@ Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then t
 - **Pip's shaders** stay Android's files. Flutter's are generated from them by a script. Task 15 converted Pip and all 69 hats, and no picture differs from Android's by more than 2 of 255. Three rules make that work: pack a shader's values into one array, because Metal allows only 31 separate ones, draw without `isAntiAlias`, and keep a hat's picture as `rgbaFloat32`.
 - **A hat's first use** costs the computer 0.3 to 0.6 seconds of compiling, once per Mac, and everything in the same engine stands still meanwhile. So hats load one at a time, before they are needed, and never while something moves.
 - **Windows over other apps** are native windows with Flutter inside. Apollo's window, the sheet and Pip are separate views of one running app, so all of them follow the same chats. On the Mac, Flutter 3.50 has this inside, but its switch (`enableMultiView`) isn't public. On Windows we only found it behind Flutter's own multi-window support, which is still experimental. If views don't work, the sheet and Pip get engines of their own, and hiding Apollo's window is not the way out.
+- **Pip's window** is two windows of a fixed size. One shows him and ignores the mouse. A plain native one holds his clickable shape and passes clicks on. Task 16 saw this work without any permission and without taking the focus. Resizing is avoided, because it stops the app until Flutter has drawn again. On Windows, a transparent window is the biggest unknown.
 - **The first shortcut** is ⇧⌥Space on the Mac, because ⌥Space is taken on Jeph's. Windows gets one of its own later, because Alt+Space opens a window's menu there.
 - **The Mac's sandbox stays.** Apple says that sandboxed apps may post mouse and keyboard input but can't use Accessibility, so Pilot reads text from a picture.
 - **Skydive's call** runs in Dart on desktop, with the WebRTC package that Live uses. Android keeps its own, because the screen and the microphone are tied to Android there.
@@ -261,7 +262,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
   Compile one real piece of Pip for Mac and Windows from this Mac. Call it from Flutter in a sandboxed release build. Measure the size and the time of a call, and settle how the library gets into both apps.
 - [x] **15. `spike` — Pip's shaders in Flutter** `[M]`
   Convert Pip and the jester, space helmet and propeller hats. Compare with Android's pictures and measure on the host how long a hat takes to draw. Check the limits on uniforms and arrays.
-- [ ] **16. `spike` — A transparent floating window** `[M]`
+- [x] **16. `spike` — A transparent floating window** `[M]`
   Pip's window over other apps. No black frame, no focus taken, and clicks beside Pip reach the app below. Read Flutter's Windows source and say how the same would work there.
 - [ ] **17. `spike` — Several windows from one app** `[M]`
   Apollo's window, a sheet and Pip as three views of one app, in a release build. Type in the sheet while the chat in Apollo's window goes on, with an input method, the clipboard, dialogs and every plugin that needs a window. Compare the memory with an engine for each. Say how Windows would do it, and what happens when a Flutter update changes the private switch.
@@ -342,11 +343,11 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 - [ ] **48. `dev` — Same Pip on both** `[M]`
   Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. From now on this check runs for every change to Pip.
 - [ ] **49. `desktop/domain` — What floats over other apps** `[U]`
-  Ports for a floating window, the displays, power saving, reduced motion and the locked screen, in words that fit Mac and Windows.
+  Ports for a floating window, the displays, power saving, reduced motion and the locked screen, in words that fit Mac and Windows. A window has a clickable shape, a position, whether it may take the focus, and whether it is left out of screen pictures.
 - [ ] **50. `desktop/data` — Floating window on the Mac** `[M]`
-  Transparent, above other apps, and never takes the focus unless it is asked to.
+  Transparent, above other apps, and never takes the focus unless it is asked to. Start from Task 16's code, which also found the right level: above the Dock, the menu bar and full-screen apps.
 - [ ] **51. `desktop/data` — Clicks beside Pip** `[M]`
-  Everything outside Pip reaches the app below, also while he moves, with a tall hat and while buttons are open.
+  Everything outside Pip reaches the app below, also while he moves, with a tall hat and while buttons are open. Use the second window, not mouse tracking, which was wrong in up to 39 of 100 clicks. Prove the buttons while Pip moves, and hiding both windows from pictures.
 - [ ] **52. `desktop/data` — Displays, Spaces and full screen** `[M]`
   Pip shows over full-screen apps and in every Space. He finds a place when a display is added, removed or changes its size. Test what one VM display allows and cover the rest with unit tests.
 - [ ] **53. `pip` — Pip in his window** `[M]`
@@ -509,7 +510,7 @@ Against the fake Skydive, until Task 115.
 - [ ] **121. `build` — Windows still builds and opens** `[W]`
   Task 26 on the finished code. The assistant is hidden there and chat works as before.
 - [ ] **122. `docs` — What Windows still needs** `[D]`
-  One list in `DESKTOP.md`: each port without a Windows side, what to use, and what has never been tried. A reviewer checks it against the code.
+  One list in `DESKTOP.md`: each port without a Windows side, what to use, and what has never been tried. Transparent windows come first. A reviewer checks it against the code.
 - [ ] **123. `pilot` — The finished Pilot with the real Skydive** `[Q]`
   2 sessions on the Mac and 1 on the Android emulator, because Android's code has moved too. The plan isn't done without this.
 - [ ] **124. `live` — Live with the real voice** `[Q]`
@@ -702,3 +703,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Closing Apollo's window on the Mac doesn't quit it, with or without the assistant. Jeph wants it to follow the Mac's convention.
 - **2027-01-01.** Agents share a working file that is never committed, and may write to each other and to the orchestrator at any time. Jeph asked for both.
 - **2027-01-01.** Task 15: Pip's shaders can be generated for Flutter. Task 42 starts early, because it needs nothing else.
+- **2027-01-01.** Task 16: Pip's window works on the Mac as two windows, without permissions. His processor time still has to be measured on a quiet Mac.
