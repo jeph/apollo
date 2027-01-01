@@ -47,7 +47,7 @@ The reviewer assumes that the change is wrong and tries to prove it:
 - Which input, timing or order of events makes it fail? Was that tried?
 - Does the evidence show what the author claims?
 
-It reports only serious findings, each with the file and a way to make it happen. Finding nothing is fine. The author fixes what is real and proves it again. There is no second round for the same change, as `AGENTS.md` says. Task 122 reviews the whole.
+It reports only serious findings, each with the file and a way to make it happen. Finding nothing is fine. The author fixes what is real and proves it again. There is no second round for the same change, as `AGENTS.md` says. Task 123 reviews the whole.
 
 ## Rules that don't change
 
@@ -80,17 +80,17 @@ Windows isn't built or tried by hand in this plan, but nothing may stand in its 
 | Reading the screen | Text recognition | UI Automation or text recognition |
 | Shared Kotlin | `.dylib` | `.dll` |
 
-Nobody has tried the Windows column. Task 21 corrects it from Flutter's source and Microsoft's documentation, and Task 118 turns it into a list of what is left.
+Nobody has tried the Windows column. Task 21 corrects it from Flutter's source and Microsoft's documentation, and Task 119 turns it into a list of what is left.
 
 ### Android stays as it is
 
 - Every task that touches Android or shared code runs on an Android emulator too.
 - Pip's pictures, frame counts, processor time and memory are compared with the [baseline](#android-baseline). Worse means not done.
-- An emulator can't measure battery use. Jeph's phone does that in Task 124, before a release.
+- An emulator can't measure battery use. Jeph's phone does that in Task 125, before a release.
 
 ### Nothing is released by this plan
 
-Work lands on `dev`. The assistant stays hidden on desktop until Task 123. Only Jeph decides about `main` and a release.
+Work lands on `dev`. The assistant stays hidden on desktop until Task 124. Only Jeph decides about `main` and a release.
 
 ## Testing with OpenAI
 
@@ -106,8 +106,8 @@ Work lands on `dev`. The assistant stays hidden on desktop until Task 123. Only 
 | Task | Sessions at most | To find out |
 | --- | --- | --- |
 | 20 | 2 | Whether Skydive accepts a Mac |
-| 111 | 3 | Whether the whole Pilot works on the Mac |
-| 119 | 3 | The finished Pilot, twice on the Mac and once on Android |
+| 112 | 3 | Whether the whole Pilot works on the Mac |
+| 120 | 3 | The finished Pilot, twice on the Mac and once on Android |
 | Spare | 2 | Repeating one after a fix |
 
 **In all, 10 sessions and 15 minutes, and at most 2 minutes each.** More needs Jeph's word.
@@ -117,7 +117,7 @@ Work lands on `dev`. The assistant stays hidden on desktop until Task 123. Only 
 - **One prepared session tests many things.** Write down beforehand what it should answer.
 - **One session at a time,** started only by the lane that the orchestrator gave it to. No retries by a script.
 - **Check the allowance before and after** and write both under [Changes](#changes). `voice real` refuses at 80% by default. Raise `--max-used-percent` only for the session at hand, and never above 95.
-- **If too little is left, wait for the weekly reset.** Carry on with every task that doesn't need it. Only Tasks 20, 111, 119 and what follows them wait.
+- **If too little is left, wait for the weekly reset.** Carry on with every task that doesn't need it. Only Tasks 20, 112, 120 and what follows them wait.
 - **Show only made-up content,** in the VM or an emulator. Skydive sees the whole screen, so never use Jeph's own desktop or phone.
 
 ### The ChatGPT login
@@ -147,13 +147,13 @@ Every task runs the checks of `AGENTS.md` for the directories it touches. The ta
 
 - **Mac proofs run in a VM, never on Jeph's desktop.** Build on the host and copy the app. Only measurements without a window may run on the host.
 - **macOS runs two Mac VMs at a time, for all projects together.** Take one only when the app is built, and delete it right after the proof. Once several lanes need one, a single lane can keep a VM and prove what has landed.
-- **A VM can't show everything:** echo, real microphones and headphones, several displays, how smooth it feels, and battery use. Say so, and leave it to Task 124.
+- **A VM can't show everything:** echo, real microphones and headphones, several displays, how smooth it feels, and battery use. Say so, and leave it to Task 125.
 
 ## What you get
 
 | On Android | On the Mac |
 | --- | --- |
-| Hold the power button | A shortcut that works in every app, ⌥Space at first, or a click on Pip |
+| Hold the power button | A shortcut that works in every app, ⇧⌥Space at first, or a click on Pip |
 | The sheet with your chats, over any app | The same |
 | Keyboard shortcuts in Apollo | The same ones in the sheet too |
 | Pip at the edge, with hats, moves and sleep | The same |
@@ -162,18 +162,19 @@ Every task runs the checks of `AGENTS.md` for the directories it touches. The ta
 | Pilot, with ink, banner, confirmation and wand | The same, with a mouse and keyboard instead of a finger |
 | Runs in the background | Stays in the menu bar. **Open at login** is a setting |
 
-While the sheet is open, Apollo's own window is hidden, as on Android.
+Apollo's own window stays where it is while the sheet is open. It is in the background and keeps up with everything, also when both show the same chat.
 
 On a computer, Live doesn't pause when another app plays sound, because macOS doesn't tell apps about that the way Android does.
 
 ## Decisions
 
-Tasks 14 to 19 test the first five. Until then they are assumptions.
+Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then these are assumptions.
 
 - **Pip's code** is Kotlin Multiplatform in `app/shared/`. About 80% of it has no real tie to Android today.
 - **Pip's drawing** is simple steps that shared code calls one after another. Android draws each one at once. Desktop collects them for Flutter.
 - **Pip's shaders** stay Android's files. Flutter's are generated from them.
-- **Windows over other apps** are native windows with Flutter inside. Pip gets a small Flutter engine of his own. The sheet borrows the app's view. Flutter's own multi-window support isn't in the stable version yet. The ports leave room to change to it.
+- **Windows over other apps** are native windows with Flutter inside. Apollo's window, the sheet and Pip are separate views of one running app, so all of them follow the same chats. On the Mac, Flutter 3.50 has this inside, but its switch (`enableMultiView`) isn't public. On Windows we only found it behind Flutter's own multi-window support, which is still experimental. If views don't work, the sheet and Pip get engines of their own, and hiding Apollo's window is not the way out.
+- **The first shortcut** is ⇧⌥Space on the Mac, because ⌥Space is taken on Jeph's. Windows gets one of its own later, because Alt+Space opens a window's menu there.
 - **The Mac's sandbox stays.** Apple says that sandboxed apps may post mouse and keyboard input but can't use Accessibility, so Pilot reads text from a picture.
 - **Skydive's call** runs in Dart on desktop, with the WebRTC package that Live uses. Android keeps its own, because the screen and the microphone are tied to Android there.
 - **The Mac app needs macOS 27,** which only runs on Apple silicon, so there is no Intel version to build.
@@ -231,15 +232,15 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 - [ ] **15. `spike` — Pip's shaders in Flutter** `[M]`
   Convert Pip and the jester, space helmet and propeller hats. Compare with Android's pictures and measure on the host how long a hat takes to draw. Check the limits on uniforms and arrays.
 - [ ] **16. `spike` — A transparent floating window** `[M]`
-  Pip's window over other apps with a Flutter engine of its own. No black frame, no focus taken, and clicks beside Pip reach the app below. Measure the memory of the second engine. Read Flutter's Windows source and say how the same would work there.
-- [ ] **17. `spike` — One Flutter view, two windows** `[M]`
-  Move the running app's view into a floating window and back, with typing, an input method, the clipboard and dialogs. Say how Windows would do it. If it fails, compare a second engine for the sheet with Flutter's own multi-window support.
+  Pip's window over other apps. No black frame, no focus taken, and clicks beside Pip reach the app below. Read Flutter's Windows source and say how the same would work there.
+- [ ] **17. `spike` — Several windows from one app** `[M]`
+  Apollo's window, a sheet and Pip as three views of one app, in a release build. Type in the sheet while the chat in Apollo's window goes on, with an input method, the clipboard, dialogs and every plugin that needs a window. Compare the memory with an engine for each. Say how Windows would do it, and what happens when a Flutter update changes the private switch.
 - [ ] **18. `spike` — Live's sound on a computer** `[M]`
   Call the fake voice from a plain Mac build. Find a mute that sends silence on Mac and Windows, and a loudness that needs no native code. Try whether the VM has a microphone at all.
 - [ ] **19. `spike` — Use the computer from the sandbox** `[M]`
   Move the pointer, click, type, share the screen and notice the user's own clicks and keys, all from the sandboxed app. List the permissions each needs and what macOS asks.
 - [ ] **20. `spike` — Does Skydive accept a Mac?** `[Q]`
-  So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. At most 2 sessions. Only Task 111 waits for this.
+  So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. At most 2 sessions. Only Task 112 waits for this.
 - [ ] **21. `plan` — Go or change course** `[D]`
   The orchestrator reads every result, updates the decisions and rewrites the tasks they affect. Ask Jeph only if Pip can no longer have one implementation, the sandbox has to go or a feature would be lost.
 
@@ -318,8 +319,8 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Everything outside Pip reaches the app below, also while he moves, with a tall hat and while buttons are open.
 - [ ] **52. `desktop/data` — Displays, Spaces and full screen** `[M]`
   Pip shows over full-screen apps and in every Space. He finds a place when a display is added, removed or changes its size. Test what one VM display allows and cover the rest with unit tests.
-- [ ] **53. `pip` — Pip's own Flutter engine** `[M]`
-  Starts with the assistant, gets looks, news and loudness from the app, and ends with it. The app survives a crash or restart of Pip's side.
+- [ ] **53. `pip` — Pip in his window** `[M]`
+  Gets looks, news and loudness from the app, in the way that Task 17 settled. He starts and ends with the assistant.
 - [ ] **54. `pip` — Pip at the edge** `[M]`
   Pops up, looks to the middle, remembers his place and pops away.
 - [ ] **55. `pip` — Drag, flick, catch and the X** `[M]`
@@ -332,156 +333,158 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 - [ ] **57. `assistant/domain` — Take Android out of the assistant's ports** `[U]` `[A]`
   Names, wording and failures fit every platform. What a platform can't do is a stated ability, not a check for Android.
 - [ ] **58. `app` — Start the assistant per platform** `[U]` `[A]`
-  `main.dart` builds the same controller from Android's or the desktop's parts. The desktop part is off until Task 123, except in debug builds that ask for it.
+  `main.dart` builds the same controller from Android's or the desktop's parts. The desktop part is off until Task 124, except in debug builds that ask for it.
 - [ ] **59. `shared/keyboard` — One list of shortcuts** `[U]` `[M]`
   Move the shortcuts out of `chat_shell.dart`, so that the app and the sheet use the same list.
 - [ ] **60. `desktop` — Keep running** `[M]`
   With the assistant on, closing the window leaves Apollo running, with a menu bar icon to open the assistant, open Apollo or quit. With it off, Apollo quits as today. Updates still install on quitting.
 - [ ] **61. `desktop` — Global shortcut** `[M]`
-  Opens the assistant from any app. ⌥Space on the Mac at first. Says so when another app has the shortcut. Stored as keys, not as Mac key codes.
+  Opens the assistant from any app, with ⇧⌥Space at first. Says so if macOS refuses the shortcut. Stored as keys, not as Mac key codes.
 - [ ] **62. `desktop` — Open at login** `[M]`
   A setting, off at first. Starts without a window.
 - [ ] **63. `assistant/data` — The sheet's window** `[M]`
-  The assistant's sheet in a floating window on the display with the pointer, resting near the bottom as on a wide Android screen.
+  The assistant's sheet in a floating window on the display with the pointer, resting near the bottom as on a wide Android screen. Android keeps its single view.
 - [ ] **64. `assistant` — Open and close with Pip** `[M]`
   The shortcut, a click on Pip, Esc and a click outside. Pip flies to his seat and back without a flicker or a second Pip.
 - [ ] **65. `assistant` — Typing at once** `[M]`
   The text field has the focus when the sheet opens, input methods work, and the app you came from gets the focus back.
-- [ ] **66. `assistant` — Shortcuts in the sheet** `[M]` `[A]`
+- [ ] **66. `assistant` — Apollo's window beside the sheet** `[M]` `[A]`
+  Apollo's window stays open behind the sheet, without the focus, and shows every new message, also of the chat in the sheet. Opening the sheet never brings it to the front. A chat counts as read only in the window you are using, and unsent text isn't lost or doubled. On Android the sheet still covers the app.
+- [ ] **67. `assistant` — Shortcuts in the sheet** `[M]` `[A]`
   New chat, the nine recent chats, Inbox, next and previous, all chats, search, Settings and Esc, as in [the guide](DESKTOP.md#keyboard-shortcuts). They also work on Android with a keyboard.
-- [ ] **67. `assistant` — Chats with a mouse** `[M]`
+- [ ] **68. `assistant` — Chats with a mouse** `[M]`
   The row, all chats and the Inbox with hover, scrolling and dragging a chat or Pip onto the X.
-- [ ] **68. `assistant` — Files and screenshots** `[M]`
+- [ ] **69. `assistant` — Files and screenshots** `[M]`
   Choose, drop and paste files. **Screenshot** takes a picture without Apollo in it.
-- [ ] **69. `assistant` — When Apollo itself is in front** `[M]`
+- [ ] **70. `assistant` — When Apollo itself is in front** `[M]`
   The shortcut starts a new chat in Apollo. The button with two arrows opens the same chat there.
-- [ ] **70. `assistant` — Pip shows what goes on** `[M]`
+- [ ] **71. `assistant` — Pip shows what goes on** `[M]`
   He thinks, waves and opens what waits, and **Keep the bubble** works, by the rules Android has.
-- [ ] **71. `assistant` — Assistant settings** `[M]` `[A]`
+- [ ] **72. `assistant` — Assistant settings** `[M]` `[A]`
   Everything that applies on a computer: Pip's hats, sleep and birthday, chats and the bubble. Android's page stays as it is.
-- [ ] **72. `assistant` — Choose the shortcut** `[M]`
+- [ ] **73. `assistant` — Choose the shortcut** `[M]`
   Record another shortcut, refuse one that can't work, and go back to the first.
 
 ## Phase 8 — Live on the desktop
 
 Test with the fake voice as much as you like. It costs nothing.
 
-- [ ] **73. `live/data` — Microphone** `[M]`
+- [ ] **74. `live/data` — Microphone** `[M]`
   Asking, refusal and the way to the system's setting, and never together with a voice message.
-- [ ] **74. `live/data` — Mute that is silent everywhere** `[M]` `[A]`
+- [ ] **75. `live/data` — Mute that is silent everywhere** `[M]` `[A]`
   `setMicrophoneMuted` does nothing on Windows in `flutter_webrtc` 1.8.0, so use what Task 18 found. The fake voice's recording must be silent while muted. Android keeps what it has if the new way is worse there.
-- [ ] **75. `live/data` — Loudness** `[M]`
+- [ ] **76. `live/data` — Loudness** `[M]`
   Of the user and the voice, for Pip's light and mouth, on Mac and Windows from the same code.
-- [ ] **76. `live/data` — Language and time zone** `[U]`
+- [ ] **77. `live/data` — Language and time zone** `[U]`
   The computer's own, in the format that Android sends.
-- [ ] **77. `live` — What appears beside Pip** `[K]` `[A]`
+- [ ] **78. `live` — What appears beside Pip** `[K]` `[A]`
   The rules, wording and order of the three buttons and the approval card move into shared Kotlin. Android's views show them as before.
-- [ ] **78. `live` — Buttons beside Pip** `[M]`
+- [ ] **79. `live` — Buttons beside Pip** `[M]`
   Chat, mute and hang up.
-- [ ] **79. `live` — Approval beside Pip** `[M]`
+- [ ] **80. `live` — Approval beside Pip** `[M]`
   The whole command and its buttons, also a long one. Only a click approves.
-- [ ] **80. `live` — Start a call** `[M]`
+- [ ] **81. `live` — Start a call** `[M]`
   From the sheet and with **Open in Live**, with the introduction and every notice, in words that fit a computer.
-- [ ] **81. `live` — Pip during a call** `[M]`
+- [ ] **82. `live` — Pip during a call** `[M]`
   Listening, talking, thinking, muted and on hold.
-- [ ] **82. `live` — Chat during a call** `[M]`
+- [ ] **83. `live` — Chat during a call** `[M]`
   Typing, reading along and turning the chat off.
-- [ ] **83. `live` — Ending and interruptions** `[M]`
+- [ ] **84. `live` — Ending and interruptions** `[M]`
   Hang up, the X, a quiet call, sleep, a locked screen, a lost connection, and headphones that come and go.
-- [ ] **84. `live` — Live settings** `[M]`
+- [ ] **85. `live` — Live settings** `[M]`
   Sign-in status, voice, quiet time and **Open in Live**. No headset button.
-- [ ] **85. `dev` — Live scenes on the Mac** `[T]` `[M]`
+- [ ] **86. `dev` — Live scenes on the Mac** `[T]` `[M]`
   `apollo-dev live run` plays the scenes that apply in the VM too, from the same list.
-- [ ] **86. `screen/data` — A picture of the screen for Hermes** `[M]`
+- [ ] **87. `screen/data` — A picture of the screen for Hermes** `[M]`
   With **Hermes can see my screen** on, by the same rules as on Android: only while it works on your question, and never Apollo itself.
-- [ ] **87. `plugin` — Tell Hermes it is a computer** `[U]` `[M]`
+- [ ] **88. `plugin` — Tell Hermes it is a computer** `[U]` `[M]`
   The screen tool's name and text fit phones, tablets and computers. Ask about the screen in a chat and in a Live call.
 
 ## Phase 9 — Pilot's logic moves into the shared module
 
 Each task moves code with its tests. Android keeps its behaviour.
 
-- [ ] **88. `pilot` — Skydive's messages** `[K]` `[A]`
+- [ ] **89. `pilot` — Skydive's messages** `[K]` `[A]`
   Commands, events and results, with a JSON reader that exists on every platform. Test with the cleaned recordings.
-- [ ] **89. `pilot` — Order and time** `[K]` `[A]`
+- [ ] **90. `pilot` — Order and time** `[K]` `[A]`
   The queue, the picture clock, sizes, and commands that came too late.
-- [ ] **90. `pilot` — Ink** `[K]` `[A]`
+- [ ] **91. `pilot` — Ink** `[K]` `[A]`
   Strokes, colours and the board.
-- [ ] **91. `pilot` — Carry out commands** `[K]` `[A]`
+- [ ] **92. `pilot` — Carry out commands** `[K]` `[A]`
   The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port.
-- [ ] **92. `pilot` — Tools and limits** `[K]` `[A]`
+- [ ] **93. `pilot` — Tools and limits** `[K]` `[A]`
   `open_app`, `open_link` and `read_screen`, and what Skydive may not touch.
-- [ ] **93. `pilot` — Draw ink with the drawing steps** `[K]` `[A]`
+- [ ] **94. `pilot` — Draw ink with the drawing steps** `[K]` `[A]`
   Including written text. Android uses it too.
-- [ ] **94. `pilot` — Android's Pilot is as good as before** `[A]`
+- [ ] **95. `pilot` — Android's Pilot is as good as before** `[A]`
   All scenes of Task 12, in debug and release, and the time from a command to the touch.
-- [ ] **95. `pilot` — Pilot in the desktop library** `[K]`
+- [ ] **96. `pilot` — Pilot in the desktop library** `[K]`
   Commands in, orders for the hands and drawing steps out, without blocking the app.
-- [ ] **96. `plugin` — Say which computer it is** `[U]`
+- [ ] **97. `plugin` — Say which computer it is** `[U]`
   `start_pilot` takes `android`, `macos` or `windows`. Regenerate the protocol files. App and plugin are updated together, as always.
-- [ ] **97. `plugin` — Instructions per platform** `[U]`
+- [ ] **98. `plugin` — Instructions per platform** `[U]`
   A computer gets its own text about the mouse, keys, windows and tools. It says `windows` to Skydive until Task 20 has an answer. Android's request to OpenAI stays the same, byte for byte.
 
 ## Phase 10 — Pilot on the Mac
 
-Against the fake Skydive, until Task 111.
+Against the fake Skydive, until Task 112.
 
-- [ ] **98. `pilot/domain` — What a computer's hands can do** `[U]`
+- [ ] **99. `pilot/domain` — What a computer's hands can do** `[U]`
   Move, click, drag, scroll, type and press, open an app or link, read the screen, and notice the user. Fits Mac and Windows.
-- [ ] **99. `pilot/data` — Mouse** `[M]`
+- [ ] **100. `pilot/data` — Mouse** `[M]`
   Move, left and right click, double click, drag and scroll, at the right place on a Retina display.
-- [ ] **100. `pilot/data` — Keyboard** `[M]`
+- [ ] **101. `pilot/data` — Keyboard** `[M]`
   Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. No key stays down when a session ends.
-- [ ] **101. `pilot/data` — Open apps and links** `[M]`
+- [ ] **102. `pilot/data` — Open apps and links** `[M]`
   By the name the user sees, from the sandbox. The same kinds of links as on Android.
-- [ ] **102. `pilot/data` — Read the screen** `[M]`
+- [ ] **103. `pilot/data` — Read the screen** `[M]`
   Recognizes the text in a picture of the screen, because the sandbox can't use Accessibility.
-- [ ] **103. `pilot/data` — Notice the user** `[M]`
+- [ ] **104. `pilot/data` — Notice the user** `[M]`
   A click, a scroll, a key or a real movement of the mouse stops what Skydive is about to do. Its own input never counts as the user's.
-- [ ] **104. `pilot/data` — Share the screen** `[M]`
+- [ ] **105. `pilot/data` — Share the screen** `[M]`
   The permission, which display, and the size of the picture. Says so when macOS refuses or the user stops it.
-- [ ] **105. `pilot/data` — The call to Skydive** `[M]`
+- [ ] **106. `pilot/data` — The call to Skydive** `[M]`
   Sends the screen and the microphone, and matches the time of each picture to Skydive's commands.
-- [ ] **106. `pilot` — Ink over the screen** `[M]`
+- [ ] **107. `pilot` — Ink over the screen** `[M]`
   Above every app, and clicks go through it.
-- [ ] **107. `pilot` — Banner and confirmation** `[M]`
+- [ ] **108. `pilot` — Banner and confirmation** `[M]`
   **Pilot is on** with **Stop**, which can be moved, and the card that asks before something is sent. Their wording and rules come from shared code.
-- [ ] **108. `pilot` — Pip waves his wand** `[M]`
+- [ ] **109. `pilot` — Pip waves his wand** `[M]`
   The same wand as on Android, whenever Skydive acts.
-- [ ] **109. `pilot` — What Skydive can't touch** `[M]`
+- [ ] **110. `pilot` — What Skydive can't touch** `[M]`
   Apollo itself, the locked screen, and password fields while macOS protects the keyboard.
-- [ ] **110. `pilot` — A whole Pilot session** `[M]`
+- [ ] **111. `pilot` — A whole Pilot session** `[M]`
   Start it from the sheet with its introduction and notices. Every scene of Task 12 that fits a computer runs against the fake, and every way to end it leaves nothing on the screen.
-- [ ] **111. `pilot` — First sessions with the real Skydive** `[Q]`
+- [ ] **112. `pilot` — First sessions with the real Skydive** `[Q]`
   In the VM with made-up content. One prepared session does as much as possible: click, type, scroll, draw, use every tool, ask Hermes, confirm and hang up. At most 3 sessions. Turn what differs from the fake into a fake scene first, then fix it there.
 
 ## Phase 11 — Finish
 
-- [ ] **112. `app` — Every flow on the Mac** `[M]`
+- [ ] **113. `app` — Every flow on the Mac** `[M]`
   Everything in [What you get](#what-you-get) from start to end in a release build where possible, in light and dark, with screenshots and a recording.
-- [ ] **113. `app` — Every flow on Android** `[A]`
+- [ ] **114. `app` — Every flow on Android** `[A]`
   Tasks 1 and 2 again, the Live and Pilot scenes, the sheet, the settings, hats, both edges and a restart, in a release build where possible.
-- [ ] **114. `app` — Accessibility** `[M]` `[A]`
+- [ ] **115. `app` — Accessibility** `[M]` `[A]`
   VoiceOver and TalkBack reach every button beside Pip, in the sheet, the banner and the cards. Large text and reduced motion work.
-- [ ] **115. `app` — What it costs on a Mac** `[M]`
+- [ ] **116. `app` — What it costs on a Mac** `[M]`
   Processor time and memory with Pip at rest, asleep, in a call and with the assistant off. Pip at rest must not keep the computer awake.
-- [ ] **116. `build` — Release build** `[T]` `[M]`
+- [ ] **117. `build` — Release build** `[T]` `[M]`
   The signed app contains the library and all shaders, asks for no permission it doesn't use, keeps the sandbox, lists new licences and updates from the last release. Nothing is published.
-- [ ] **117. `build` — Windows still builds and opens** `[W]`
+- [ ] **118. `build` — Windows still builds and opens** `[W]`
   Task 26 on the finished code. The assistant is hidden there and chat works as before.
-- [ ] **118. `docs` — What Windows still needs** `[D]`
+- [ ] **119. `docs` — What Windows still needs** `[D]`
   One list in `DESKTOP.md`: each port without a Windows side, what to use, and what has never been tried. A reviewer checks it against the code.
-- [ ] **119. `pilot` — The finished Pilot with the real Skydive** `[Q]`
+- [ ] **120. `pilot` — The finished Pilot with the real Skydive** `[Q]`
   2 sessions on the Mac and 1 on the Android emulator, because Android's code has moved too. The plan isn't done without this.
-- [ ] **120. `live` — Live with the real voice** `[Q]`
+- [ ] **121. `live` — Live with the real voice** `[Q]`
   The main flows from the VM in a few short calls. Run it after the Skydive sessions, because both may use the same allowance.
-- [ ] **121. `docs` — Guides** `[D]`
+- [ ] **122. `docs` — Guides** `[D]`
   The README, the desktop and assistant guides, the design document, `AGENTS.md`, and the release notes: app and plugin are updated together.
-- [ ] **122. `app` — Final adversarial audit** `[D]`
+- [ ] **123. `app` — Final adversarial audit** `[D]`
   Fresh read-only reviewers each try to prove one thing wrong: nothing got worse on Android, nothing is implemented twice, nothing closes the door to Windows, nothing leaks a login or the screen. Real findings become tasks here.
-- [ ] **123. `app` — Turn it on for the Mac** `[M]`
+- [ ] **124. `app` — Turn it on for the Mac** `[M]`
   The assistant appears in the Mac's settings, off until the user turns it on.
-- [ ] **124. `app` — On Jeph's own Mac and phone** `[H]`
+- [ ] **125. `app` — On Jeph's own Mac and phone** `[H]`
   Only with Jeph: echo over speakers, headphones, a real microphone, several displays, how smooth it feels, and battery use on both. Before a release.
 
 ---
@@ -490,39 +493,39 @@ Against the fake Skydive, until Task 111.
 
 The steps show what can run side by side. A task doesn't wait for its step, only for the tasks it needs.
 
-**The longest chain decides how long the plan takes,** so its tasks go first: 4, 7, 18, 21, 22, 23, 27, 30, 31, 32, 35, 36, 37, 38, 40, 53, 54, 64, 65, 80, 81, 83, 85, 117, 118, 121, 122, 123, 124.
+**The longest chain decides how long the plan takes,** so its tasks go first: 4, 7, 18, 21, 22, 23, 27, 30, 31, 32, 35, 36, 37, 38, 40, 53, 54, 64, 65, 81, 82, 84, 86, 118, 119, 122, 123, 124, 125.
 
 | Step | Tasks |
 | --- | --- |
-| 1 | 1, 2, 4, 8, 9, 57, 96 |
-| 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 97 |
-| 3 | 11, 18, 19, 59, 71, 73, 76 |
-| 4 | 12, 20, 21, 74, 75, 104 |
-| 5 | 22, 42, 49, 98 |
-| 6 | 23, 24, 43, 50, 60, 99, 100, 101, 102 |
-| 7 | 25, 26, 27, 34, 51, 52, 61, 62, 63, 88, 103 |
-| 8 | 28, 29, 30, 72, 77, 89, 90 |
-| 9 | 31, 91 |
-| 10 | 32, 33, 44, 92 |
-| 11 | 35, 95 |
-| 12 | 36, 45, 105, 107, 109 |
-| 13 | 37, 46, 93 |
-| 14 | 38, 39, 94, 106 |
+| 1 | 1, 2, 4, 8, 9, 57, 97 |
+| 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 98 |
+| 3 | 11, 18, 19, 59, 72, 74, 77 |
+| 4 | 12, 20, 21, 75, 76, 105 |
+| 5 | 22, 42, 49, 99 |
+| 6 | 23, 24, 43, 50, 60, 100, 101, 102, 103 |
+| 7 | 25, 26, 27, 34, 51, 52, 61, 62, 63, 89, 104 |
+| 8 | 28, 29, 30, 73, 78, 90, 91 |
+| 9 | 31, 92 |
+| 10 | 32, 33, 44, 93 |
+| 11 | 35, 96 |
+| 12 | 36, 45, 106, 108, 110 |
+| 13 | 37, 46, 94 |
+| 14 | 38, 39, 95, 107 |
 | 15 | 40, 47 |
 | 16 | 41, 53 |
 | 17 | 48, 54 |
 | 18 | 55, 56, 64 |
-| 19 | 65, 67, 69, 70, 78, 108 |
-| 20 | 66, 68, 79, 80 |
-| 21 | 81, 84, 86, 110, 113 |
-| 22 | 82, 83, 87, 111 |
-| 23 | 85 |
-| 24 | 112, 117 |
-| 25 | 114, 115, 116, 118, 119 |
-| 26 | 120, 121 |
-| 27 | 122 |
-| 28 | 123 |
-| 29 | 124 |
+| 19 | 65, 68, 70, 71, 79, 109 |
+| 20 | 66, 67, 69, 80, 81 |
+| 21 | 82, 85, 87, 111, 114 |
+| 22 | 83, 84, 88, 112 |
+| 23 | 86 |
+| 24 | 113, 118 |
+| 25 | 115, 116, 117, 119, 120 |
+| 26 | 121, 122 |
+| 27 | 123 |
+| 28 | 124 |
+| 29 | 125 |
 
 ### What each task needs
 
@@ -591,66 +594,68 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 63: 50, 58
 - 64: 54, 61, 63
 - 65: 64
-- 66: 59, 65
-- 67: 64
-- 68: 65
-- 69: 64
-- 70: 56, 64
-- 71: 4, 58
-- 72: 61, 71
-- 73: 5, 7, 58
-- 74: 73
-- 75: 73
-- 76: 58
-- 77: 34
-- 78: 55, 77
-- 79: 78
-- 80: 65, 74, 75, 76
-- 81: 70, 78, 80
-- 82: 81
-- 83: 79, 81
-- 84: 71, 80
-- 85: 82, 83
-- 86: 68
-- 87: 80, 86
-- 88: 12, 23
-- 89: 88
-- 90: 88
-- 91: 89, 90
-- 92: 91
-- 93: 36, 90
-- 94: 92, 93
-- 95: 25, 92
-- 96: nothing
-- 97: 96
-- 98: 21
-- 99: 98
-- 100: 98
-- 101: 98
-- 102: 98
-- 103: 99, 100
-- 104: 19, 58
-- 105: 11, 74, 95, 96, 104
-- 106: 46, 51, 93, 95
-- 107: 51, 95
-- 108: 56, 95
-- 109: 95, 103
-- 110: 80, 97, 101, 102, 105, 106, 107, 108, 109
-- 111: 20, 110
-- 112: 44, 48, 62, 66, 67, 69, 72, 84, 85, 87, 110
-- 113: 48, 66, 71, 74, 77, 94, 97
-- 114: 112
-- 115: 112
-- 116: 112
-- 117: 26, 85, 110
-- 118: 117
-- 119: 111, 112, 113
-- 120: 119
-- 121: 112, 113, 118
-- 122: 114, 115, 116, 120, 121
-- 123: 122
+- 66: 65
+- 67: 59, 65
+- 68: 64
+- 69: 65
+- 70: 64
+- 71: 56, 64
+- 72: 4, 58
+- 73: 61, 72
+- 74: 5, 7, 58
+- 75: 74
+- 76: 74
+- 77: 58
+- 78: 34
+- 79: 55, 78
+- 80: 79
+- 81: 65, 75, 76, 77
+- 82: 71, 79, 81
+- 83: 82
+- 84: 80, 82
+- 85: 72, 81
+- 86: 83, 84
+- 87: 69
+- 88: 81, 87
+- 89: 12, 23
+- 90: 89
+- 91: 89
+- 92: 90, 91
+- 93: 92
+- 94: 36, 91
+- 95: 93, 94
+- 96: 25, 93
+- 97: nothing
+- 98: 97
+- 99: 21
+- 100: 99
+- 101: 99
+- 102: 99
+- 103: 99
+- 104: 100, 101
+- 105: 19, 58
+- 106: 75, 96, 97, 105
+- 107: 46, 51, 94, 96
+- 108: 51, 96
+- 109: 56, 96
+- 110: 96, 104
+- 111: 81, 98, 102, 103, 106, 107, 108, 109, 110
+- 112: 20, 111
+- 113: 44, 48, 62, 66, 67, 68, 70, 73, 85, 86, 88, 111
+- 114: 48, 66, 67, 72, 75, 78, 95, 98
+- 115: 113
+- 116: 113
+- 117: 113
+- 118: 26, 86, 111
+- 119: 118
+- 120: 112, 113, 114
+- 121: 120
+- 122: 113, 114, 119
+- 123: 115, 116, 117, 121, 122
 - 124: 123
+- 125: 124
 
 ## Changes
 
 - **2027-01-01.** Written with Jeph. He wants one implementation of Pip, no loss on Android, and Windows kept possible. He asked for a real Skydive test with as little of the allowance as possible.
+- **2027-01-01.** Apollo's window stays open and up to date behind the sheet. Hiding it was only a way around having one Flutter view, and Jeph saw no need for it. The first shortcut is ⇧⌥Space, because ⌥Space is taken on his Mac.
