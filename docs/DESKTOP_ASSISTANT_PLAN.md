@@ -370,7 +370,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 
 - [x] **57. `assistant/domain` — Take Android out of the assistant's ports** `[U]` `[A]`
   Names, wording and failures fit every platform. What a platform can't do is a stated ability, not a check for Android.
-- [ ] **58. `app` — Start the assistant per platform** `[U]` `[A]`
+- [x] **58. `app` — Start the assistant per platform** `[U]` `[A]`
   `main.dart` builds the same controller from Android's or the desktop's parts. The desktop part is off until Task 127, except in debug builds that ask for it.
 - [ ] **59. `shared/keyboard` — One list of shortcuts** `[U]` `[M]`
   Move the shortcuts out of `chat_shell.dart`, so that the app and the sheet use the same list.

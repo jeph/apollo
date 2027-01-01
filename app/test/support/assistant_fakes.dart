@@ -16,20 +16,6 @@ import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 
-/// A computer, where the assistant needs no role and Hermes can't take over.
-const AssistantSystem computerSystem = (
-  name: 'macOS',
-  gesture: 'Press ⇧⌥Space',
-  hasDefaultAssistant: false,
-  pointing: 'clicks',
-  microphoneHelp: 'Allow it under Privacy & Security.',
-  bubbleHelp: null,
-  deviceControl: (
-    name: 'Accessibility',
-    help: 'Turn on Apollo under Privacy & Security.',
-  ),
-);
-
 final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
   @override
   AssistantSystem system = androidSystem;

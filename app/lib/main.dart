@@ -6,12 +6,9 @@ import 'dart:math';
 import 'package:apollo/agent/data/shared_preferences_agent_name_repository.dart';
 import 'package:apollo/agent/presentation/agent_name_controller.dart';
 import 'package:apollo/agent/presentation/agent_name_scope.dart';
-import 'package:apollo/android_control/data/method_channel_android_control.dart';
-import 'package:apollo/android_control/data/shared_preferences_android_control_preferences.dart';
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
-import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_view.dart';
@@ -24,6 +21,7 @@ import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
+import 'package:apollo/assistant_parts.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
@@ -52,16 +50,12 @@ import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/presentation/copy_logs_button.dart';
-import 'package:apollo/live/data/android_headset_button.dart';
-import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/data/rpc_call_starter.dart';
 import 'package:apollo/live/data/rpc_live_setup.dart';
 import 'package:apollo/live/data/rpc_telling_judge.dart';
 import 'package:apollo/live/data/shared_preferences_live_preferences.dart';
-import 'package:apollo/live/data/web_rtc_library.dart';
-import 'package:apollo/live/data/web_rtc_voice_line.dart';
 import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/notifications/data/android_notifications.dart';
@@ -83,7 +77,6 @@ import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
-import 'package:apollo/pilot/data/android_pilot_device.dart';
 import 'package:apollo/pilot/data/device_pilot_platform.dart';
 import 'package:apollo/pilot/data/rpc_pilot_starter.dart';
 import 'package:apollo/pilot/data/skydive_call.dart';
@@ -357,9 +350,15 @@ Future<void> main() async {
       android ? openAssistantFile() : preferences,
     ),
   );
-  final shelf = android
-      ? ChatShelf.load(SharedPreferencesChatShelf(preferences), now: _utcNow)
-      : null;
+  final microphone = Microphone();
+  final parts = assistantParts(
+    preferences: preferences,
+    microphone: microphone,
+    pausePlayback: playback.pause,
+  );
+  final shelf = parts == null
+      ? null
+      : ChatShelf.load(SharedPreferencesChatShelf(preferences), now: _utcNow);
   final (pairingController, _, _, _) = await (
     _loadPairing(config, gatewayConnectionService, sha256),
     appearanceController.load(),
@@ -368,34 +367,16 @@ Future<void> main() async {
   ).wait;
   if (pairingController.state is PairingReady) await chatLists;
 
-  final microphone = Microphone();
-
   AssistantSettingsPorts? assistant;
-  if (android) {
+  if (parts != null) {
+    final AssistantParts(:platform, :androidControl, :headset) = parts;
     final assistantPreferences = SharedPreferencesAssistantPreferences(
       preferences,
-    );
-    final androidControl = (
-      platform: MethodChannelAndroidControl(
-        const MethodChannel('apollo/control'),
-      ),
-      preferences: SharedPreferencesAndroidControlPreferences(preferences),
-    );
-    final platform = AndroidAssistant(
-      const MethodChannel('apollo/assistant'),
-      control: androidControl.platform,
     );
     final liveSettings = await LiveSettings.load(
       SharedPreferencesLivePreferences(openAssistantFile()),
     );
-    final pilotDevice = AndroidPilotDevice(
-      const MethodChannel('apollo/pilot'),
-      prepareWebRtc: prepareWebRtc,
-    );
     String language() => PlatformDispatcher.instance.locale.toLanguageTag();
-    Future<String?> timeZone() =>
-        const MethodChannel('apollo/time-zone').invokeMethod<String>('name');
-    final headset = AndroidHeadsetButton(const MethodChannel('apollo/headset'));
     final autoDismiss = await AutoDismissController.load(
       SharedPreferencesAutoDismiss(preferences),
     );
@@ -426,11 +407,7 @@ Future<void> main() async {
       startTimer: Timer.new,
       live: AssistantLive(
         platform: platform,
-        microphone: AndroidLiveMicrophone(
-          const MethodChannel('apollo/live-microphone'),
-          microphone,
-          pausePlayback: playback.pause,
-        ),
+        microphone: parts.microphone,
         headset: headset,
         openChat: (kind, conversationId) => HermesLiveChat.open(
           service: chatService,
@@ -442,16 +419,11 @@ Future<void> main() async {
         ),
         createVoice: (kind, conversationId) => switch (kind) {
           CallKind.live => ChatGptVoiceCall(
-            openLine: () => WebRtcVoiceLine.open(
-              microphoneLoudness: const EventChannel(
-                'apollo/live-microphone-loudness',
-              ),
-              voiceLoudness: const EventChannel('apollo/live-voice-loudness'),
-            ),
+            openLine: parts.openVoiceLine,
             starter: RpcCallStarter(
               () => gatewayClient.rpcClient,
               language: language,
-              timeZone: timeZone,
+              timeZone: parts.timeZone,
               agentName: () => agent.name,
               conversationId: conversationId,
             ),
@@ -460,12 +432,12 @@ Future<void> main() async {
             log: logger,
           ),
           CallKind.pilot => SkydiveCall(
-            device: pilotDevice,
+            device: parts.pilotDevice,
             starter: RpcPilotStarter(
               () => gatewayClient.rpcClient,
               platform: devicePilotPlatform(),
               language: language,
-              timeZone: timeZone,
+              timeZone: parts.timeZone,
               agentName: () => agent.name,
               conversationId: conversationId,
             ),

@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
@@ -103,7 +104,7 @@ void main() {
     ) async {
       useWindowSize(const Size(400, 2400));
       platform
-        ..system = computerSystem
+        ..system = macSystem
         ..currentState = needing(screenAccess: false);
       await pump(tester, hasAndroidControl: false);
       await tester.pumpAndSettle();
