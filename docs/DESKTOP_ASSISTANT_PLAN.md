@@ -131,28 +131,17 @@ Work lands on `dev`. The assistant stays hidden on desktop until Task 127. Only 
 
 | What | Everyday work | Real service |
 | --- | --- | --- |
-| Live | Fake voice in the `dev/` stack | Allowed. Keep it to a few short calls, because it may use the same allowance as Skydive |
-| Pilot | Fake Skydive, Tasks 9 to 11 | **Required, and scarce** |
+| Live | Fake voice in the `dev/` stack | Allowed, in short calls. It may use the same allowance as Skydive |
+| Pilot | Fake Skydive, Tasks 9 to 11 | **Required** |
 
 ### Real Skydive
 
-**Pilot isn't done until it has worked with the real Skydive.** The fake only repeats what we already know. But on 2027-01-01 the weekly allowance was almost used up, so every real session has to count.
+**Pilot isn't done until it has worked with the real Skydive.** The fake only repeats what we already know. Jeph lifted the earlier limit of 10 sessions on 2027-01-01, after an account reset: use as many real sessions as a task needs.
 
-| Task | Sessions at most | To find out |
-| --- | --- | --- |
-| 20 | 2 | Whether Skydive accepts a Mac |
-| 115 | 3 | Whether the whole Pilot works on the Mac |
-| 123 | 3 | The finished Pilot, twice on the Mac and once on Android |
-| Spare | 2 | Repeating one after a fix |
-
-**In all, 10 sessions and 15 minutes, and at most 2 minutes each.** More needs Jeph's word.
-
-- **Fake first.** The same script has to pass against the fake twice in a row before it runs for real.
-- **Never use a real session to look for a bug.** Record its messages, add what was different to the fake, fix it there, and only then try again.
-- **One prepared session tests many things.** Write down beforehand what it should answer.
-- **One session at a time,** started only by the lane that the orchestrator gave it to. No retries by a script.
-- **Check the allowance before and after** and write both into the [working file](#the-working-file). `voice real` refuses at 80% by default. Raise `--max-used-percent` only for the session at hand, and never above 95.
-- **If too little is left, wait for the weekly reset.** Carry on with every task that doesn't need it. Only Tasks 20, 115, 123 and what follows them wait.
+- **Ask the real service early.** Tasks 20 and 20a compare it with the fake before any Pilot code moves. Tasks 115 and 123 run the finished Pilot with it.
+- **Still fix bugs against the fake.** It answers the same each time and costs nothing. When the real service does something new, record the messages, add a fake scene, fix it there, then try it for real again.
+- **One session at a time,** each ending by itself after at most 5 minutes. No retries by a script.
+- **Stay below 80% of the weekly allowance.** `voice real` refuses above that. Note sessions, minutes and percent in the [working file](#the-working-file).
 - **Show only made-up content,** in the VM or an emulator. Skydive sees the whole screen, so never use Jeph's own desktop or phone.
 
 ### The ChatGPT login
@@ -280,7 +269,9 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 - [ ] **19. `spike` — Use the computer from the sandbox** `[M]`
   Move the pointer, click, type, share the screen and notice the user's own clicks and keys, all from the sandboxed app. List the permissions each needs and what macOS asks.
 - [ ] **20. `spike` — Does Skydive accept a Mac?** `[Q]`
-  So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. At most 2 sessions. Only Task 115 waits for this.
+  So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. Only Task 115 waits for this.
+- [ ] **20a. `pilot` — Android's Pilot with the real Skydive** `[Q]` `[A]`
+  Play the scenes of Task 12 with today's app against the real service, with made-up content on an emulator. Keep the recordings and the app's behaviour as the baseline for Task 123, and add what differs to the fake. `voice real` no longer counts sessions and minutes in all, only the time of each session and the 80% limit.
 - [ ] **21. `plan` — Go or change course** `[D]`
   The orchestrator reads every result, updates the decisions and rewrites the tasks they affect. Ask Jeph only if Pip can no longer have one implementation, the sandbox has to go or a feature would be lost.
 
@@ -500,7 +491,7 @@ Against the fake Skydive, until Task 115.
 - [ ] **114. `pilot` — A whole Pilot session** `[M]`
   Start it from the sheet with its introduction and notices. Every scene of Task 12 that fits a computer runs against the fake, and every way to end it leaves nothing on the screen.
 - [ ] **115. `pilot` — First sessions with the real Skydive** `[Q]`
-  In the VM with made-up content. One prepared session does as much as possible: click, type, scroll, draw, use every tool, ask Hermes, confirm and hang up. At most 3 sessions. Turn what differs from the fake into a fake scene first, then fix it there.
+  In the VM with made-up content. One prepared session does as much as possible: click, type, scroll, draw, use every tool, ask Hermes, confirm and hang up. Turn what differs from the fake into a fake scene first, then fix it there.
 
 ## Phase 11 — Finish
 
@@ -519,9 +510,9 @@ Against the fake Skydive, until Task 115.
 - [ ] **122. `docs` — What Windows still needs** `[D]`
   One list in `DESKTOP.md`: each port without a Windows side, what to use, and what has never been tried. Transparent windows come first. A reviewer checks it against the code.
 - [ ] **123. `pilot` — The finished Pilot with the real Skydive** `[Q]`
-  2 sessions on the Mac and 1 on the Android emulator, because Android's code has moved too. The plan isn't done without this.
+  On the Mac and on the Android emulator, because Android's code has moved too. Compare Android with Task 20a. The plan isn't done without this.
 - [ ] **124. `live` — Live with the real voice** `[Q]`
-  The main flows from the VM in a few short calls. Run it after the Skydive sessions, because both may use the same allowance.
+  The main flows from the VM in a few short calls.
 - [ ] **125. `docs` — Guides** `[D]`
   The README, the desktop and assistant guides, the design document, `AGENTS.md`, and the release notes: app and plugin are updated together.
 - [ ] **126. `app` — Final adversarial audit** `[D]`
@@ -537,7 +528,7 @@ Against the fake Skydive, until Task 115.
 
 The steps show what can run side by side. A task doesn't wait for its step, only for the tasks it needs.
 
-**The longest chain decides how long the plan takes,** so its tasks go first: 22, 23, 35, 36, 37, 38, 40, 53, 54, 65, 66, 84, 85, 86, 89, 116, 123, 124, 126, 127, 128.
+**The longest chain decides how long the plan takes,** so its tasks go first: 23, 35, 36, 37, 38, 40, 53, 54, 65, 66, 84, 85, 86, 89, 121, 122, 125, 126, 127, 128.
 
 | Step | Tasks |
 | --- | --- |
@@ -545,7 +536,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 101 |
 | 3 | 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 75, 77, 80 |
 | 4 | 12, 20, 21, 23, 24, 43, 49a, 50, 61, 78, 79, 108 |
-| 5 | 25, 26, 27, 34, 35, 51, 52, 62, 63, 64, 92, 102 |
+| 5 | 20a, 25, 26, 27, 34, 35, 51, 52, 62, 63, 64, 92, 102 |
 | 6 | 33, 36, 44, 45, 76, 81, 93, 94, 103, 104, 105, 106 |
 | 7 | 37, 46, 95, 97, 107 |
 | 8 | 38, 39, 96 |
@@ -559,8 +550,8 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 16 | 73, 86, 87, 91, 115 |
 | 17 | 89, 117 |
 | 18 | 116, 121 |
-| 19 | 118, 119, 120, 122, 123 |
-| 20 | 124, 125 |
+| 19 | 118, 119, 120, 122, 123, 124 |
+| 20 | 125 |
 | 21 | 126 |
 | 22 | 127 |
 | 23 | 128 |
@@ -587,6 +578,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 18: 7
 - 19: 5, 6
 - 20: 11, 13
+- 20a: 12, 13
 - 21: 18, 19
 - 22: 14
 - 23: 22
@@ -660,7 +652,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 92: 12, 23
 - 93: 92
 - 94: 92
-- 95: 93, 94
+- 95: 20a, 93, 94
 - 96: 95
 - 97: 36, 94
 - 98: 96, 97
@@ -689,7 +681,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 121: 26, 89, 114
 - 122: 121
 - 123: 115, 116, 117
-- 124: 123
+- 124: 115, 116
 - 125: 116, 117, 122
 - 126: 118, 119, 120, 124, 125
 - 127: 126
@@ -707,3 +699,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Old and new Pip are measured in turns instead of against old numbers, because the Mac is rarely quiet.
 - **2027-01-01.** Task 14: one Kotlin module works for Android, Mac and Windows. Tasks 28 to 32 became part of 27, and the module no longer waits for the other experiments, because their results can't change it.
 - **2027-01-01.** Task 17: three windows of one app work on the Mac, and will on Windows. It also showed what breaks: streaming to two chats, freezing when a window closes, typing, VoiceOver, dropped files and drawing too much. Tasks 49a to 49d are new, and 49 no longer waits for the remaining experiments.
+- **2027-01-01.** An account reset ended the shortage. Real Skydive sessions are no longer counted, and Android's Pilot is recorded against the real service before its code moves (Task 20a).
