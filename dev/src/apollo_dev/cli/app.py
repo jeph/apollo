@@ -348,6 +348,23 @@ class CliApp:
                 result = macs.record(task_id, output, seconds)
             case parser.MacDownCommand():
                 result = macs.down(task_id)
+            case _:
+                return self._use_mac_screen(macs, command)
+        return self._write_json(result)
+
+    def _use_mac_screen(
+        self, macs: mac_domain.MacController, command: parser.MacScreenCommand
+    ) -> int:
+        task_id = command.task_id
+        match command:
+            case parser.MacPressCommand(shortcut=shortcut):
+                result = macs.press(task_id, shortcut)
+            case parser.MacClickCommand(click=click):
+                result = macs.click(task_id, click)
+            case parser.MacDragCommand(drag=drag):
+                result = macs.drag(task_id, drag)
+            case parser.MacWindowsCommand():
+                result = macs.windows(task_id)
         return self._write_json(result)
 
     def _execute_llm(self, command: parser.LlmCommand) -> int:

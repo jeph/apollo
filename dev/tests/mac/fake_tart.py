@@ -62,6 +62,8 @@ def main() -> None:
     match action:
         case "run":
             _run(home, vm)
+        case "set":
+            pass
         case "get":
             sys.stdout.write(json.dumps({"Running": (vm / "pid").exists()}))
         case "stop":

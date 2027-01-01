@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import dataclasses
 import enum
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
+from apollo_dev.mac import keys
 from apollo_dev.stack import domain as stack_domain
 
 if TYPE_CHECKING:
@@ -15,10 +16,15 @@ VM_PREFIX = "apollo-"
 DEFAULT_APP = "Apollo Dev.app"
 DEFAULT_RECORD_SECONDS = 10
 MAX_RECORD_SECONDS = 180
+DEFAULT_DRAG_SECONDS = 0.5
+MAX_DRAG_SECONDS = 60.0
 SLOT_TIMEOUT_SECONDS = 3600.0
 BOOT_TIMEOUT_SECONDS = 600.0
 _SLOT_POLL_SECONDS = 3.0
 _BOOT_POLL_SECONDS = 1.0
+
+
+MouseButton = Literal["left", "right"]
 
 
 class MacError(RuntimeError):
@@ -80,6 +86,75 @@ class SavedFile:
 
 
 @dataclasses.dataclass(frozen=True)
+class Point:
+    x: int
+    y: int
+
+
+@dataclasses.dataclass(frozen=True)
+class Click:
+    at: Point
+    button: MouseButton
+    times: int
+
+
+@dataclasses.dataclass(frozen=True)
+class Drag:
+    start: Point
+    end: Point
+    seconds: float
+
+
+@dataclasses.dataclass(frozen=True)
+class Window:
+    id: int
+    app: str
+    pid: int
+    title: str
+    layer: int
+    opacity: float
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+@dataclasses.dataclass(frozen=True)
+class Screen:
+    front_app: str | None
+    windows: tuple[Window, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class Pressed:
+    task_id: str
+    vm: str
+    keys: str
+
+
+@dataclasses.dataclass(frozen=True)
+class Clicked:
+    task_id: str
+    vm: str
+    click: Click
+
+
+@dataclasses.dataclass(frozen=True)
+class Dragged:
+    task_id: str
+    vm: str
+    drag: Drag
+
+
+@dataclasses.dataclass(frozen=True)
+class ListedWindows:
+    task_id: str
+    vm: str
+    front_app: str | None
+    windows: tuple[Window, ...]
+
+
+@dataclasses.dataclass(frozen=True)
 class MacRemoved:
     task_id: str
     status: str
@@ -117,6 +192,14 @@ class Guest(Protocol):
     def take_picture(self, vm: str, output: pathlib.Path) -> None: ...
 
     def record_video(self, vm: str, output: pathlib.Path, seconds: int) -> None: ...
+
+    def press(self, vm: str, chord: keys.Chord) -> None: ...
+
+    def click(self, vm: str, click: Click) -> None: ...
+
+    def drag(self, vm: str, drag: Drag) -> None: ...
+
+    def read_screen(self, vm: str) -> Screen: ...
 
 
 class Clock(Protocol):
@@ -187,6 +270,30 @@ class MacController:
         vm = self._find(task_id)
         self._guest.record_video(vm, output, seconds)
         return SavedFile(task_id, vm, str(output))
+
+    def press(self, task_id: str, shortcut: str) -> Pressed:
+        chord = keys.parse_chord(shortcut)
+        vm = self._find(task_id)
+        self._guest.press(vm, chord)
+        return Pressed(task_id, vm, shortcut)
+
+    def click(self, task_id: str, click: Click) -> Clicked:
+        vm = self._find(task_id)
+        self._guest.click(vm, click)
+        return Clicked(task_id, vm, click)
+
+    def drag(self, task_id: str, drag: Drag) -> Dragged:
+        if not 0 <= drag.seconds <= MAX_DRAG_SECONDS:
+            msg = f"Drag for 0 to {MAX_DRAG_SECONDS:.0f} seconds, not {drag.seconds}."
+            raise stack_domain.InvalidArgumentError(msg)
+        vm = self._find(task_id)
+        self._guest.drag(vm, drag)
+        return Dragged(task_id, vm, drag)
+
+    def windows(self, task_id: str) -> ListedWindows:
+        vm = self._find(task_id)
+        screen = self._guest.read_screen(vm)
+        return ListedWindows(task_id, vm, screen.front_app, screen.windows)
 
     def down(self, task_id: str) -> MacRemoved:
         self._machines.remove_and_end_launch(vm_name(task_id))

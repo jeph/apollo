@@ -350,6 +350,33 @@ class MacRecordCommand:
 
 
 @dataclasses.dataclass(frozen=True)
+class MacPressCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    shortcut: str
+
+
+@dataclasses.dataclass(frozen=True)
+class MacClickCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    click: mac_domain.Click
+
+
+@dataclasses.dataclass(frozen=True)
+class MacDragCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    drag: mac_domain.Drag
+
+
+@dataclasses.dataclass(frozen=True)
+class MacWindowsCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+
+
+@dataclasses.dataclass(frozen=True)
 class MacDownCommand:
     compose_file: pathlib.Path | None
     task_id: str
@@ -426,6 +453,9 @@ DeviceCommand = (
     | DeviceRecordCommand
     | DeviceDownCommand
 )
+MacScreenCommand = (
+    MacPressCommand | MacClickCommand | MacDragCommand | MacWindowsCommand
+)
 MacCommand = (
     MacUpCommand
     | MacInstallCommand
@@ -433,6 +463,7 @@ MacCommand = (
     | MacShotCommand
     | MacRecordCommand
     | MacDownCommand
+    | MacScreenCommand
 )
 LiveCommand = LiveListCommand | LiveRunCommand
 PipCommand = PipDrawCommand | PipCompareCommand
@@ -595,6 +626,16 @@ def _build_device_subcommands(
     add_action("down", "Stop the task's emulator and delete it.")
 
 
+def _add_point(parser: argparse.ArgumentParser, prefix: str, words: str) -> None:
+    for axis, side in (("x", "left"), ("y", "top")):
+        parser.add_argument(
+            f"{prefix}{axis}",
+            metavar=f"{words}{axis}".replace(" ", "-"),
+            type=_coordinate,
+            help=f"Points from the {side} of the display.",
+        )
+
+
 def _build_mac_subcommands(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
@@ -651,6 +692,42 @@ def _build_mac_subcommands(
         default=mac_domain.DEFAULT_RECORD_SECONDS,
         help=f"How long to record, up to {mac_domain.MAX_RECORD_SECONDS}.",
     )
+
+    press_parser = add_action("press", "Press a key or a shortcut.")
+    press_parser.add_argument(
+        "keys", help="Such as escape, cmd+v or shift+alt+space, on a US keyboard."
+    )
+
+    click_parser = add_action("click", "Click at a point.")
+    _add_point(click_parser, "", "")
+    click_parser.add_argument(
+        "--right",
+        dest="button",
+        action="store_const",
+        const="right",
+        default="left",
+        help="Use the right button.",
+    )
+    click_parser.add_argument(
+        "--double",
+        dest="times",
+        action="store_const",
+        const=2,
+        default=1,
+        help="Click twice.",
+    )
+
+    drag_parser = add_action("drag", "Drag with the left button.")
+    _add_point(drag_parser, "from_", "from ")
+    _add_point(drag_parser, "to_", "to ")
+    drag_parser.add_argument(
+        "--seconds",
+        type=float,
+        default=mac_domain.DEFAULT_DRAG_SECONDS,
+        help=f"How long it takes (default: {mac_domain.DEFAULT_DRAG_SECONDS}).",
+    )
+
+    add_action("windows", "List the windows on the screen, the one in front first.")
 
     add_action("down", "Stop the task's VM and delete it.")
 
@@ -958,6 +1035,13 @@ def _positive_int(raw: str) -> int:
     return value
 
 
+def _coordinate(raw: str) -> int:
+    if not raw.isdecimal():
+        msg = f"{raw!r} is not a whole number of points"
+        raise argparse.ArgumentTypeError(msg)
+    return int(raw)
+
+
 def _environment_variable(raw: str) -> tuple[str, str]:
     name, separator, value = raw.partition("=")
     if not name or not separator:
@@ -1172,6 +1256,34 @@ def _parse_device_command(namespace: argparse.Namespace) -> DeviceCommand:
     return command
 
 
+def _parse_mac_screen_command(namespace: argparse.Namespace) -> MacScreenCommand:
+    compose_file = namespace.compose_file
+    task_id = namespace.task_id
+    match namespace.mac_action:
+        case "press":
+            command = MacPressCommand(compose_file, task_id, namespace.keys)
+        case "click":
+            click = mac_domain.Click(
+                mac_domain.Point(namespace.x, namespace.y),
+                namespace.button,
+                namespace.times,
+            )
+            command = MacClickCommand(compose_file, task_id, click)
+        case "drag":
+            drag = mac_domain.Drag(
+                mac_domain.Point(namespace.from_x, namespace.from_y),
+                mac_domain.Point(namespace.to_x, namespace.to_y),
+                namespace.seconds,
+            )
+            command = MacDragCommand(compose_file, task_id, drag)
+        case "windows":
+            command = MacWindowsCommand(compose_file, task_id)
+        case action:
+            msg = f"Unknown mac action: {action!r}."
+            raise UsageError(msg)
+    return command
+
+
 def _parse_mac_command(namespace: argparse.Namespace) -> MacCommand:
     compose_file = namespace.compose_file
     task_id = namespace.task_id
@@ -1195,9 +1307,8 @@ def _parse_mac_command(namespace: argparse.Namespace) -> MacCommand:
             )
         case "down":
             command = MacDownCommand(compose_file, task_id)
-        case action:
-            msg = f"Unknown mac action: {action!r}."
-            raise UsageError(msg)
+        case _:
+            command = _parse_mac_screen_command(namespace)
     return command
 
 

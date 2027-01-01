@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from apollo_dev.mac import vm_files
 
 BASE_IMAGE = "ghcr.io/cirruslabs/macos-golden-gate-base:latest"
+# 1024x768 points with two pixels each, whatever display the host has.
+_DISPLAY = "2048x1536px@144"
 _TOO_MANY_VMS = "exceeds the system limit"
 _NO_SUCH_VM = "does not exist"
 _STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
@@ -125,6 +127,10 @@ class TartMachines:
         )
         if completed.returncode != 0:
             msg = f"tart clone failed: {commands.failure_text(completed)}"
+            raise domain.MacError(msg)
+        resized = self._run("set", vm, "--display", _DISPLAY)
+        if resized.returncode != 0:
+            msg = f"tart set failed: {commands.failure_text(resized)}"
             raise domain.MacError(msg)
 
     def launch(self, vm: str) -> TartLaunch:

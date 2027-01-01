@@ -1,0 +1,81 @@
+// Runs inside the VM. Clicks, or drags from one point to another.
+//   click <x> <y> <left|right> <times>
+//   drag <x> <y> <to x> <to y> <seconds>
+ObjC.import('CoreGraphics');
+ObjC.bindFunction('CGPreflightPostEventAccess', ['bool', []]);
+
+const PAUSE_SECONDS = 0.05;
+const STEP_SECONDS = 1 / 60;
+const BUTTONS = {
+  left: { number: 0, down: 1, up: 2 },
+  right: { number: 1, down: 3, up: 4 },
+};
+const MOVED = 5;
+const LEFT_DRAGGED = 6;
+const CLICK_COUNT_FIELD = 1;
+const DELTA_X_FIELD = 4;
+const DELTA_Y_FIELD = 5;
+
+function post(type, point, button, fields = {}) {
+  const source = $.CGEventSourceCreate($.kCGEventSourceStateHIDSystemState);
+  const position = $.CGPointMake(point.x, point.y);
+  const event = $.CGEventCreateMouseEvent(source, type, position, button);
+  // A shortcut pressed before would otherwise still count as held.
+  $.CGEventSetFlags(event, 0);
+  for (const [field, value] of Object.entries(fields)) {
+    $.CGEventSetIntegerValueField(event, Number(field), value);
+  }
+  $.CGEventPost($.kCGHIDEventTap, event);
+}
+
+function pointOnDisplay(x, y) {
+  const { width, height } = $.CGDisplayBounds($.CGMainDisplayID()).size;
+  const point = { x: Number(x), y: Number(y) };
+  if (point.x < width && point.y < height) return point;
+  throw new Error(`(${x}, ${y}) is outside the display of ${width}x${height} points`);
+}
+
+function click([x, y, buttonName, times]) {
+  const point = pointOnDisplay(x, y);
+  const button = BUTTONS[buttonName];
+  post(MOVED, point, 0);
+  delay(PAUSE_SECONDS);
+  for (let count = 1; count <= Number(times); count++) {
+    post(button.down, point, button.number, { [CLICK_COUNT_FIELD]: count });
+    delay(PAUSE_SECONDS);
+    post(button.up, point, button.number, { [CLICK_COUNT_FIELD]: count });
+    delay(PAUSE_SECONDS);
+  }
+}
+
+function drag([fromX, fromY, toX, toY, seconds]) {
+  const from = pointOnDisplay(fromX, fromY);
+  const to = pointOnDisplay(toX, toY);
+  const steps = Math.max(1, Math.round(Number(seconds) / STEP_SECONDS));
+  const startedAt = Date.now();
+  post(MOVED, from, 0);
+  delay(PAUSE_SECONDS);
+  post(BUTTONS.left.down, from, 0, { [CLICK_COUNT_FIELD]: 1 });
+  delay(PAUSE_SECONDS);
+  let last = from;
+  for (let step = 1; step <= steps; step++) {
+    const progress = step / steps;
+    const point = {
+      x: Math.round(from.x + (to.x - from.x) * progress),
+      y: Math.round(from.y + (to.y - from.y) * progress),
+    };
+    post(LEFT_DRAGGED, point, 0, {
+      [DELTA_X_FIELD]: point.x - last.x,
+      [DELTA_Y_FIELD]: point.y - last.y,
+    });
+    last = point;
+    const dueIn = startedAt / 1000 + PAUSE_SECONDS * 2 + step * STEP_SECONDS - Date.now() / 1000;
+    if (dueIn > 0) delay(dueIn);
+  }
+  post(BUTTONS.left.up, to, 0, { [CLICK_COUNT_FIELD]: 1 });
+}
+
+function run([action, ...options]) {
+  if (!$.CGPreflightPostEventAccess()) throw new Error('macOS does not allow input from here');
+  ({ click, drag })[action](options);
+}

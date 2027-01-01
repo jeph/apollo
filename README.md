@@ -691,6 +691,9 @@ uv run --project dev apollo-dev mac install my-task
 uv run --project dev apollo-dev mac run my-task
 uv run --project dev apollo-dev mac shot my-task /tmp/apollo.png
 uv run --project dev apollo-dev mac record my-task /tmp/apollo.mp4 --seconds 5
+uv run --project dev apollo-dev mac press my-task cmd+v
+uv run --project dev apollo-dev mac click my-task 740 480
+uv run --project dev apollo-dev mac windows my-task
 uv run --project dev apollo-dev mac down my-task
 ```
 
@@ -700,9 +703,13 @@ uv run --project dev apollo-dev mac down my-task
 | `install` | Copies this checkout's debug dev build, or the `.app` you name, into the VM's Applications folder. It replaces an earlier copy |
 | `run` | Opens the app, after quitting an earlier run of it. Add `--app "Apollo.app"` for another installed app, `--env NAME=VALUE` for an environment variable, and `-- --flag value` at the end for arguments |
 | `shot`, `record` | Save a PNG, or an MP4 of up to 180 seconds |
+| `press` | Presses a key or a shortcut, such as `escape` or `shift+alt+space`, as a US keyboard has it. Hold `cmd`, `ctrl`, `alt`, `shift` or `fn` |
+| `click` | Clicks at a point. Add `--right` or `--double` |
+| `drag` | Drags with the left button from one point to another, as in `drag my-task 100 200 300 400`. Add `--seconds 2` to go slower than half a second |
+| `windows` | Lists the windows on the screen, the one in front first, with their app, title, layer, place and size. Ordinary windows are on layer 0 and what floats over other apps is higher. `front_app` is the app whose menu bar shows. A floating window can take the keyboard without becoming it, so press a key to see who gets the typing |
 | `down` | Stops the VM and deletes it, even if `up` is still starting it. You can repeat it |
 
-The VM keeps running in the background after `up` returns, and takes one of the two places until you run `down`. All commands print JSON. For anything else, run `tart exec apollo-my-task <command>`. The app's output is in `/tmp/apollo-dev-app.log` in the VM. `run` returns when the app has started, so give its window a moment before `shot`. The VM has no notifications, widgets or Spotlight search, because they would cover or slow down the app.
+The VM keeps running in the background after `up` returns, and takes one of the two places until you run `down`. All commands print JSON. For anything else, run `tart exec apollo-my-task <command>`. The app's output is in `/tmp/apollo-dev-app.log` in the VM. `click`, `drag` and `windows` count in points from the top left corner of the display, which has 1024 × 768. A screenshot has two pixels per point, so halve what you measure in it. `run` returns when the app has started, so give its window a moment before `shot`. The VM has no notifications, widgets or Spotlight search, because they would cover or slow down the app.
 
 ### Compare pictures of Pip
 

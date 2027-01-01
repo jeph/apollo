@@ -909,6 +909,37 @@ class TestMacArguments:
                 ["record", "demo", "pip.mp4", "--seconds", "5"],
                 parser.MacRecordCommand(None, "demo", pathlib.Path("pip.mp4"), 5),
             ),
+            (
+                ["press", "demo", "shift+alt+space"],
+                parser.MacPressCommand(None, "demo", "shift+alt+space"),
+            ),
+            (
+                ["click", "demo", "12", "340"],
+                parser.MacClickCommand(
+                    None,
+                    "demo",
+                    mac_domain.Click(mac_domain.Point(12, 340), "left", 1),
+                ),
+            ),
+            (
+                ["click", "demo", "12", "340", "--right", "--double"],
+                parser.MacClickCommand(
+                    None,
+                    "demo",
+                    mac_domain.Click(mac_domain.Point(12, 340), "right", 2),
+                ),
+            ),
+            (
+                ["drag", "demo", "1", "2", "3", "4", "--seconds", "1.5"],
+                parser.MacDragCommand(
+                    None,
+                    "demo",
+                    mac_domain.Drag(
+                        mac_domain.Point(1, 2), mac_domain.Point(3, 4), 1.5
+                    ),
+                ),
+            ),
+            (["windows", "demo"], parser.MacWindowsCommand(None, "demo")),
             (["down", "demo"], parser.MacDownCommand(None, "demo")),
         ],
     )

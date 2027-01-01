@@ -246,7 +246,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   `apollo-dev mac up|install|run|shot|record|down <task-id>`, like `apollo-dev device`. `up` waits while two macOS VMs run, from any project. `something/dev/mac.sh` already solves most of this, so start from what it does.
 - [ ] **5. `dev` — Permissions that survive a rebuild** `[T]`
   macOS ties permissions to an app's signature, so test builds need the same test identity every time. Find out which permissions can be given in the VM without clicking, and script the clicks for the rest: microphone, screen recording and control of the computer. Never uses the release certificate.
-- [ ] **6. `dev` — Keys, pointer and windows in the VM** `[T]`
+- [x] **6. `dev` — Keys, pointer and windows in the VM** `[T]`
   `apollo-dev mac press|click|drag|windows`, so that a proof can use shortcuts, drag Pip and list what floats over other apps.
 - [ ] **7. `dev` — Pair the VM with a stack** `[T]`
   The app in the VM pairs with the task's stack on the host, chats, and reaches the fake voice's media ports.

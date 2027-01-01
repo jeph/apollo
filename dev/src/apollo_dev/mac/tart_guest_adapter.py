@@ -6,11 +6,15 @@ import subprocess
 import uuid
 from typing import IO, TYPE_CHECKING
 
+import pydantic
+
 from apollo_dev import commands, output_files
 from apollo_dev.mac import domain, vm_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from apollo_dev.mac import keys
 
 _SCRIPTS = pathlib.Path(__file__).parent / "guest"
 _APP_LOG = "/tmp/apollo-dev-app.log"  # noqa: S108 -- a path inside the throwaway VM
@@ -18,6 +22,7 @@ _MACOS_TAR = "/usr/bin/tar"
 _PROBE_SECONDS = 30.0
 _QUICK_SECONDS = 120.0
 _LONG_SECONDS = 600.0
+_SCREEN = pydantic.TypeAdapter(domain.Screen)
 
 
 def _open_arguments(start: domain.AppStart) -> Iterator[str]:
@@ -25,6 +30,13 @@ def _open_arguments(start: domain.AppStart) -> Iterator[str]:
         yield from ("--env", f"{name}={value}")
     if start.arguments:
         yield from ("--args", *start.arguments)
+
+
+def _interpret(script: str) -> tuple[str, ...]:
+    source = (_SCRIPTS / script).read_text(encoding="utf-8")
+    if script.endswith(".js"):
+        return ("osascript", "-l", "JavaScript", "-e", source)
+    return ("bash", "-c", source, script)
 
 
 class TartGuest:
@@ -79,6 +91,30 @@ class TartGuest:
             timeout_seconds=seconds + _QUICK_SECONDS,
         )
 
+    def press(self, vm: str, chord: keys.Chord) -> None:
+        self._run_script(vm, "press_keys.js", str(chord.key_code), *chord.modifiers)
+
+    def click(self, vm: str, click: domain.Click) -> None:
+        self._run_script(
+            vm,
+            "use_pointer.js",
+            "click",
+            str(click.at.x),
+            str(click.at.y),
+            click.button,
+            str(click.times),
+        )
+
+    def drag(self, vm: str, drag: domain.Drag) -> None:
+        points = (drag.start.x, drag.start.y, drag.end.x, drag.end.y)
+        self._run_script(
+            vm, "use_pointer.js", "drag", *map(str, points), str(drag.seconds)
+        )
+
+    def read_screen(self, vm: str) -> domain.Screen:
+        completed = self._run_script(vm, "list_windows.js")
+        return _SCREEN.validate_json(completed.stdout)
+
     def _pack(self, source: pathlib.Path, archive: pathlib.Path) -> None:
         argv = [_MACOS_TAR, "-C", str(source.parent), "-cf", str(archive), source.name]
         # Extended attributes would turn into ._ files, which break the signature.
@@ -121,10 +157,9 @@ class TartGuest:
         stdout: IO[bytes] | None = None,
         timeout_seconds: float = _QUICK_SECONDS,
     ) -> subprocess.CompletedProcess[bytes]:
-        source = (_SCRIPTS / script).read_text(encoding="utf-8")
         try:
             completed = commands.run(
-                [self._tart, "exec", vm, "bash", "-c", source, script, *args],
+                [self._tart, "exec", vm, *_interpret(script), *args],
                 timeout_seconds=timeout_seconds,
                 stdout=subprocess.PIPE if stdout is None else stdout,
             )

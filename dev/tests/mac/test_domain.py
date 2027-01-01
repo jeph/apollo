@@ -13,6 +13,8 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Generator
 
+    from apollo_dev.mac import keys
+
 
 class FakeClock:
     def __init__(self) -> None:
@@ -96,6 +98,19 @@ class FakeGuest:
     def record_video(self, vm: str, output: pathlib.Path, seconds: int) -> None:
         del vm
         output.write_bytes(b"video" * seconds)
+
+    def press(self, vm: str, chord: keys.Chord) -> None:
+        del vm, chord
+
+    def click(self, vm: str, click: domain.Click) -> None:
+        del vm, click
+
+    def drag(self, vm: str, drag: domain.Drag) -> None:
+        del vm, drag
+
+    def read_screen(self, vm: str) -> domain.Screen:
+        del vm
+        return domain.Screen("Finder", ())
 
 
 class Setup:
@@ -207,6 +222,13 @@ class TestUsingAVm:
 
         with pytest.raises(stack_domain.InvalidArgumentError, match="between 1 and"):
             setup.macs.record("demo", tmp_path / "screen.mp4", seconds)
+
+    @pytest.mark.parametrize("seconds", [-1.0, 60.5, float("nan")])
+    def test_should_refuse_a_drag_of_unusable_length(self, seconds: float) -> None:
+        drag = domain.Drag(domain.Point(1, 2), domain.Point(3, 4), seconds)
+
+        with pytest.raises(stack_domain.InvalidArgumentError, match="Drag for 0 to 60"):
+            Setup().macs.drag("demo", drag)
 
 
 class TestDown:
