@@ -7,6 +7,8 @@ import threading
 import urllib.parse
 from typing import TYPE_CHECKING, Protocol
 
+from apollo_dev.real_voice import pilot_budget
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -43,6 +45,9 @@ class LoginHost:
 class Limits:
     max_seconds: int = DEFAULT_MAX_SECONDS
     max_used_percent: int = DEFAULT_MAX_USED_PERCENT
+    pilot: pilot_budget.PilotBudget = dataclasses.field(
+        default_factory=pilot_budget.PilotBudget
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -57,7 +62,6 @@ class Reply:
     content_type: str
     body: bytes = dataclasses.field(repr=False)
     location: str | None = dataclasses.field(default=None, repr=False)
-    session_id: str | None = dataclasses.field(default=None, repr=False)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -77,7 +81,6 @@ class HangUp(enum.Enum):
 class StartedCall:
     id: str
     headers: Mapping[str, str]
-    can_hang_up: bool = True
 
 
 class ChatGpt(Protocol):
@@ -87,7 +90,7 @@ class ChatGpt(Protocol):
 
     def check(self, request: PluginRequest) -> Reply: ...
 
-    def allowance(self, headers: Mapping[str, str]) -> Reply: ...
+    def allowance(self, headers: Mapping[str, str]) -> UsedShare: ...
 
     def hang_up(self, call: StartedCall) -> HangUp: ...
 
@@ -99,6 +102,8 @@ class Timer(Protocol):
 class Clock(Protocol):
     def now(self) -> float: ...
 
+    def unix_seconds(self) -> int: ...
+
     def sleep(self, seconds: float) -> None: ...
 
     def call_later(self, seconds: float, run: Callable[[], None]) -> Timer: ...
@@ -107,6 +112,12 @@ class Clock(Protocol):
 @dataclasses.dataclass(frozen=True)
 class _RunningCall:
     call: StartedCall
+    timer: Timer
+
+
+@dataclasses.dataclass(frozen=True)
+class _RunningPilot:
+    headers: Mapping[str, str]
     timer: Timer
 
 
@@ -121,54 +132,75 @@ class RealCalls:
         self,
         chatgpt: ChatGpt,
         limits: Limits,
+        pilot_ledger: pilot_budget.PilotLedger,
         *,
-        read_used_share: Callable[[Reply], UsedShare],
         clock: Clock,
         report: Callable[[str], None],
     ) -> None:
         self._chatgpt = chatgpt
         self._limits = limits
-        self._read_used_share = read_used_share
+        self._pilot_ledger = pilot_ledger
         self._clock = clock
         self._report = report
         self._lock = threading.Lock()
         self._started = 0
         self._running: dict[int, _RunningCall] = {}
+        self._running_pilots: dict[pilot_budget.PilotSession, _RunningPilot] = {}
         self._known_allowance: _KnownAllowance | None = None
 
     def start(self, request: PluginRequest) -> Reply | UsedShare:
-        return self._start(request, self._chatgpt.start, can_hang_up=True)
-
-    def start_pilot(self, request: PluginRequest) -> Reply | UsedShare:
-        return self._start(request, self._chatgpt.start_pilot, can_hang_up=False)
-
-    def _start(
-        self,
-        request: PluginRequest,
-        send: Callable[[PluginRequest], Reply],
-        *,
-        can_hang_up: bool,
-    ) -> Reply | UsedShare:
-        used = self._check_allowance(request)
+        used = self._check_allowance(request.headers)
         if used.percent >= self._limits.max_used_percent:
             self._report(f"Refused a call: {used.percent}% of the allowance is used.")
             return used
-        reply = send(request)
+        reply = self._chatgpt.start(request)
         if reply.status not in _SUCCESS:
             self._report(f"ChatGPT refused a call with HTTP {reply.status}.")
             return reply
-        number = self._end_in_time(
-            StartedCall(_call_id(reply), request.headers, can_hang_up=can_hang_up)
-        )
+        number = self._end_in_time(StartedCall(_call_id(reply), request.headers))
         self._report(
             f"Call {number} started. {used.percent}% of the allowance is used."
+        )
+        return reply
+
+    def start_pilot(self, request: PluginRequest) -> Reply | UsedShare:
+        """Spend the session before asking for it, as it may run without an answer."""
+        used = self._check_allowance(request.headers)
+        if used.percent >= self._limits.max_used_percent:
+            self._report(f"Refused Pilot: {used.percent}% of the allowance is used.")
+            return used
+        session = pilot_budget.PilotSession(
+            started_at=self._clock.unix_seconds(),
+            seconds=self._limits.pilot.seconds_each,
+            used_percent_before=used.percent,
+        )
+        try:
+            spent = self._spend(session)
+        except pilot_budget.PilotRefusedError as error:
+            self._report(f"Refused Pilot: {error}")
+            raise
+        reply = self._chatgpt.start_pilot(request)
+        if reply.status not in _SUCCESS:
+            self._replace(session, ())
+            self._report(f"ChatGPT refused Pilot with HTTP {reply.status}.")
+            return reply
+        timer = self._clock.call_later(
+            session.seconds, lambda: self._finish_pilot_in_time(session)
+        )
+        with self._lock:
+            self._running_pilots[session] = _RunningPilot(request.headers, timer)
+        budget = self._limits.pilot
+        self._report(
+            f"Pilot started for {session.seconds} s. {used.percent}% of the allowance "
+            f"is used. With this one, {spent.sessions} of {budget.sessions} sessions "
+            f"and {spent.minutes} of {budget.minutes} minutes of the budget are spent."
         )
         return reply
 
     def check(self, request: PluginRequest) -> Reply | UsedShare:
         known = self._known_allowance
         if known is None or self._clock.now() >= known.valid_until:
-            used = self._check_allowance(request)
+            used = self._check_allowance(request.headers)
         else:
             used = known.used
         if used.percent >= self._limits.max_used_percent:
@@ -189,11 +221,70 @@ class RealCalls:
     def hang_up_all(self) -> None:
         with self._lock:
             numbers = tuple(self._running)
+            pilots = tuple(self._running_pilots)
         for number in numbers:
             self._hang_up(number)
+        for session in pilots:
+            self._finish_pilot(
+                session,
+                "PILOT MAY STILL BE RUNNING. Only the device can end it, so do that "
+                "there.",
+            )
 
-    def _check_allowance(self, request: PluginRequest) -> UsedShare:
-        used = self._read_used_share(self._chatgpt.allowance(request.headers))
+    def _spend(self, session: pilot_budget.PilotSession) -> pilot_budget.Spent:
+        spent: list[pilot_budget.Spent] = []
+
+        def add(
+            earlier: pilot_budget.PilotSessions,
+        ) -> pilot_budget.PilotSessions:
+            spent.append(pilot_budget.spend(self._limits.pilot, earlier, session))
+            return (*earlier, session)
+
+        self._pilot_ledger.change(add)
+        return spent[0]
+
+    def _replace(
+        self,
+        session: pilot_budget.PilotSession,
+        replacement: pilot_budget.PilotSessions,
+    ) -> None:
+        def replace(
+            sessions: pilot_budget.PilotSessions,
+        ) -> pilot_budget.PilotSessions:
+            others = (other for other in sessions if other != session)
+            return (*others, *replacement)
+
+        self._pilot_ledger.change(replace)
+
+    def _finish_pilot_in_time(self, session: pilot_budget.PilotSession) -> None:
+        self._finish_pilot(
+            session,
+            "Pilot's time is over. A debug build of the app has ended it by itself. "
+            "End any other on the device.",
+        )
+
+    def _finish_pilot(self, session: pilot_budget.PilotSession, how: str) -> None:
+        with self._lock:
+            running = self._running_pilots.pop(session, None)
+        if running is None:
+            return
+        running.timer.cancel()
+        self._report(how)
+        before = session.used_percent_before
+        try:
+            after = self._check_allowance(running.headers).percent
+        except (NotSignedInError, LoginHostError) as error:
+            self._report(f"{before}% of the allowance was used before it. {error}")
+            return
+        self._replace(
+            session, (dataclasses.replace(session, used_percent_after=after),)
+        )
+        self._report(
+            f"{after}% of the allowance is used, and {before}% was before Pilot."
+        )
+
+    def _check_allowance(self, headers: Mapping[str, str]) -> UsedShare:
+        used = self._chatgpt.allowance(headers)
         self._known_allowance = _KnownAllowance(
             used, self._clock.now() + _ALLOWANCE_KNOWN_SECONDS
         )
@@ -215,12 +306,6 @@ class RealCalls:
         if running is None:
             return
         running.timer.cancel()
-        if not running.call.can_hang_up:
-            self._report(
-                f"CALL {number} MAY STILL BE RUNNING. Pilot can't be ended from here, "
-                "so end it on the device."
-            )
-            return
         outcome = self._try_to_hang_up(running.call)
         if outcome is None:
             self._report(f"CALL {number} MAY STILL BE RUNNING. End it on the device.")
@@ -249,7 +334,7 @@ class RealCalls:
 
 def _call_id(reply: Reply) -> str:
     path = urllib.parse.urlsplit(reply.location or "").path
-    call_id = reply.session_id or path.rstrip("/").rpartition("/")[2]
+    call_id = path.rstrip("/").rpartition("/")[2]
     if not _CALL_ID.fullmatch(call_id):
         msg = "ChatGPT started a call without a usable call ID."
         raise LoginHostError(msg)

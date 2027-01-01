@@ -9,7 +9,7 @@ import signal
 import threading
 from typing import TYPE_CHECKING, Any, override
 
-from apollo_dev.real_voice import domain, ssh_adapter
+from apollo_dev.real_voice import domain, pilot_budget, ssh_adapter
 
 if TYPE_CHECKING:
     import socket
@@ -96,6 +96,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._fail(http.HTTPStatus.UNAUTHORIZED, str(error))
         except domain.LoginHostError as error:
             self._fail(http.HTTPStatus.SERVICE_UNAVAILABLE, str(error))
+        except pilot_budget.PilotRefusedError as error:
+            self._fail(http.HTTPStatus.CONFLICT, str(error))
         else:
             if isinstance(answer, domain.UsedShare):
                 answer = _limit_reached(answer)

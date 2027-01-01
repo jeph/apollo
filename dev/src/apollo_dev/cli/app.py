@@ -38,7 +38,7 @@ from apollo_dev.pip import (
 )
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
-from apollo_dev.real_voice import schemas as real_voice_schemas
+from apollo_dev.real_voice import ledger_adapter as real_voice_ledger_adapter
 from apollo_dev.real_voice import ssh_adapter as real_voice_ssh_adapter
 from apollo_dev.skydive import domain as skydive_domain
 from apollo_dev.skydive import http_adapter as skydive_http_adapter
@@ -521,7 +521,9 @@ def _voice_runners(out: TextIO, err: TextIO) -> VoiceRunners:
         return real_voice_domain.RealCalls(
             real_voice_ssh_adapter.SshChatGpt(login_host),
             limits,
-            read_used_share=real_voice_schemas.read_used_share,
+            real_voice_ledger_adapter.FilePilotLedger(
+                pathlib.Path(parser.PILOT_LEDGER).expanduser()
+            ),
             clock=clock_adapter.SystemClock(),
             report=lambda line: print(
                 time.strftime("%H:%M:%S"), line, file=err, flush=True

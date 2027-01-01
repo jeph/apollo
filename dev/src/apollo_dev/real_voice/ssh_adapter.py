@@ -58,10 +58,10 @@ class SshChatGpt:
     def check(self, request: domain.PluginRequest) -> domain.Reply:
         return self._post("check", CHECK_PATH, request)
 
-    def allowance(self, headers: Mapping[str, str]) -> domain.Reply:
+    def allowance(self, headers: Mapping[str, str]) -> domain.UsedShare:
         job = {"do": "request", "method": "GET", "body": "", "keep": ("rate_limit",)}
         identity = _pick(headers, _IDENTITY_HEADERS)
-        return self._request(ALLOWANCE_PATH, identity, job)
+        return schemas.read_used_share(self._request(ALLOWANCE_PATH, identity, job))
 
     def hang_up(self, call: domain.StartedCall) -> domain.HangUp:
         answer = self._run(

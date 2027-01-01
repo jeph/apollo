@@ -603,8 +603,22 @@ Keep the first command running while you test. It prints when a call starts and 
 - The login never leaves its host. A small script reads it there for each request, sends the request to OpenAI and returns only the answer. It stores nothing, never renews the login and doesn't touch Hermes itself. When the login has expired, sign in again on that host.
 - When a call reaches its time limit, the command says how it went: `closed` means that it was still running, `already over` and `over for a while` that it had ended before.
 - If you see `MAY STILL BE RUNNING`, or if the command was killed or lost its connection, end the call on the device yourself.
-- Pilot's calls to OpenAI's Skydive go through the same command, with the same login and limits. The command can't hang them up, so when their time is over or you stop the command, end them on the device yourself.
+- Pilot's calls to OpenAI's Skydive go through the same command, with the same login, but have [limits of their own](#call-the-real-skydive).
 - Never save or share recordings of real calls that contain addresses, account details or private speech.
+
+#### Call the real Skydive
+
+The command can't hang up Pilot. So a debug build of the app ends each session by itself, two minutes after it asked for it, and the command counts with all of that time. End a session of any other build on the device.
+
+Pilot has a small budget that lasts across restarts and for all stacks of your Mac. The command refuses a session that doesn't fit into it, or that starts while another one may still be running. It prints how much of the allowance is used before each session, and again when its time is over.
+
+| Option | Meaning |
+| --- | --- |
+| `--pilot-seconds` | How long the app lets a session run (default `120`). For another time, build the app with `--dart-define=APOLLO_PILOT_SECONDS=<seconds>` as well |
+| `--pilot-sessions` | Sessions in all (default `10`) |
+| `--pilot-minutes` | Minutes in all (default `15`) |
+
+What was spent is in `~/.local/state/apollo-dev/real-pilot-sessions.json`. Delete the file to start over.
 
 ### Check what the real voice says
 

@@ -43,6 +43,15 @@ void main() {
   late List<VoiceEvent> events;
   late int ids;
 
+  SkydiveCall newCall({Duration? timeLimit}) => SkydiveCall(
+    device: device,
+    starter: starter,
+    newId: () => 'id-${++ids}',
+    startTimer: timers.start,
+    log: log.logger,
+    timeLimit: timeLimit,
+  );
+
   setUp(() {
     device = FakePilotDevice();
     starter = _FakePilotStarter();
@@ -50,13 +59,7 @@ void main() {
     log = RecordingLogSink();
     events = [];
     ids = 0;
-    call = SkydiveCall(
-      device: device,
-      starter: starter,
-      newId: () => 'id-${++ids}',
-      startTimer: timers.start,
-      log: log.logger,
-    );
+    call = newCall();
   });
 
   Future<void> start() async {
@@ -425,6 +428,31 @@ void main() {
 
       expect(events, const [CallReady(), CallEnded(ConnectionLost())]);
       expect(device.closings, 1);
+    });
+
+    test('should end by itself at the time limit of this build', () async {
+      call = newCall(timeLimit: const Duration(minutes: 2));
+      await startAndGetReady();
+
+      timers.elapse(const Duration(seconds: 119));
+      await pumpEventQueue();
+      final before = [...events];
+      timers.elapse(const Duration(seconds: 1));
+      await pumpEventQueue();
+
+      expect(before, const [CallReady()]);
+      expect(events.last, const CallEnded(TimeLimitReached()));
+      expect(device.closings, 1);
+    });
+
+    test('should count the time in which Android asks as well', () async {
+      call = newCall(timeLimit: const Duration(seconds: 30));
+      await start();
+
+      timers.elapse(const Duration(seconds: 30));
+      await pumpEventQueue();
+
+      expect(events.last, const CallEnded(TimeLimitReached()));
     });
 
     test('should be unavailable when it closes before it is ready', () async {

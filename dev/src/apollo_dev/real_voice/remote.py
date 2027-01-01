@@ -154,7 +154,6 @@ def _pilot_answer(body: bytes) -> dict[str, Any]:
     return {
         "content_type": "application/json",
         "location": None,
-        "session_id": session_id,
         "body": json.dumps(kept),
     }
 

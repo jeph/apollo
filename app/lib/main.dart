@@ -227,6 +227,12 @@ Future<PushService?> _startPush({
 
 DateTime _utcNow() => DateTime.now().toUtc();
 
+/// Keeps a test with the real Skydive from using up the allowance, as only the
+/// app can end it.
+const _debugPilotLimit = Duration(
+  seconds: int.fromEnvironment('APOLLO_PILOT_SECONDS', defaultValue: 120),
+);
+
 Future<void> main() async {
   // Flutter pins the first registered license above the alphabetical list.
   LicenseRegistry.addLicense(() async* {
@@ -466,6 +472,7 @@ Future<void> main() async {
             newId: idGenerator.nextClientMessageId,
             startTimer: Timer.new,
             log: logger,
+            timeLimit: kDebugMode ? _debugPilotLimit : null,
           ),
         },
         judge: RpcTellingJudge(() => gatewayClient.rpcClient),

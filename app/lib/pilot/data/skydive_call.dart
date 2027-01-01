@@ -37,6 +37,9 @@ final class SkydiveCall({
   required final String Function() _newId,
   required final Timer Function(Duration, void Function()) _startTimer,
   required final AppLogger _log,
+
+  /// Counts from the moment OpenAI is asked. Null for no limit.
+  final Duration? _timeLimit,
 }) implements VoiceCall {
   late final _events = StreamController<VoiceEvent>(
     onListen: () => unawaited(_connect()),
@@ -46,6 +49,7 @@ final class SkydiveCall({
   StreamSubscription<PilotEvent>? _deviceEvents;
   Timer? _opening;
   Timer? _withoutConnection;
+  Timer? _untilLimit;
   bool _isOpen = false;
   bool _isConnected = false;
   bool _isReady = false;
@@ -103,6 +107,9 @@ final class SkydiveCall({
       if (_hasEnded) return;
       _isOpen = true;
       await _device.setMuted(muted: _isMuted);
+      if (_timeLimit case final limit?) {
+        _untilLimit = _startTimer(limit, _onLimit);
+      }
       final answer = await _starter.answer(offer);
       if (_hasEnded) return;
       _watchConnection();
@@ -222,6 +229,11 @@ final class SkydiveCall({
     }
   }
 
+  void _onLimit() {
+    _warn('Ended Pilot after the time limit of this build');
+    _end(const TimeLimitReached());
+  }
+
   void _watchConnection() {
     if (_isConnected && _isReady) {
       _withoutConnection?.cancel();
@@ -246,6 +258,7 @@ final class SkydiveCall({
     _hasEnded = true;
     _opening?.cancel();
     _withoutConnection?.cancel();
+    _untilLimit?.cancel();
     unawaited(_deviceEvents?.cancel());
     unawaited(_microphoneLevels.close());
     _events.add(CallEnded(reason));

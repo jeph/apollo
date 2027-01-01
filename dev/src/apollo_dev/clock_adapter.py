@@ -12,6 +12,9 @@ class SystemClock:
     def now(self) -> float:
         return time.monotonic()
 
+    def unix_seconds(self) -> int:
+        return int(time.time())
+
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
 
