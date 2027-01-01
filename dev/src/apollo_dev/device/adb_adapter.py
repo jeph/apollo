@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 APP_PACKAGE = "io.jeph.apollo.dev"
 APP_ACTIVITY = f"{APP_PACKAGE}/io.jeph.apollo.MainActivity"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_INSTRUMENTATION_OK = b"INSTRUMENTATION_CODE: -1"
 _QUICK_SECONDS = 60.0
 _INSTALL_SECONDS = 600.0
 
@@ -88,6 +89,21 @@ class AdbDriver:
             raise domain.DeviceError(msg)
         output.write_bytes(completed.stdout[start:])
 
+    def instrument(self, serial: str, component: str, timeout_seconds: float) -> None:
+        """Run an instrumentation, for which Android starts its app again."""
+        completed = self._check(
+            serial,
+            "shell",
+            f"am instrument -w {component}",
+            timeout_seconds=timeout_seconds,
+        )
+        if _INSTRUMENTATION_OK not in completed.stdout.splitlines():
+            msg = f"{component} failed: {commands.failure_text(completed)}"
+            raise domain.DeviceError(msg)
+
+    def pull(self, serial: str, remote: str, output: pathlib.Path) -> None:
+        self._check(serial, "pull", remote, str(output))
+
     def record(self, serial: str, output: pathlib.Path, seconds: int) -> None:
         output_files.require_folder(output)
         remote = f"/sdcard/apollo-dev-{uuid.uuid4().hex}.mp4"
@@ -101,7 +117,7 @@ class AdbDriver:
                 remote,
                 timeout_seconds=seconds + _QUICK_SECONDS,
             )
-            self._check(serial, "pull", remote, str(output))
+            self.pull(serial, remote, output)
         finally:
             with contextlib.suppress(domain.DeviceError):
                 self._run(serial, "shell", "rm", "-f", remote)

@@ -16,6 +16,7 @@ tasks.register("androidQuality") {
         "detekt",
         ":app:lintDevDebug",
         ":app:lintProdRelease",
+        ":app:compileDevDebugAndroidTestKotlin",
         ":app:test"
     )
 }

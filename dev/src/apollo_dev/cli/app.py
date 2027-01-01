@@ -31,6 +31,11 @@ from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
 from apollo_dev.mac import domain as mac_domain
 from apollo_dev.mac import tart_guest_adapter, tart_machines_adapter, vm_files
+from apollo_dev.pip import (
+    pictures_android_adapter,
+    pictures_domain,
+    pictures_files_adapter,
+)
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
 from apollo_dev.real_voice import schemas as real_voice_schemas
@@ -71,14 +76,17 @@ def default_compose_file() -> pathlib.Path:
     return pathlib.Path(__file__).resolve().parents[3] / "docker-compose.yml"
 
 
+def default_app_folder() -> pathlib.Path:
+    return pathlib.Path(__file__).resolve().parents[4] / "app"
+
+
 def default_apk() -> pathlib.Path:
-    outputs = pathlib.Path(__file__).resolve().parents[4] / "app/build/app/outputs"
-    return outputs / "flutter-apk/app-dev-debug.apk"
+    return default_app_folder() / "build/app/outputs/flutter-apk/app-dev-debug.apk"
 
 
 def default_mac_app() -> pathlib.Path:
-    products = pathlib.Path(__file__).resolve().parents[4] / "app/build/macos/Build"
-    return products / "Products/Debug-dev" / mac_domain.DEFAULT_APP
+    products = default_app_folder() / "build/macos/Build/Products"
+    return products / "Debug-dev" / mac_domain.DEFAULT_APP
 
 
 def format_env_endpoints(endpoints: stack_domain.StackEndpoints) -> str:
@@ -220,6 +228,8 @@ class CliApp:
             code = self._execute_mac(command)
         elif isinstance(command, parser.LiveCommand):
             code = self._execute_live(command)
+        elif isinstance(command, parser.PipCommand):
+            code = self._execute_pip(command)
         elif isinstance(command, parser.VoiceRealCommand):
             code = self._handle_voice_real(command)
         elif isinstance(command, parser.VoiceCasesCommand):
@@ -249,6 +259,29 @@ class CliApp:
             lambda: os.getloadavg()[0],
             command.options,
             self._streams.stdout,
+        )
+
+    def _execute_pip(self, command: parser.PipCommand) -> int:
+        folders = pictures_files_adapter.LocalPictureFolders()
+        if isinstance(command, parser.PipCompareCommand):
+            comparison = pictures_domain.compare(
+                folders, command.first, command.second, command.tolerance
+            )
+            self._write_json(comparison)
+            return _EXIT_OK if comparison.is_same else _EXIT_RUNTIME_ERROR
+        device = self._create_device().find(command.task_id)
+        sdk = android_sdk.locate(os.environ, pathlib.Path.home())
+        artist = pictures_android_adapter.EmulatorArtist(
+            sdk, adb_adapter.AdbDriver(sdk.adb), default_app_folder()
+        )
+        artist.draw(device.serial, command.output)
+        return self._write_json(
+            {
+                "task_id": command.task_id,
+                "serial": device.serial,
+                "output": str(command.output),
+                "pictures": len(folders.read_list(command.output)),
+            }
         )
 
     def _execute_stack(self, command: parser.StackCommand) -> int:
@@ -550,6 +583,7 @@ def run_cli(
             stack_domain.InvalidArgumentError,
             fakes_domain.SchemaError,
             live_scenes_domain.UnknownSceneError,
+            pictures_domain.PicturesError,
         ) as error:
             err_stream.write(f"error: {error}\n")
             return _EXIT_VALIDATION_ERROR

@@ -630,6 +630,24 @@ uv run --project dev apollo-dev mac down my-task
 
 The VM keeps running in the background after `up` returns, and takes one of the two places until you run `down`. All commands print JSON. For anything else, run `tart exec apollo-my-task <command>`. The app's output is in `/tmp/apollo-dev-app.log` in the VM. `run` returns when the app has started, so give its window a moment before `shot`. The VM has no notifications, widgets or Spotlight search, because they would cover or slow down the app.
 
+### Compare pictures of Pip
+
+`apollo-dev pip draw` builds this checkout and draws Pip on a task's emulator in over 1,400 fixed situations: every look and the ways between them, every idle move and change of hats at fixed times, the wand, sleep, and every hat at rest, tilted and while he is moved. `apollo-dev pip compare` finds every pixel that differs between two such sets. Use both to show that a change to Pip's code left his looks alone.
+
+```bash
+uv run --project dev apollo-dev device up my-task
+uv run --project dev apollo-dev pip draw my-task /tmp/pip-before
+# Change something, then
+uv run --project dev apollo-dev pip draw my-task /tmp/pip-after
+uv run --project dev apollo-dev pip compare /tmp/pip-before /tmp/pip-after
+```
+
+`draw` needs Flutter, but no stack and no paired app. It installs the debug dev build and a second app that draws. That one is a test, so nothing of it is in Apollo itself. Time and chance are fixed, so the same code draws exactly the same pixels, also on a new emulator. Draw both sets on the same computer, because another graphics chip or emulator version may round differently.
+
+Each picture is a PNG with a clear background, and its name stays the same when Pip changes. `pictures.json` lists what each one shows: Pip's edge, mood, hat and so on, and how many milliseconds into it he was drawn. New hats, moves and looks get pictures by themselves.
+
+`compare` prints every picture that differs, the largest difference first, and the largest of all. A difference is how far one colour or the opacity of a pixel is off, from 0 to 255. `pixels` counts how many are off. It exits with 1 if anything differs, including a picture that only one set has or that now shows something else. Add `--tolerance 2` to accept differences of up to 2.
+
 ### Play Live calls on the emulator
 
 `apollo-dev live run` plays Live calls on a task's emulator by itself and checks what the device shows, what the voice says and what Hermes gets. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. A release doesn't need a run of all of them, which takes over an hour.

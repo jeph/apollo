@@ -113,7 +113,11 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        testInstrumentationRunner = "io.jeph.apollo.assistant.orb.pictures.PipPictures"
     }
+
+    val pipScenes = "src/androidTest/kotlin/io/jeph/apollo/assistant/orb/pictures/scenes"
+    sourceSets.named("test") { kotlin.directories += pipScenes }
 
     flavorDimensions += "environment"
 

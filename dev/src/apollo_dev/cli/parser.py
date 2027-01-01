@@ -15,9 +15,10 @@ from apollo_dev.voice import domain as voice_domain
 from apollo_dev.voice_cases import domain as voice_cases_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 _ALL_PERCENT = 100
+_ALL_COLOR_STEPS = 255
 _ANDROID_VERSION = re.compile(r"\d+(\.\d+)?")
 
 OutputFormat = Literal["json", "env"]
@@ -323,6 +324,21 @@ class LiveRunCommand:
     options: live_scenes_domain.Options
 
 
+@dataclasses.dataclass(frozen=True)
+class PipDrawCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    output: pathlib.Path
+
+
+@dataclasses.dataclass(frozen=True)
+class PipCompareCommand:
+    compose_file: pathlib.Path | None
+    first: pathlib.Path
+    second: pathlib.Path
+    tolerance: int
+
+
 StackCommand = (
     StackUpCommand
     | StackInfoCommand
@@ -368,11 +384,13 @@ MacCommand = (
     | MacDownCommand
 )
 LiveCommand = LiveListCommand | LiveRunCommand
+PipCommand = PipDrawCommand | PipCompareCommand
 ParsedCommand = (
     StackCommand
     | DeviceCommand
     | MacCommand
     | LiveCommand
+    | PipCommand
     | LlmCommand
     | VoiceCommand
     | VoiceRealCommand
@@ -847,6 +865,14 @@ def _android_version(raw: str) -> str:
     return raw
 
 
+def _color_steps(raw: str) -> int:
+    value = int(raw)
+    if not 0 <= value <= _ALL_COLOR_STEPS:
+        msg = f"{raw} is not between 0 and {_ALL_COLOR_STEPS}"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
 def _percent(raw: str) -> int:
     value = _positive_int(raw)
     if value > _ALL_PERCENT:
@@ -876,7 +902,42 @@ def build_parser() -> argparse.ArgumentParser:
     _build_llm_subcommands(subparsers)
     _build_voice_subcommands(subparsers)
     _build_live_subcommands(subparsers)
+    _build_pip_subcommands(subparsers)
     return parser
+
+
+def _build_pip_subcommands(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    pip_parser = subparsers.add_parser(
+        "pip", help="Check that Android's Pip stays as he is."
+    )
+    pip_sub = pip_parser.add_subparsers(dest="pip_action", required=True)
+
+    draw_parser = pip_sub.add_parser(
+        "draw",
+        help="Build this checkout and draw every picture of Pip on the emulator.",
+    )
+    draw_parser.add_argument("task_id", help="Task ID of the emulator.")
+    draw_parser.add_argument(
+        "output", type=pathlib.Path, help="Folder to create for the pictures."
+    )
+
+    compare_parser = pip_sub.add_parser(
+        "compare",
+        help="Compare two folders of pictures. Fails if they differ.",
+    )
+    compare_parser.add_argument("first", type=pathlib.Path)
+    compare_parser.add_argument("second", type=pathlib.Path)
+    compare_parser.add_argument(
+        "--tolerance",
+        type=_color_steps,
+        default=0,
+        help=(
+            "Largest difference of a pixel's colour or opacity to accept, from 0 to "
+            f"{_ALL_COLOR_STEPS} (default: %(default)s)."
+        ),
+    )
 
 
 def _build_live_subcommands(
@@ -1168,19 +1229,17 @@ def _parse_live_command(namespace: argparse.Namespace) -> LiveCommand:
     )
 
 
-def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
-    namespace = build_parser().parse_args(argv)
-    if namespace.group == "stack":
-        return _parse_stack_command(namespace)
-    if namespace.group == "device":
-        return _parse_device_command(namespace)
-    if namespace.group == "mac":
-        return _parse_mac_command(namespace)
-    if namespace.group == "live":
-        return _parse_live_command(namespace)
-    if namespace.group == "voice":
-        return _parse_any_voice_command(namespace)
-    return _parse_llm_command(namespace)
+def _parse_pip_command(namespace: argparse.Namespace) -> PipCommand:
+    if namespace.pip_action == "draw":
+        return PipDrawCommand(
+            namespace.compose_file, namespace.task_id, namespace.output
+        )
+    return PipCompareCommand(
+        namespace.compose_file,
+        namespace.first,
+        namespace.second,
+        namespace.tolerance,
+    )
 
 
 def _parse_any_voice_command(
@@ -1191,3 +1250,19 @@ def _parse_any_voice_command(
     if namespace.voice_action == "cases":
         return _parse_voice_cases_command(namespace)
     return _parse_voice_command(namespace)
+
+
+_GROUP_PARSERS: dict[str, Callable[[argparse.Namespace], ParsedCommand]] = {
+    "stack": _parse_stack_command,
+    "device": _parse_device_command,
+    "mac": _parse_mac_command,
+    "llm": _parse_llm_command,
+    "voice": _parse_any_voice_command,
+    "live": _parse_live_command,
+    "pip": _parse_pip_command,
+}
+
+
+def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
+    namespace = build_parser().parse_args(argv)
+    return _GROUP_PARSERS[namespace.group](namespace)

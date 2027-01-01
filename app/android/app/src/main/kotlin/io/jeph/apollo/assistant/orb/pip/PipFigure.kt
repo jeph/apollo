@@ -15,8 +15,11 @@ import io.jeph.apollo.overlay.BUBBLE_DIAMETER
  * A small character with a face and two hands. At an edge of the screen it is turned to the middle,
  * and in the open assistant to the user. It can wear a hat.
  */
-internal class PipFigure(private val resources: Resources, hat: PipHat?) {
-    private val motion = PipMotion(hat = hat?.fit)
+internal class PipFigure(
+    private val resources: Resources,
+    hat: PipHat?,
+    private val motion: PipMotion = PipMotion(hat = hat?.fit)
+) {
     private val muteBadge = MuteBadge(resources)
     private var hat = hat
     private var painter = PipPainter(resources, hat)

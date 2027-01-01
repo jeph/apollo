@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import subprocess
-from typing import IO
+from typing import IO, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pathlib
 
 
 class CommandError(RuntimeError):
@@ -13,6 +16,7 @@ def run(
     *,
     timeout_seconds: float,
     env: dict[str, str] | None = None,
+    cwd: pathlib.Path | None = None,
     stdout: IO[bytes] | int = subprocess.PIPE,
 ) -> subprocess.CompletedProcess[bytes]:
     try:
@@ -24,6 +28,7 @@ def run(
             stderr=subprocess.PIPE,
             timeout=timeout_seconds,
             env=env,
+            cwd=cwd,
         )
     except subprocess.TimeoutExpired as error:
         msg = f"{' '.join(argv)} took longer than {timeout_seconds:.0f} s."

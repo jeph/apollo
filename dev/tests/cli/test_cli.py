@@ -701,6 +701,32 @@ class TestDeviceArguments:
     ) -> None:
         assert parser.parse_args(["device", *arguments]) == expected
 
+    @pytest.mark.parametrize(
+        ("arguments", "expected"),
+        [
+            (
+                ["draw", "demo", "after"],
+                parser.PipDrawCommand(None, "demo", pathlib.Path("after")),
+            ),
+            (
+                ["compare", "before", "after"],
+                parser.PipCompareCommand(
+                    None, pathlib.Path("before"), pathlib.Path("after"), 0
+                ),
+            ),
+            (
+                ["compare", "before", "after", "--tolerance", "3"],
+                parser.PipCompareCommand(
+                    None, pathlib.Path("before"), pathlib.Path("after"), 3
+                ),
+            ),
+        ],
+    )
+    def test_should_parse_pip_commands(
+        self, arguments: list[str], expected: parser.PipCommand
+    ) -> None:
+        assert parser.parse_args(["pip", *arguments]) == expected
+
     @pytest.mark.parametrize("version", ["34-ext8", "Baklava", "", "-1"])
     def test_should_refuse_an_android_version_that_is_no_api_level(
         self, version: str

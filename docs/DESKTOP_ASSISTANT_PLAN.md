@@ -227,7 +227,7 @@ Task 3 fills this in, with the commit, the emulator and the spread between runs.
 
 Nothing here changes the app. The recordings and numbers are what later tasks are compared with.
 
-- [ ] **1. `dev` — Pictures of Pip on Android** `[T]`
+- [x] **1. `dev` — Pictures of Pip on Android** `[T]`
   One command draws a fixed set of pictures on the emulator: every look, every idle move and hat change at fixed times, the wand, and all 69 hats at rest and tilted. Two runs of the same commit give the same pictures. It reports the largest difference between two sets.
 - [ ] **2. `dev` — Cost of Pip on Android** `[T]`
   One command measures a release build at rest, asleep, in a silent call, while talking, in Battery Saver and with animations off: frames drawn per minute, processor time per frame and memory allocated per frame. It repeats each run and reports the spread.
