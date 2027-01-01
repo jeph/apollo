@@ -232,7 +232,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
 - [ ] **2. `dev` — Cost of Pip on Android** `[T]`
   One command measures a release build at rest, asleep, in a silent call, while talking, in Battery Saver and with animations off: frames drawn per minute, processor time per frame and memory allocated per frame. It repeats each run and reports the spread.
 - [ ] **3. `dev` — Record today's Pip** `[A]`
-  Run both on `dev` before any Pip code moves. Write the numbers and the commit under [Android baseline](#android-baseline).
+  Before any Pip code moves, keep the pictures and the memory numbers, and write them with the commit under [Android baseline](#android-baseline). Processor time and frames follow when the Mac is quiet. They don't hold anything up, because Task 41 builds this commit again.
 - [x] **4. `dev` — Mac VM command** `[T]`
   `apollo-dev mac up|install|run|shot|record|down <task-id>`, like `apollo-dev device`. `up` waits while two macOS VMs run, from any project. `something/dev/mac.sh` already solves most of this, so start from what it does.
 - [ ] **5. `dev` — Permissions that survive a rebuild** `[T]`
@@ -321,7 +321,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 - [ ] **40. `pip/drawing` — When to draw again** `[K]` `[A]`
   The rules for frame rates and for standing still. Android only reports Battery Saver, the screen and the animation setting.
 - [ ] **41. `pip` — Android is as good as before** `[A]`
-  Run Tasks 1 and 2 again on the release build. Same pictures and frame counts, and processor time and memory within the spread of the baseline. Otherwise fix it or undo the move.
+  Run Task 1 again, and Task 2 with the old and the new release build in turns on the same emulator, so that other work on the Mac hits both alike. Same pictures and frame counts, and processor time and memory within the spread. Otherwise fix it or undo the move.
 
 ## Phase 5 — Shaders
 
@@ -421,7 +421,7 @@ Test with the fake voice as much as you like. It costs nothing.
 - [ ] **83. `live` — Approval beside Pip** `[M]`
   The whole command and its buttons, also a long one. Only a click approves.
 - [ ] **84. `live` — Start a call** `[M]`
-  From the sheet and with **Open in Live**, with the introduction and every notice, in words that fit a computer.
+  Until Task 114, the desktop's sheet offers Live but not Pilot. From the sheet and with **Open in Live**, with the introduction and every notice, in words that fit a computer.
 - [ ] **85. `live` — Pip during a call** `[M]`
   Listening, talking, thinking, muted and on hold.
 - [ ] **86. `live` — Chat during a call** `[M]`
@@ -704,3 +704,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Agents share a working file that is never committed, and may write to each other and to the orchestrator at any time. Jeph asked for both.
 - **2027-01-01.** Task 15: Pip's shaders can be generated for Flutter. Task 42 starts early, because it needs nothing else.
 - **2027-01-01.** Task 16: Pip's window works on the Mac as two windows, without permissions. His processor time still has to be measured on a quiet Mac.
+- **2027-01-01.** Old and new Pip are measured in turns instead of against old numbers, because the Mac is rarely quiet.
