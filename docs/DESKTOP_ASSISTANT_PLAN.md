@@ -203,7 +203,8 @@ Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then t
 - **Pip's drawing** is simple steps that shared code calls one after another. Android draws each one at once. Desktop collects them for Flutter.
 - **Pip's shaders** stay Android's files. Flutter's are generated from them by a script. Task 15 converted Pip and all 69 hats, and no picture differs from Android's by more than 2 of 255. Three rules make that work: pack a shader's values into one array, because Metal allows only 31 separate ones, draw without `isAntiAlias`, and keep a hat's picture as `rgbaFloat32`.
 - **A hat's first use** costs the computer 0.3 to 0.6 seconds of compiling, once per Mac, and everything in the same engine stands still meanwhile. So hats load one at a time, before they are needed, and never while something moves.
-- **Windows over other apps** are native windows with Flutter inside. Apollo's window, the sheet and Pip are separate views of one running app, so all of them follow the same chats. On the Mac, Flutter 3.50 has this inside, but its switch (`enableMultiView`) isn't public. On Windows we only found it behind Flutter's own multi-window support, which is still experimental. If views don't work, the sheet and Pip get engines of their own, and hiding Apollo's window is not the way out.
+- **Apollo's window, the sheet and Pip are three windows of one running app,** so all of them follow the same chats. Task 17 saw this in a release build. Apollo's window stays the normal first one. The others are added when the assistant first opens, with a switch inside Flutter that isn't public (`enableMultiView`). If an update removes it, only the assistant is unavailable, and a check before a release notices. On Windows, Flutter offers the same without a switch, and the Dart code is the same. An engine for each window would mean sharing chats, database and connection between them, so that isn't the way out.
+- **Flutter draws every window again for every frame.** Pip moving behind an open sheet took 30% of a core in the experiment, so windows without a change have to be skipped.
 - **Pip's window** is two windows of a fixed size. One shows him and ignores the mouse. A plain native one holds his clickable shape and passes clicks on. Task 16 saw this work without any permission and without taking the focus. Resizing is avoided, because it stops the app until Flutter has drawn again. On Windows, a transparent window is the biggest unknown.
 - **The first shortcut** is ⇧⌥Space on the Mac, because ⌥Space is taken on Jeph's. Windows gets one of its own later, because Alt+Space opens a window's menu there.
 - **The Mac's sandbox stays.** Apple says that sandboxed apps may post mouse and keyboard input but can't use Accessibility, so Pilot reads text from a picture.
@@ -265,7 +266,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
   Convert Pip and the jester, space helmet and propeller hats. Compare with Android's pictures and measure on the host how long a hat takes to draw. Check the limits on uniforms and arrays.
 - [x] **16. `spike` — A transparent floating window** `[M]`
   Pip's window over other apps. No black frame, no focus taken, and clicks beside Pip reach the app below. Read Flutter's Windows source and say how the same would work there.
-- [ ] **17. `spike` — Several windows from one app** `[M]`
+- [x] **17. `spike` — Several windows from one app** `[M]`
   Apollo's window, a sheet and Pip as three views of one app, in a release build. Type in the sheet while the chat in Apollo's window goes on, with an input method, the clipboard, dialogs and every plugin that needs a window. Compare the memory with an engine for each. Say how Windows would do it, and what happens when a Flutter update changes the private switch.
 - [ ] **18. `spike` — Live's sound on a computer** `[M]`
   Call the fake voice from a plain Mac build. Find a mute that sends silence on Mac and Windows, and a loudness that needs no native code. Try whether the VM has a microphone at all.
@@ -335,6 +336,14 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. From now on this check runs for every change to Pip.
 - [ ] **49. `desktop/domain` — What floats over other apps** `[U]`
   Ports for a floating window, the displays, power saving, reduced motion and the locked screen, in words that fit Mac and Windows. A window has a clickable shape, a position, whether it may take the focus, and whether it is left out of screen pictures.
+- [ ] **49a. `desktop/data` — Several windows from one app** `[M]`
+  Dart opens and closes further windows of the running app, in words that fit Windows. Typing always lands in the window that has the keyboard, VoiceOver reads the right one, and Apollo's own window behaves as before while the assistant is off. A check fails when Flutter's private switch is gone. Start from Task 17's code.
+- [ ] **49b. `app` — Which of Apollo's windows is open** `[U]` `[A]` `[M]`
+  Dart knows for each window whether it is open and has the focus, instead of taking it from the whole app's state. Replies are read only where they are seen, recordings stop, and nothing freezes or loses typed text while another window is open. This replaces what Task 60 did for one window. Shared places: `chat_visibility`, `notice_host`, `voice_button`, `voice_memo`, `video_preview`, `inbox_screen` and `app.dart`. Nothing changes on a phone.
+- [ ] **49c. `chat` — Several chats on the screen** `[U]` `[A]`
+  The plugin streams to one visible chat for each device, so a second window would only show “Thinking” until the answer is complete. App and plugin learn to name all chats that are on the screen.
+- [ ] **49d. `desktop` — Draw only what changed** `[M]`
+  A moving Pip doesn't redraw Apollo's window or the sheet, also while you type there. Start from Task 17's code.
 - [ ] **50. `desktop/data` — Floating window on the Mac** `[M]`
   Transparent, above other apps, and never takes the focus unless it is asked to. Start from Task 16's code, which also found the right level: above the Dock, the menu bar and full-screen apps.
 - [ ] **51. `desktop/data` — Clicks beside Pip** `[M]`
@@ -379,7 +388,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 - [ ] **69. `assistant` — Chats with a mouse** `[M]`
   The row, all chats and the Inbox with hover, scrolling and dragging a chat or Pip onto the X.
 - [ ] **70. `assistant` — Files and screenshots** `[M]`
-  Choose, drop and paste files. **Screenshot** takes a picture without Apollo in it.
+  Choose, drop and paste files. They land in the window they were dropped on, and dialogs open at the sheet. **Screenshot** takes a picture without Apollo in it. Videos also play while Apollo's own window is closed. In Task 17, all of this went to Apollo's window.
 - [ ] **71. `assistant` — When Apollo itself is in front** `[M]`
   The shortcut and Pip open the sheet over Apollo too, instead of a new chat in Apollo. The button with two arrows opens the same chat in Apollo and closes the sheet. **Open in Live** starts a call without leaving Apollo.
 - [ ] **72. `assistant` — The sheet over Apollo on Android** `[A]`
@@ -527,15 +536,15 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | --- | --- |
 | 1 | 1, 2, 4, 8, 9, 57, 60, 100 |
 | 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 101 |
-| 3 | 11, 18, 19, 22, 42, 59, 75, 77, 80 |
-| 4 | 12, 20, 21, 23, 24, 43, 78, 79, 108 |
-| 5 | 25, 26, 27, 34, 35, 49, 92, 102 |
-| 6 | 33, 36, 44, 45, 50, 61, 81, 93, 94, 103, 104, 105, 106 |
-| 7 | 37, 46, 51, 52, 62, 63, 64, 95, 97, 107 |
-| 8 | 38, 39, 76, 96 |
+| 3 | 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 75, 77, 80 |
+| 4 | 12, 20, 21, 23, 24, 43, 49a, 50, 61, 78, 79, 108 |
+| 5 | 25, 26, 27, 34, 35, 51, 52, 62, 63, 64, 92, 102 |
+| 6 | 33, 36, 44, 45, 76, 81, 93, 94, 103, 104, 105, 106 |
+| 7 | 37, 46, 95, 97, 107 |
+| 8 | 38, 39, 96 |
 | 9 | 40, 47, 98, 99 |
 | 10 | 41, 53, 109, 110, 111, 113 |
-| 11 | 48, 54 |
+| 11 | 48, 49d, 54 |
 | 12 | 55, 56, 65 |
 | 13 | 66, 69, 71, 74, 82, 112 |
 | 14 | 67, 68, 70, 83, 84 |
@@ -571,7 +580,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 18: 7
 - 19: 5, 6
 - 20: 11, 13
-- 21: 14, 15, 16, 17, 18, 19
+- 21: 18, 19
 - 22: 14
 - 23: 22
 - 24: 22
@@ -594,11 +603,15 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 46: 43, 45
 - 47: 38, 46
 - 48: 41, 47
-- 49: 21
+- 49: 16, 17
+- 49a: 49, 58
+- 49b: 17, 58, 60
+- 49c: 17
+- 49d: 49a, 53
 - 50: 49
 - 51: 50
 - 52: 50
-- 53: 40, 46, 50
+- 53: 40, 46, 49a, 50
 - 54: 51, 53
 - 55: 52, 54
 - 56: 54
@@ -606,13 +619,13 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 58: 57
 - 59: 6
 - 60: nothing
-- 61: 49, 58, 60
+- 61: 49, 49b, 58
 - 62: 61
 - 63: 61
-- 64: 50, 58
+- 64: 49a, 49b, 50, 58
 - 65: 54, 62, 64
 - 66: 65
-- 67: 66
+- 67: 49c, 66
 - 68: 59, 66
 - 69: 65
 - 70: 66
@@ -661,7 +674,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 113: 99, 107
 - 114: 84, 101, 105, 106, 109, 110, 111, 112, 113
 - 115: 20, 114
-- 116: 44, 48, 63, 67, 68, 69, 71, 76, 88, 89, 91, 114
+- 116: 44, 48, 49d, 63, 67, 68, 69, 71, 76, 88, 89, 91, 114
 - 117: 48, 68, 73, 75, 78, 81, 98, 101
 - 118: 116
 - 119: 116
@@ -686,3 +699,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Task 16: Pip's window works on the Mac as two windows, without permissions. His processor time still has to be measured on a quiet Mac.
 - **2027-01-01.** Old and new Pip are measured in turns instead of against old numbers, because the Mac is rarely quiet.
 - **2027-01-01.** Task 14: one Kotlin module works for Android, Mac and Windows. Tasks 28 to 32 became part of 27, and the module no longer waits for the other experiments, because their results can't change it.
+- **2027-01-01.** Task 17: three windows of one app work on the Mac, and will on Windows. It also showed what breaks: streaming to two chats, freezing when a window closes, typing, VoiceOver, dropped files and drawing too much. Tasks 49a to 49d are new, and 49 no longer waits for the remaining experiments.
