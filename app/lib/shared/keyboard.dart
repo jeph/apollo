@@ -22,6 +22,13 @@ SingleActivator appShortcut(LogicalKeyboardKey key, {bool shift = false}) =>
       includeRepeats: false,
     );
 
+SingleActivator get settingsShortcut => appShortcut(LogicalKeyboardKey.comma);
+
+const backShortcut = SingleActivator(
+  LogicalKeyboardKey.escape,
+  includeRepeats: false,
+);
+
 /// Whether an input method still needs the next key to finish its text.
 /// Android's input methods take the keys they need before Apollo sees them, and
 /// mark ordinary words as composing.

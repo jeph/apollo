@@ -1,6 +1,5 @@
 import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/shared/keyboard.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shows a page of the settings, and the pages it opens, in one dialog.
@@ -19,9 +18,8 @@ class _SettingsDialogState() extends State<SettingsDialog> {
   @override
   Widget build(BuildContext context) => KeyboardShortcuts(
     bindings: {
-      appShortcut(LogicalKeyboardKey.comma): _closeSettings,
-      const SingleActivator(LogicalKeyboardKey.escape): () =>
-          popSettingsPage(_pages.currentState!),
+      settingsShortcut: _closeSettings,
+      backShortcut: () => popSettingsPage(_pages.currentState!),
     },
     child: Dialog(
       insetPadding: const EdgeInsets.all(22),

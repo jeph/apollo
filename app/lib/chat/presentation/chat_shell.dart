@@ -13,6 +13,7 @@ import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_page_content.dart';
+import 'package:apollo/chat/presentation/chat_shortcuts.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
 import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
@@ -31,7 +32,6 @@ import 'package:apollo/shared/keyboard.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransition;
 import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform;
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const ChatShell({
@@ -54,17 +54,6 @@ class const ChatShell({
 class _ChatShellState()
     extends State<ChatShell>
     with WidgetsBindingObserver, WindowStateObserver {
-  static const List<LogicalKeyboardKey> _recentChatKeys = [
-    LogicalKeyboardKey.digit1,
-    LogicalKeyboardKey.digit2,
-    LogicalKeyboardKey.digit3,
-    LogicalKeyboardKey.digit4,
-    LogicalKeyboardKey.digit5,
-    LogicalKeyboardKey.digit6,
-    LogicalKeyboardKey.digit7,
-    LogicalKeyboardKey.digit8,
-    LogicalKeyboardKey.digit9,
-  ];
   final _searchFocus = FocusNode();
   final _selection = ConversationSelection();
   final _composerFocus = <ChatPage, FocusNode>{};
@@ -481,41 +470,22 @@ class _ChatShellState()
 
   Map<ShortcutActivator, VoidCallback> _shortcuts() {
     final controller = widget.chatController;
-    void startChat() => _selectPage(controller.startNewConversation);
-    void next() => _cycle(1);
-    void previous() => _cycle(-1);
-    return {
-      appShortcut(LogicalKeyboardKey.keyL): _focusSearch,
-      appShortcut(LogicalKeyboardKey.keyK): _toggleList,
-      appShortcut(LogicalKeyboardKey.keyT): startChat,
-      appShortcut(LogicalKeyboardKey.digit0): () =>
-          _selectPage(controller.openInbox),
-      for (final (index, key) in _recentChatKeys.indexed)
-        appShortcut(key): () => _openRecentChat(index),
-      if (usesCommandKey) ...{
-        // Apple platforms can report the shifted or the unshifted character.
-        appShortcut(LogicalKeyboardKey.bracketRight, shift: true): next,
-        appShortcut(LogicalKeyboardKey.braceRight, shift: true): next,
-        appShortcut(LogicalKeyboardKey.bracketLeft, shift: true): previous,
-        appShortcut(LogicalKeyboardKey.braceLeft, shift: true): previous,
-      } else ...{
-        appShortcut(LogicalKeyboardKey.keyF): _focusSearch,
-        appShortcut(LogicalKeyboardKey.keyN): startChat,
-        appShortcut(LogicalKeyboardKey.tab): next,
-        appShortcut(LogicalKeyboardKey.tab, shift: true): previous,
-      },
-      appShortcut(LogicalKeyboardKey.comma): () => _openSettings(context),
-      const SingleActivator(
-        LogicalKeyboardKey.escape,
-        includeRepeats: false,
-      ): () {
+    return chatShortcuts(
+      search: _focusSearch,
+      toggleList: _toggleList,
+      startChat: () => _selectPage(controller.startNewConversation),
+      openInbox: () => _selectPage(controller.openInbox),
+      openRecentChat: _openRecentChat,
+      move: _cycle,
+      openSettings: () => _openSettings(context),
+      goBack: () {
         if (_listDismissible) {
           _closeList();
         } else if (_searchFocus.hasFocus) {
           _focusComposer();
         }
       },
-    };
+    );
   }
 
   void _openConversations(BuildContext context, {bool animated = true}) {
@@ -615,10 +585,7 @@ class _ChatShellState()
     Widget page(BuildContext routeContext) {
       void close() => Navigator.of(routeContext).pop();
       return KeyboardShortcuts(
-        bindings: {
-          appShortcut(LogicalKeyboardKey.comma): close,
-          const SingleActivator(LogicalKeyboardKey.escape): close,
-        },
+        bindings: {settingsShortcut: close, backShortcut: close},
         child: settings(routeContext),
       );
     }
