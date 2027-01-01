@@ -351,6 +351,14 @@ class MacRecordCommand:
 
 
 @dataclasses.dataclass(frozen=True)
+class MacPairCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    app: str
+    stack_id: str
+
+
+@dataclasses.dataclass(frozen=True)
 class MacPressCommand:
     compose_file: pathlib.Path | None
     task_id: str
@@ -461,6 +469,7 @@ MacCommand = (
     MacUpCommand
     | MacInstallCommand
     | MacRunCommand
+    | MacPairCommand
     | MacShotCommand
     | MacRecordCommand
     | MacDownCommand
@@ -668,13 +677,23 @@ def _build_mac_subcommands(
         help="Leave permissions such as the microphone as they are.",
     )
 
-    run_parser = add_action("run", "Open an installed app, after quitting it.")
-    run_parser.add_argument(
-        "--app",
-        type=_app_name,
-        default=mac_domain.DEFAULT_APP,
-        help=f"Name of the installed app (default: {mac_domain.DEFAULT_APP}).",
+    def add_app_option(action_parser: argparse.ArgumentParser) -> None:
+        action_parser.add_argument(
+            "--app",
+            type=_app_name,
+            default=mac_domain.DEFAULT_APP,
+            help=f"Name of the installed app (default: {mac_domain.DEFAULT_APP}).",
+        )
+
+    pair_parser = add_action("pair", "Pair an installed app with a stack.")
+    add_app_option(pair_parser)
+    pair_parser.add_argument(
+        "--stack",
+        help="Task whose stack to pair with (default: the VM's own task).",
     )
+
+    run_parser = add_action("run", "Open an installed app, after quitting it.")
+    add_app_option(run_parser)
     run_parser.add_argument(
         "--env",
         dest="environment",
@@ -1308,6 +1327,10 @@ def _parse_mac_command(namespace: argparse.Namespace) -> MacCommand:
                 tuple(namespace.arguments),
             )
             command = MacRunCommand(compose_file, task_id, start)
+        case "pair":
+            command = MacPairCommand(
+                compose_file, task_id, namespace.app, namespace.stack or task_id
+            )
         case "shot":
             command = MacShotCommand(compose_file, task_id, namespace.output)
         case "record":

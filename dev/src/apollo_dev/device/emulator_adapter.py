@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 
     from apollo_dev.device import android_sdk
 
+HOST_SEEN_FROM_EMULATOR = "10.0.2.2"
 _CONSOLE_PORTS = range(5554, 5682, 2)
 _GRPC_OFFSET = 3000
 _HARDWARE_PROFILE = "pixel_9"

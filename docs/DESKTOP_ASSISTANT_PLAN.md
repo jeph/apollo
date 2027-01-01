@@ -237,7 +237,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   macOS ties permissions to an app's signature, so test builds need the same test identity every time. Find out which permissions can be given in the VM without clicking, and script the clicks for the rest: microphone, screen recording and control of the computer. Never uses the release certificate.
 - [x] **6. `dev` — Keys, pointer and windows in the VM** `[T]`
   `apollo-dev mac press|click|drag|windows`, so that a proof can use shortcuts, drag Pip and list what floats over other apps.
-- [ ] **7. `dev` — Pair the VM with a stack** `[T]`
+- [x] **7. `dev` — Pair the VM with a stack** `[T]`
   The app in the VM pairs with the task's stack on the host, chats, and reaches the fake voice's media ports.
 - [x] **8. `dev/fake-voice` — Recordings of real Skydive sessions** `[T]`
   Choose sessions from `~/Developer/skydive-experiment-results` that cover every command seen so far, and keep their messages as test data. This repository is public, so remove everything private and check each file by hand. Costs no allowance.

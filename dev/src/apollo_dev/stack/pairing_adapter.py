@@ -1,15 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pydantic
 
-from apollo_dev.device import domain
-
-if TYPE_CHECKING:
-    from apollo_dev.stack import domain as stack_domain
-
-_HOST_SEEN_FROM_EMULATOR = "10.0.2.2"
+from apollo_dev.stack import domain
 
 
 class _PairingSessionDto(pydantic.BaseModel):
@@ -25,12 +18,13 @@ class _PairedDevicesDto(pydantic.BaseModel):
 
 
 class StackPairingHost:
-    def __init__(self, stack: stack_domain.StackController) -> None:
+    def __init__(self, stack: domain.StackController, host: str) -> None:
         self._stack = stack
+        self._host = host
 
     def issue_code(self, task_id: str) -> str:
         port = self._stack.info(task_id).endpoints.relay_port
-        relay_url = f"ws://{_HOST_SEEN_FROM_EMULATOR}:{port}"
+        relay_url = f"ws://{self._host}:{port}"
         output = self._stack.read_hermes(
             task_id,
             (
@@ -60,4 +54,4 @@ def _decode[Dto: pydantic.BaseModel](dto: type[Dto], output: str) -> Dto:
             ".".join(map(str, item["loc"])) or item["type"] for item in error.errors()
         )
         msg = f"Hermes answered something unexpected: {fields}"
-        raise domain.DeviceError(msg) from error
+        raise domain.CommandFailedError(msg) from error

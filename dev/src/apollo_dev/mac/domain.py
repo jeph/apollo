@@ -20,6 +20,11 @@ DEFAULT_DRAG_SECONDS = 0.5
 MAX_DRAG_SECONDS = 60.0
 SLOT_TIMEOUT_SECONDS = 3600.0
 BOOT_TIMEOUT_SECONDS = 600.0
+PAIRING_TIMEOUT_SECONDS = 90.0
+WINDOW_TIMEOUT_SECONDS = 60.0
+_SETTLE_SECONDS = 3.0
+_PAIRING_RETRY_SECONDS = 30.0
+_PAIRING_KEYS = ("cmd+a", "cmd+v", "return")
 _SLOT_POLL_SECONDS = 3.0
 _BOOT_POLL_SECONDS = 1.0
 
@@ -155,6 +160,19 @@ class ListedWindows:
 
 
 @dataclasses.dataclass(frozen=True)
+class StackPorts:
+    tcp: tuple[int, ...]
+    udp: tuple[int, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class PairedMac:
+    task_id: str
+    vm: str
+    device_id: str
+
+
+@dataclasses.dataclass(frozen=True)
 class MacRemoved:
     task_id: str
     status: str
@@ -170,6 +188,8 @@ class Machines(Protocol):
     def reserve(self, vm: str) -> AbstractContextManager[None]: ...
 
     def state(self, vm: str) -> VmState: ...
+
+    def address(self, vm: str) -> str: ...
 
     def clone(self, vm: str) -> None: ...
 
@@ -197,11 +217,23 @@ class Guest(Protocol):
 
     def press(self, vm: str, chord: keys.Chord) -> None: ...
 
+    def copy_text(self, vm: str, text: str) -> None: ...
+
+    def forget_pairing(self, vm: str, app: str) -> None: ...
+
     def click(self, vm: str, click: Click) -> None: ...
 
     def drag(self, vm: str, drag: Drag) -> None: ...
 
     def read_screen(self, vm: str) -> Screen: ...
+
+
+class Bridges(Protocol):
+    def connect(self, vm: str, address: str, ports: StackPorts) -> None: ...
+
+
+class Stack(stack_domain.PairingHost, Protocol):
+    def ports(self, task_id: str) -> StackPorts: ...
 
 
 class Clock(Protocol):
@@ -218,6 +250,8 @@ def vm_name(task_id: str) -> str:
 class MacPorts:
     machines: Machines
     guest: Guest
+    bridges: Bridges
+    stack: Stack
     clock: Clock
     report: Callable[[str], None]
 
@@ -226,6 +260,8 @@ class MacController:
     def __init__(self, ports: MacPorts) -> None:
         self._machines = ports.machines
         self._guest = ports.guest
+        self._bridges = ports.bridges
+        self._stack = ports.stack
         self._clock = ports.clock
         self._report = ports.report
 
@@ -277,6 +313,22 @@ class MacController:
         self._guest.record_video(vm, output, seconds)
         return SavedFile(task_id, vm, str(output))
 
+    def pair(self, task_id: str, app: str, stack_id: str) -> PairedMac:
+        vm = self._find(task_id)
+        known = self._stack.paired_device_ids(stack_id)
+        self._bridges.connect(
+            vm, self._machines.address(vm), self._stack.ports(stack_id)
+        )
+        self._guest.forget_pairing(vm, app)
+        started = self._guest.open_app(vm, AppStart(app, {}, ()))
+        self._wait_for_window(vm, started)
+        self._guest.copy_text(vm, self._stack.issue_code(stack_id))
+        try:
+            device_id = self._enter_code(vm, stack_id, known)
+        finally:
+            self._guest.copy_text(vm, "")
+        return PairedMac(task_id, vm, device_id)
+
     def press(self, task_id: str, shortcut: str) -> Pressed:
         chord = keys.parse_chord(shortcut)
         vm = self._find(task_id)
@@ -318,6 +370,36 @@ class MacController:
             )
             raise MacError(msg)
         return vm
+
+    def _wait_for_window(self, vm: str, started: StartedApp) -> None:
+        deadline = self._clock.now() + WINDOW_TIMEOUT_SECONDS
+        while True:
+            windows = self._guest.read_screen(vm).windows
+            if any(window.pid == started.pid for window in windows):
+                break
+            if self._clock.now() >= deadline:
+                msg = f"The app showed no window within {WINDOW_TIMEOUT_SECONDS:.0f} s."
+                raise MacError(msg)
+            self._clock.sleep(_BOOT_POLL_SECONDS)
+        self._clock.sleep(_SETTLE_SECONDS)
+
+    def _enter_code(self, vm: str, stack_id: str, known: frozenset[str]) -> str:
+        deadline = self._clock.now() + PAIRING_TIMEOUT_SECONDS
+        next_try = self._clock.now()
+        while self._clock.now() < deadline:
+            added = self._stack.paired_device_ids(stack_id) - known
+            if added:
+                return min(added)
+            if self._clock.now() >= next_try:
+                for shortcut in _PAIRING_KEYS:
+                    self._guest.press(vm, keys.parse_chord(shortcut))
+                next_try = self._clock.now() + _PAIRING_RETRY_SECONDS
+            self._clock.sleep(_BOOT_POLL_SECONDS)
+        msg = (
+            "Hermes did not see the app pair. It has to show its pairing screen. "
+            "Look at it with 'mac shot'."
+        )
+        raise MacError(msg)
 
     def _boot(self, vm: str) -> None:
         deadline = self._clock.now() + SLOT_TIMEOUT_SECONDS

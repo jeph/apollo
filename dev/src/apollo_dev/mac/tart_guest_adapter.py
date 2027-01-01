@@ -97,6 +97,12 @@ class TartGuest:
     def press(self, vm: str, chord: keys.Chord) -> None:
         self._run_script(vm, "press_keys.js", str(chord.key_code), *chord.modifiers)
 
+    def copy_text(self, vm: str, text: str) -> None:
+        self._run_script(vm, "copy_text.sh", text)
+
+    def forget_pairing(self, vm: str, app: str) -> None:
+        self._run_script(vm, "forget_pairing.sh", app)
+
     def click(self, vm: str, click: domain.Click) -> None:
         self._run_script(
             vm,

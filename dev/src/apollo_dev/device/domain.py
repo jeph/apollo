@@ -137,12 +137,6 @@ class Clipboard(Protocol):
     def write(self, emulator: Emulator, text: str) -> None: ...
 
 
-class PairingHost(Protocol):
-    def issue_code(self, task_id: str) -> str: ...
-
-    def paired_device_ids(self, task_id: str) -> frozenset[str]: ...
-
-
 class Clock(Protocol):
     def now(self) -> float: ...
 
@@ -180,7 +174,7 @@ class DevicePorts:
     emulators: Emulators
     driver: DeviceDriver
     clipboard: Clipboard
-    pairing: PairingHost
+    pairing: stack_domain.PairingHost
     clock: Clock
 
 

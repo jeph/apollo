@@ -6,14 +6,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from apollo_dev.mac import domain
+from apollo_dev.mac import domain, keys
 from apollo_dev.stack import domain as stack_domain
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Generator
-
-    from apollo_dev.mac import keys
 
 
 class FakeClock:
@@ -51,6 +49,10 @@ class FakeMachines:
     def state(self, vm: str) -> domain.VmState:
         return self.states.get(vm, domain.VmState.MISSING)
 
+    def address(self, vm: str) -> str:
+        del vm
+        return "192.168.64.7"
+
     def clone(self, vm: str) -> None:
         self.states[vm] = domain.VmState.STOPPED
 
@@ -69,12 +71,47 @@ class FakeMachines:
         self.remove(vm)
 
 
+def _window(pid: int) -> domain.Window:
+    return domain.Window(7, "Apollo Dev", pid, "", 0, 1.0, 0, 34, 1024, 662)
+
+
+class FakeBridges:
+    def __init__(self) -> None:
+        self.connected: dict[tuple[str, str], domain.StackPorts] = {}
+
+    def connect(self, vm: str, address: str, ports: domain.StackPorts) -> None:
+        self.connected[vm, address] = ports
+
+
+class FakeStack:
+    def __init__(self, guest: FakeGuest) -> None:
+        self._guest = guest
+        self.accepted_try = 1
+
+    def ports(self, task_id: str) -> domain.StackPorts:
+        del task_id
+        return domain.StackPorts((8080,), (40_000, 40_001))
+
+    def issue_code(self, task_id: str) -> str:
+        return f"code for {task_id}"
+
+    def paired_device_ids(self, task_id: str) -> frozenset[str]:
+        entered = self._guest.entered.count(f"code for {task_id}")
+        new = {"new-mac"} if entered >= self.accepted_try else set()
+        return frozenset({"known", *new})
+
+
 class FakeGuest:
     def __init__(self, machines: FakeMachines) -> None:
         self._machines = machines
         self.ever_shows_desktop = True
         self.failure: BaseException | None = None
         self.granted: list[tuple[str, str]] = []
+        self.clipboard = ""
+        self.entered: list[str] = []
+        self.chat: list[str] = []
+        self.is_paired = False
+        self.windows = (_window(pid=321),)
 
     def has_desktop(self, vm: str) -> bool:
         is_running = self._machines.state(vm) is domain.VmState.RUNNING
@@ -104,7 +141,17 @@ class FakeGuest:
         output.write_bytes(b"video" * seconds)
 
     def press(self, vm: str, chord: keys.Chord) -> None:
-        del vm, chord
+        del vm
+        if chord == keys.parse_chord("return"):
+            (self.chat if self.is_paired else self.entered).append(self.clipboard)
+
+    def forget_pairing(self, vm: str, app: str) -> None:
+        del vm, app
+        self.is_paired = False
+
+    def copy_text(self, vm: str, text: str) -> None:
+        del vm
+        self.clipboard = text
 
     def click(self, vm: str, click: domain.Click) -> None:
         del vm, click
@@ -114,17 +161,26 @@ class FakeGuest:
 
     def read_screen(self, vm: str) -> domain.Screen:
         del vm
-        return domain.Screen("Finder", ())
+        return domain.Screen("Finder", self.windows)
 
 
 class Setup:
     def __init__(self, *outcomes: domain.LaunchState) -> None:
         self.machines = FakeMachines(*outcomes)
         self.guest = FakeGuest(self.machines)
+        self.bridges = FakeBridges()
+        self.stack = FakeStack(self.guest)
         self.clock = FakeClock()
         self.reports: list[str] = []
         self.macs = domain.MacController(
-            domain.MacPorts(self.machines, self.guest, self.clock, self.reports.append)
+            domain.MacPorts(
+                self.machines,
+                self.guest,
+                self.bridges,
+                self.stack,
+                self.clock,
+                self.reports.append,
+            )
         )
 
 
@@ -253,6 +309,58 @@ class TestUsingAVm:
 
         with pytest.raises(stack_domain.InvalidArgumentError, match="Drag for 0 to 60"):
             Setup().macs.drag("demo", drag)
+
+
+class TestPair:
+    def test_should_connect_the_stack_and_enter_its_code(self) -> None:
+        setup = Setup()
+        setup.macs.up("demo")
+
+        paired = setup.macs.pair("demo", "Apollo Dev.app", "chat")
+
+        assert paired == domain.PairedMac("demo", "apollo-demo", "new-mac")
+        assert setup.bridges.connected == {
+            ("apollo-demo", "192.168.64.7"): domain.StackPorts(
+                (8080,), (40_000, 40_001)
+            )
+        }
+        assert setup.guest.clipboard == ""
+
+    def test_should_pair_an_app_again_that_is_already_paired(self) -> None:
+        setup = Setup()
+        setup.guest.is_paired = True
+        setup.macs.up("demo")
+
+        setup.macs.pair("demo", "Apollo Dev.app", "demo")
+
+        assert setup.guest.chat == []
+
+    def test_should_enter_the_code_again_when_the_app_was_too_busy(self) -> None:
+        setup = Setup()
+        setup.stack.accepted_try = 2
+        setup.macs.up("demo")
+
+        assert setup.macs.pair("demo", "Apollo Dev.app", "demo").device_id == "new-mac"
+
+    def test_should_give_up_without_leaving_the_code_on_the_clipboard(self) -> None:
+        setup = Setup()
+        setup.stack.accepted_try = 99
+        setup.macs.up("demo")
+
+        with pytest.raises(domain.MacError, match="did not see the app pair"):
+            setup.macs.pair("demo", "Apollo Dev.app", "demo")
+
+        assert setup.guest.clipboard == ""
+
+    def test_should_say_when_the_app_shows_no_window(self) -> None:
+        setup = Setup()
+        setup.guest.windows = (_window(pid=5),)
+        setup.macs.up("demo")
+
+        with pytest.raises(domain.MacError, match="no window within 60 s"):
+            setup.macs.pair("demo", "Apollo Dev.app", "demo")
+
+        assert setup.guest.entered == []
 
 
 class TestDown:

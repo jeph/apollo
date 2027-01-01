@@ -190,6 +190,12 @@ class VoiceHealthChecker(Protocol):
     def check_health(self, fake_voice_url: str) -> VoiceHealthSummary: ...
 
 
+class PairingHost(Protocol):
+    def issue_code(self, task_id: str) -> str: ...
+
+    def paired_device_ids(self, task_id: str) -> frozenset[str]: ...
+
+
 class MediaPortPicker(Protocol):
     def pick(self, project: str) -> range: ...
 
@@ -219,6 +225,13 @@ class StackController:
 
     def resolve_url(self, task_id: str, service: ReachableService) -> str:
         return self._resolve(project_name(task_id), service).http_url
+
+    def media_ports(self, task_id: str) -> range:
+        ports = self._compose.media_ports(project_name(task_id))
+        if ports is None:
+            msg = f"The stack {task_id!r} has no fake voice running."
+            raise EndpointResolutionError(msg)
+        return ports
 
     def info(self, task_id: str) -> StackInfo:
         project = project_name(task_id)

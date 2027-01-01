@@ -19,7 +19,6 @@ from apollo_dev.device import (
     adb_adapter,
     android_sdk,
     emulator_adapter,
-    hermes_pairing_adapter,
 )
 from apollo_dev.device import domain as device_domain
 from apollo_dev.fakes import domain as fakes_domain
@@ -29,8 +28,14 @@ from apollo_dev.live_scenes import hermes_adapter, stage
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
+from apollo_dev.mac import (
+    bridge_adapter,
+    stack_adapter,
+    tart_guest_adapter,
+    tart_machines_adapter,
+    vm_files,
+)
 from apollo_dev.mac import domain as mac_domain
-from apollo_dev.mac import tart_guest_adapter, tart_machines_adapter, vm_files
 from apollo_dev.pip import (
     pictures_android_adapter,
     pictures_domain,
@@ -45,6 +50,7 @@ from apollo_dev.skydive import http_adapter as skydive_http_adapter
 from apollo_dev.stack import (
     compose_adapter,
     media_ports_adapter,
+    pairing_adapter,
     relay_http_adapter,
 )
 from apollo_dev.stack import domain as stack_domain
@@ -344,6 +350,8 @@ class CliApp:
                 )
             case parser.MacRunCommand(start=start):
                 result = macs.run(task_id, start)
+            case parser.MacPairCommand(app=app, stack_id=stack_id):
+                result = macs.pair(task_id, app, stack_id)
             case parser.MacShotCommand(output=output):
                 result = macs.shot(task_id, output)
             case parser.MacRecordCommand(output=output, seconds=seconds):
@@ -515,18 +523,24 @@ def _device_controller(
             emulators=emulator_adapter.LocalEmulators(sdk),
             driver=adb_adapter.AdbDriver(sdk.adb),
             clipboard=clipboard.EmulatorClipboard(sdk),
-            pairing=hermes_pairing_adapter.StackPairingHost(stack),
+            pairing=pairing_adapter.StackPairingHost(
+                stack, emulator_adapter.HOST_SEEN_FROM_EMULATOR
+            ),
             clock=clock_adapter.SystemClock(),
         )
     )
 
 
-def _mac_controller(err: TextIO) -> mac_domain.MacController:
+def _mac_controller(
+    stack: stack_domain.StackController, err: TextIO
+) -> mac_domain.MacController:
     files = vm_files.VmFiles(pathlib.Path.home() / "Library/Caches/apollo-dev/mac")
     return mac_domain.MacController(
         mac_domain.MacPorts(
             machines=tart_machines_adapter.TartMachines(_TART, files),
             guest=tart_guest_adapter.TartGuest(_TART, files),
+            bridges=bridge_adapter.ProcessBridges(files),
+            stack=stack_adapter.VmStack(stack, bridge_adapter.HOST_SEEN_FROM_VM),
             clock=clock_adapter.SystemClock(),
             report=lambda line: print(line, file=err, flush=True),
         )
@@ -621,7 +635,7 @@ def run_cli(
             controllers=Controllers(
                 stack=stack_controller,
                 create_device=lambda: _device_controller(stack_controller),
-                create_mac=lambda: _mac_controller(err_stream),
+                create_mac=lambda: _mac_controller(stack_controller, err_stream),
                 create_llm=create_llm_client,
                 create_voice=create_voice_client,
                 create_skydive=create_skydive_client,

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from apollo_dev.device import domain, hermes_pairing_adapter
 from apollo_dev.stack import domain as stack_domain
+from apollo_dev.stack import pairing_adapter
 
 
 class FakeStack(stack_domain.StackController):
@@ -23,12 +23,12 @@ class FakeStack(stack_domain.StackController):
 
 
 class TestStackPairingHost:
-    def test_should_issue_a_code_for_the_relay_as_the_emulator_reaches_it(
+    def test_should_issue_a_code_for_the_relay_as_the_device_reaches_it(
         self,
     ) -> None:
         stack = FakeStack('{"pairing_code": "apollo://pair?v=1", "ttl_seconds": 600}')
 
-        code = hermes_pairing_adapter.StackPairingHost(stack).issue_code("demo")
+        code = pairing_adapter.StackPairingHost(stack, "10.0.2.2").issue_code("demo")
 
         assert code == "apollo://pair?v=1"
         relay = "APOLLO_RELAY_URL=ws://10.0.2.2:32779"
@@ -39,15 +39,15 @@ class TestStackPairingHost:
     def test_should_list_the_paired_devices(self) -> None:
         stack = FakeStack('{"devices": [{"device_id": "a"}, {"device_id": "b"}]}')
 
-        host = hermes_pairing_adapter.StackPairingHost(stack)
+        host = pairing_adapter.StackPairingHost(stack, "10.0.2.2")
 
         assert host.paired_device_ids("demo") == {"a", "b"}
 
     def test_should_not_repeat_the_answer_when_it_is_unexpected(self) -> None:
         stack = FakeStack('{"code": "apollo://pair?psk=synthetic"}')
 
-        with pytest.raises(domain.DeviceError) as raised:
-            hermes_pairing_adapter.StackPairingHost(stack).issue_code("demo")
+        with pytest.raises(stack_domain.CommandFailedError) as raised:
+            pairing_adapter.StackPairingHost(stack, "10.0.2.2").issue_code("demo")
 
         assert str(raised.value) == (
             "Hermes answered something unexpected: pairing_code"

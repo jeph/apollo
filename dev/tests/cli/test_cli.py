@@ -944,6 +944,14 @@ class TestMacArguments:
                     ),
                 ),
             ),
+            (
+                ["pair", "demo"],
+                parser.MacPairCommand(None, "demo", "Apollo Dev.app", "demo"),
+            ),
+            (
+                ["pair", "demo", "--stack", "other"],
+                parser.MacPairCommand(None, "demo", "Apollo Dev.app", "other"),
+            ),
             (["windows", "demo"], parser.MacWindowsCommand(None, "demo")),
             (["down", "demo"], parser.MacDownCommand(None, "demo")),
         ],

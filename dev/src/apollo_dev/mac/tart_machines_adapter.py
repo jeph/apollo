@@ -121,6 +121,13 @@ class TartMachines:
         msg = f"tart get failed for {vm!r}: {failure}"
         raise domain.MacError(msg)
 
+    def address(self, vm: str) -> str:
+        completed = self._run("ip", vm)
+        if completed.returncode != 0:
+            msg = f"tart ip failed for {vm!r}: {commands.failure_text(completed)}"
+            raise domain.MacError(msg)
+        return completed.stdout.decode().strip()
+
     def clone(self, vm: str) -> None:
         completed = self._run(
             "clone", BASE_IMAGE, vm, timeout_seconds=_DOWNLOAD_SECONDS

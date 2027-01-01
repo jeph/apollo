@@ -22,11 +22,18 @@ class VmFiles:
         inbox.mkdir(exist_ok=True)
         return inbox
 
+    def bridge_plan(self, vm: str) -> pathlib.Path:
+        return self._in_root(f"{vm}.bridge.json")
+
+    def bridge_log(self, vm: str) -> pathlib.Path:
+        return self._in_root(f"{vm}.bridge.log")
+
     def share_option(self, vm: str) -> str:
         return f"--dir={_SHARE_NAME}:{self.inbox(vm)}:ro"
 
     def remove(self, vm: str) -> None:
-        self.log(vm).unlink(missing_ok=True)
+        for file in (self.log(vm), self.bridge_plan(vm), self.bridge_log(vm)):
+            file.unlink(missing_ok=True)
         shutil.rmtree(self._in_root(f"{vm}.inbox"), ignore_errors=True)
 
     def _in_root(self, name: str) -> pathlib.Path:
