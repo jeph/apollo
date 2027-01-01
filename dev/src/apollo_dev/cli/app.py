@@ -40,6 +40,8 @@ from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
 from apollo_dev.real_voice import schemas as real_voice_schemas
 from apollo_dev.real_voice import ssh_adapter as real_voice_ssh_adapter
+from apollo_dev.skydive import domain as skydive_domain
+from apollo_dev.skydive import http_adapter as skydive_http_adapter
 from apollo_dev.stack import (
     compose_adapter,
     media_ports_adapter,
@@ -58,6 +60,7 @@ _EXIT_VALIDATION_ERROR = 2
 
 LlmClientFactory = Callable[[str], llm_domain.FakeLlmClient]
 VoiceClientFactory = Callable[[str], voice_domain.FakeVoiceClient]
+SkydiveClientFactory = Callable[[str], skydive_domain.FakeSkydiveClient]
 DeviceControllerFactory = Callable[[], device_domain.DeviceController]
 MacControllerFactory = Callable[[], mac_domain.MacController]
 RealVoiceServer = Callable[[parser.VoiceRealCommand, Callable[[int], None]], None]
@@ -158,14 +161,14 @@ def resolve_queue_replies(
     return (llm_schemas.parse_reply_fields(fields),)
 
 
-def resolve_voice_scripts(
-    options: parser.VoiceQueueOptions,
+def resolve_scripts(
+    options: parser.ScriptOptions,
     stdin: TextIO,
 ) -> tuple[Mapping[str, object], ...]:
     has_flags = bool(options.hears) or options.refuse is not None
     sources = (options.raw_json is not None, options.file_path is not None, has_flags)
     if sum(sources) != 1:
-        msg = "Provide exactly one of --json, --file or --hears/--refuse."
+        msg = "Provide exactly one of --json, --file or the flags for a simple script."
         raise parser.UsageError(msg)
     if options.raw_json is not None:
         return voice_schemas.parse_scripts_json(options.raw_json)
@@ -180,9 +183,9 @@ def resolve_voice_scripts(
     return (script,)
 
 
-def _save_recording(wav: bytes, output: pathlib.Path) -> None:
+def _save(content: bytes, output: pathlib.Path) -> None:
     try:
-        output.write_bytes(wav)
+        output.write_bytes(content)
     except OSError as error:
         msg = f"Failed to write {str(output)!r}: {error}"
         raise parser.UsageError(msg) from error
@@ -202,6 +205,7 @@ class Controllers:
     create_mac: MacControllerFactory
     create_llm: LlmClientFactory
     create_voice: VoiceClientFactory
+    create_skydive: SkydiveClientFactory
 
 
 class CliApp:
@@ -216,6 +220,7 @@ class CliApp:
         self._create_mac = controllers.create_mac
         self._llm_factory = controllers.create_llm
         self._voice_factory = controllers.create_voice
+        self._skydive_factory = controllers.create_skydive
         self._voice_runners = voice_runners
         self._streams = streams
 
@@ -236,6 +241,8 @@ class CliApp:
             code = self._handle_voice_cases(command)
         elif isinstance(command, parser.VoiceCommand):
             code = self._execute_voice(command)
+        elif isinstance(command, parser.SkydiveCommand):
+            code = self._execute_skydive(command)
         else:
             code = self._execute_llm(command)
         return code
@@ -364,7 +371,7 @@ class CliApp:
         if isinstance(command, parser.VoiceCheckCommand):
             client = self._resolve_voice_client(command.target)
             return self._write_json(client.queue_check(command.check))
-        scripts = resolve_voice_scripts(command.options, self._streams.stdin)
+        scripts = resolve_scripts(command.options, self._streams.stdin)
         client = self._resolve_voice_client(command.target)
         return self._write_json(client.queue_scripts(scripts))
 
@@ -393,8 +400,30 @@ class CliApp:
                 payload = voice_domain.choose_call(client.calls(), command.call_id)
             case parser.VoiceAudioCommand():
                 call = voice_domain.choose_call(client.calls(), command.call_id)
-                _save_recording(client.audio(call.id), command.output)
+                _save(client.audio(call.id), command.output)
                 payload = {"call_id": call.id, "output": str(command.output)}
+        return self._write_json(payload)
+
+    def _execute_skydive(self, command: parser.SkydiveCommand) -> int:
+        client = self._skydive_factory(self._resolve_url(command.target, "fake-voice"))
+        payload: object
+        match command:
+            case parser.SkydiveQueueCommand(options=options):
+                scripts = resolve_scripts(options, self._streams.stdin)
+                payload = client.queue_scripts(scripts)
+            case parser.SkydiveCueCommand():
+                payload = client.cue()
+            case parser.SkydiveResetCommand():
+                payload = client.reset()
+            case parser.SkydiveSessionsCommand():
+                sessions = client.sessions()
+                payload = {"sessions": [session.summarize() for session in sessions]}
+            case parser.SkydiveInspectCommand(session_id=session_id):
+                payload = skydive_domain.choose_session(client.sessions(), session_id)
+            case parser.SkydivePictureCommand(session_id=session_id, output=output):
+                session = skydive_domain.choose_session(client.sessions(), session_id)
+                _save(client.latest_picture(session.id), output)
+                payload = {"session_id": session.id, "output": str(output)}
         return self._write_json(payload)
 
     def _handle_voice_real(self, command: parser.VoiceRealCommand) -> int:
@@ -564,6 +593,9 @@ def run_cli(
         def create_voice_client(base_url: str) -> voice_domain.FakeVoiceClient:
             return voice_http_adapter.HttpFakeVoiceClient(base_url, http_client)
 
+        def create_skydive_client(base_url: str) -> skydive_domain.FakeSkydiveClient:
+            return skydive_http_adapter.HttpFakeSkydiveClient(base_url, http_client)
+
         app = CliApp(
             controllers=Controllers(
                 stack=stack_controller,
@@ -571,6 +603,7 @@ def run_cli(
                 create_mac=lambda: _mac_controller(err_stream),
                 create_llm=create_llm_client,
                 create_voice=create_voice_client,
+                create_skydive=create_skydive_client,
             ),
             voice_runners=_voice_runners(out_stream, err_stream),
             streams=Streams(stdin=in_stream, stdout=out_stream, stderr=err_stream),
@@ -595,6 +628,7 @@ def run_cli(
             mac_domain.MacError,
             fakes_domain.TransportError,
             voice_domain.UnknownCallError,
+            skydive_domain.UnknownSessionError,
         ) as error:
             err_stream.write(f"error: {error}\n")
             return _EXIT_RUNTIME_ERROR

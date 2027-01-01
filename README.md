@@ -439,7 +439,7 @@ uv run --project dev apollo-dev voice allowance my-task --used-percent 100
 uv run --project dev apollo-dev voice reset my-task
 ```
 
-At `100` percent, every call is refused as used up. Add `--resets-at` with a Unix time to choose when the allowance comes back. `reset` hangs up and forgets all scripts, calls, checks and the allowance. Pilot talks to a fake Skydive in the same server, so both commands apply to it too.
+At `100` percent, every call is refused as used up. Add `--resets-at` with a Unix time to choose when the allowance comes back. `reset` hangs up and forgets all scripts, calls, checks and the allowance. Both also apply to [Pilot](#script-a-pilot-session).
 
 `calls` lists the calls and the audio they received. `inspect` shows every message of one call in both directions, and `audio` saves what the microphone sent as a WAV file. Both use the latest call unless you pass `--call <id>`.
 
@@ -518,6 +518,66 @@ Without an entry, the voice does what real calls showed:
 - Texts above about 500 tokens are rejected, and a call that never sends audio expires after 30 seconds.
 
 To send a stack's calls somewhere else, export `APOLLO_LIVE_DEV_URL` before `stack up`. For a server on your Mac, use `http://host.docker.internal:<port>`.
+
+### Script a Pilot session
+
+Pilot's sessions in the stack go to a fake Skydive, which is part of `fake-voice`. Without a script, it takes the picture and the microphone and does nothing until you stop it. As with voice calls, queue one script per session, before it starts.
+
+```bash
+uv run --project dev apollo-dev skydive queue my-task --refuse not_signed_in
+uv run --project dev apollo-dev skydive queue my-task --file scripts.json
+uv run --project dev apollo-dev skydive sessions my-task
+uv run --project dev apollo-dev skydive inspect my-task
+uv run --project dev apollo-dev skydive picture my-task --output screen.png
+uv run --project dev apollo-dev skydive reset my-task
+```
+
+`sessions` shows for each session whether the pictures had the promised size and came in order, and what became of each command. `inspect` adds every message in both directions, and `picture` saves the latest picture. Both use the latest session unless you pass `--session <id>`. `reset` and the allowance are the same as for `voice`.
+
+```json
+{
+  "scripts": [
+    {
+      "steps": [
+        { "do": "wait_for_picture" },
+        {
+          "do": "order",
+          "commands": [
+            { "type": "computer.move", "x": { "absolute": 349 }, "y": { "absolute": 800 } },
+            { "type": "computer.click", "button": "left" }
+          ]
+        },
+        { "do": "wait_for_results" },
+        { "do": "wait_for_picture" },
+        { "do": "order", "commands": [{ "type": "computer.scroll", "dx": 0, "dy": 600 }] },
+        { "do": "call_tool", "name": "read_screen" },
+        { "do": "wait_for_results" },
+        { "do": "end" }
+      ]
+    }
+  ]
+}
+```
+
+| Step | Meaning |
+| --- | --- |
+| `wait_for_picture` | Wait for a picture that was taken `after` seconds from now or later (default `0.2`). Use it before a click when the screen has just moved, because Pilot refuses to click by an older picture |
+| `wait_for_input` | Wait for a text, such as the answer of Hermes. One that came earlier counts too, but each only once |
+| `wait_for_results` | Wait for the result of every command and tool call so far, except `computer.confirm`. Nobody reports that one when it was carried out, so use `wait` after it |
+| `wait_for_cue` | Wait for `skydive cue my-task`, so that your test decides when the session goes on |
+| `wait` | Wait for `seconds` |
+| `order` | Send `commands` in one batch. `"in_pieces": true` sends their texts bit by bit, as Skydive does with long ones |
+| `call_tool` | Call the tool `name` with `arguments` |
+| `send` | Send `message` as it is, for any other event |
+| `end` | Close the session with `reason` (default `expired`). Pilot also knows `client_closed` and shows any other as a lost connection |
+| `drop` | Vanish without a word, as when the network fails |
+
+`order` and `call_tool` also take:
+
+- `seen_ago`: how many seconds before the latest picture the one was taken that Skydive decided on (default `0`). `null` names no picture.
+- `delay`: seconds until it is sent, while the script goes on. So it arrives late, or after something that was decided later. What is still waiting when the session ends is never sent.
+
+Commands look as in the [recordings of real sessions](dev/fake-voice/recordings/skydive/README.md), which also say what the fake only assumes.
 
 ### Call the real voice
 

@@ -127,7 +127,7 @@ class VoiceHealthCommand:
 
 
 @dataclasses.dataclass(frozen=True)
-class VoiceQueueOptions:
+class ScriptOptions:
     raw_json: str | None = None
     file_path: str | None = None
     hears: tuple[str, ...] = ()
@@ -138,7 +138,7 @@ class VoiceQueueOptions:
 class VoiceQueueCommand:
     compose_file: pathlib.Path | None
     target: ServiceTarget
-    options: VoiceQueueOptions
+    options: ScriptOptions
 
 
 @dataclasses.dataclass(frozen=True)
@@ -192,6 +192,46 @@ class VoiceAudioCommand:
     compose_file: pathlib.Path | None
     target: ServiceTarget
     call_id: str | None
+    output: pathlib.Path
+
+
+@dataclasses.dataclass(frozen=True)
+class SkydiveQueueCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+    options: ScriptOptions
+
+
+@dataclasses.dataclass(frozen=True)
+class SkydiveCueCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
+class SkydiveResetCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
+class SkydiveSessionsCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+
+
+@dataclasses.dataclass(frozen=True)
+class SkydiveInspectCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+    session_id: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class SkydivePictureCommand:
+    compose_file: pathlib.Path | None
+    target: ServiceTarget
+    session_id: str | None
     output: pathlib.Path
 
 
@@ -366,6 +406,14 @@ VoiceCommand = (
     | VoiceInspectCommand
     | VoiceAudioCommand
 )
+SkydiveCommand = (
+    SkydiveQueueCommand
+    | SkydiveCueCommand
+    | SkydiveResetCommand
+    | SkydiveSessionsCommand
+    | SkydiveInspectCommand
+    | SkydivePictureCommand
+)
 DeviceCommand = (
     DeviceUpCommand
     | DeviceInstallCommand
@@ -395,6 +443,7 @@ ParsedCommand = (
     | VoiceCommand
     | VoiceRealCommand
     | VoiceCasesCommand
+    | SkydiveCommand
 )
 
 _TARGET_ONLY_VOICE_COMMANDS = {
@@ -403,6 +452,11 @@ _TARGET_ONLY_VOICE_COMMANDS = {
     "cue": VoiceCueCommand,
     "calls": VoiceCallsCommand,
     "checks": VoiceChecksCommand,
+}
+_TARGET_ONLY_SKYDIVE_COMMANDS = {
+    "cue": SkydiveCueCommand,
+    "reset": SkydiveResetCommand,
+    "sessions": SkydiveSessionsCommand,
 }
 
 
@@ -658,6 +712,57 @@ def _build_llm_subcommands(
     _add_target_args(reset_parser, "fake-llm")
 
 
+def _add_script_args(queue_parser: argparse.ArgumentParser, what: str) -> None:
+    queue_parser.add_argument(
+        "--json",
+        dest="raw_json",
+        default=None,
+        help='Raw JSON matching {"scripts": [...]}.',
+    )
+    queue_parser.add_argument(
+        "--file",
+        dest="file_path",
+        default=None,
+        help="Path to a JSON file matching {'scripts': [...]} (or '-' for stdin).",
+    )
+    queue_parser.add_argument(
+        "--refuse",
+        default=None,
+        help=f"Refuse the next {what} as 'used_up' or 'not_signed_in'.",
+    )
+
+
+def _build_skydive_subcommands(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    skydive_parser = subparsers.add_parser(
+        "skydive", help="Script and inspect Pilot's sessions with the fake Skydive."
+    )
+    skydive_sub = skydive_parser.add_subparsers(dest="skydive_action", required=True)
+
+    def add_action(name: str, summary: str) -> argparse.ArgumentParser:
+        action_parser = skydive_sub.add_parser(name, help=summary)
+        _add_target_args(action_parser, "fake-voice")
+        return action_parser
+
+    queue_parser = add_action("queue", "Queue one script per session.")
+    _add_script_args(queue_parser, "session")
+    add_action("cue", "Let the session go on past its next 'wait_for_cue' step.")
+    add_action("sessions", "List the sessions with their pictures and commands.")
+
+    inspect_parser = add_action("inspect", "Show everything about one session.")
+    picture_parser = add_action("picture", "Save the latest picture as PNG.")
+    for session_parser in (inspect_parser, picture_parser):
+        session_parser.add_argument(
+            "--session",
+            dest="session_id",
+            default=None,
+            help="Session ID from 'skydive sessions' (default: the latest session).",
+        )
+    picture_parser.add_argument("--output", type=pathlib.Path, required=True)
+    add_action("reset", "The same as 'voice reset', which also forgets Live's calls.")
+
+
 def _build_voice_subcommands(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
@@ -675,28 +780,12 @@ def _build_voice_subcommands(
     add_action("health", "Check fake-voice /health.")
 
     queue_parser = add_action("queue", "Queue one script per call.")
-    queue_parser.add_argument(
-        "--json",
-        dest="raw_json",
-        default=None,
-        help='Raw JSON matching {"scripts": [...]}.',
-    )
-    queue_parser.add_argument(
-        "--file",
-        dest="file_path",
-        default=None,
-        help="Path to a JSON file matching {'scripts': [...]} (or '-' for stdin).",
-    )
+    _add_script_args(queue_parser, "call")
     queue_parser.add_argument(
         "--hears",
         action="append",
         default=[],
         help="What the voice understands and hands over. Repeat for later requests.",
-    )
-    queue_parser.add_argument(
-        "--refuse",
-        default=None,
-        help="Refuse the next call as 'used_up' or 'not_signed_in'.",
     )
 
     check_parser = add_action(
@@ -901,6 +990,7 @@ def build_parser() -> argparse.ArgumentParser:
     _build_mac_subcommands(subparsers)
     _build_llm_subcommands(subparsers)
     _build_voice_subcommands(subparsers)
+    _build_skydive_subcommands(subparsers)
     _build_live_subcommands(subparsers)
     _build_pip_subcommands(subparsers)
     return parser
@@ -1115,6 +1205,33 @@ def _parse_llm_command(namespace: argparse.Namespace) -> LlmCommand:
     return LlmResetCommand(compose_file=compose_file, target=target)
 
 
+def _script_options(
+    namespace: argparse.Namespace, hears: tuple[str, ...] = ()
+) -> ScriptOptions:
+    return ScriptOptions(
+        raw_json=namespace.raw_json,
+        file_path=namespace.file_path,
+        hears=hears,
+        refuse=namespace.refuse,
+    )
+
+
+def _parse_skydive_command(namespace: argparse.Namespace) -> SkydiveCommand:
+    action = namespace.skydive_action
+    compose_file = namespace.compose_file
+    target = _extract_target(namespace)
+    if action in _TARGET_ONLY_SKYDIVE_COMMANDS:
+        command = _TARGET_ONLY_SKYDIVE_COMMANDS[action]
+        return command(compose_file=compose_file, target=target)
+    if action == "queue":
+        return SkydiveQueueCommand(compose_file, target, _script_options(namespace))
+    if action == "inspect":
+        return SkydiveInspectCommand(compose_file, target, namespace.session_id)
+    return SkydivePictureCommand(
+        compose_file, target, namespace.session_id, namespace.output
+    )
+
+
 def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
     action = namespace.voice_action
     compose_file = namespace.compose_file
@@ -1127,12 +1244,7 @@ def _parse_voice_command(namespace: argparse.Namespace) -> VoiceCommand:
         return VoiceQueueCommand(
             compose_file=compose_file,
             target=target,
-            options=VoiceQueueOptions(
-                raw_json=namespace.raw_json,
-                file_path=namespace.file_path,
-                hears=tuple(namespace.hears),
-                refuse=namespace.refuse,
-            ),
+            options=_script_options(namespace, hears=tuple(namespace.hears)),
         )
     if action == "check":
         return VoiceCheckCommand(
@@ -1258,6 +1370,7 @@ _GROUP_PARSERS: dict[str, Callable[[argparse.Namespace], ParsedCommand]] = {
     "mac": _parse_mac_command,
     "llm": _parse_llm_command,
     "voice": _parse_any_voice_command,
+    "skydive": _parse_skydive_command,
     "live": _parse_live_command,
     "pip": _parse_pip_command,
 }

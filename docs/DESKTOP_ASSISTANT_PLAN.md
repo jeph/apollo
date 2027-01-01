@@ -248,7 +248,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   The start route that the plugin calls, a WebRTC session that takes the video and microphone, and a check that pictures arrive with the promised size and with times. Refuses a session as not signed in or used up.
 - [x] **10. `dev/fake-voice` — Fake Skydive, commands** `[T]`
   Sends scripted commands and tool calls in the recorded format and keeps the results it gets back. Can send commands late, out of order and on an old picture, cancel a confirmation, hang up and drop the connection.
-- [ ] **11. `dev` — Script the fake Skydive** `[T]`
+- [x] **11. `dev` — Script the fake Skydive** `[T]`
   `apollo-dev skydive queue|sessions|inspect|reset`, as `apollo-dev voice` does for Live. Document it in the README.
 - [ ] **12. `dev` — Pilot scenes on Android** `[A]`
   Play today's Pilot against the fake: tap, type, scroll, drag, ink, confirm and cancel, the three tools, Stop, a touch by the user and a lost connection. These scenes guard Android when the code moves.

@@ -46,34 +46,42 @@ class _ChecksDto(fakes_schemas.StrictDto):
     checks: tuple[_CheckDto, ...]
 
 
-class _AudioDto(fakes_schemas.StrictDto):
+class AudioDto(fakes_schemas.StrictDto):
     seconds: float
     speech_seconds: float
     loudest_level: float
 
+    def to_domain(self) -> domain.ReceivedAudio:
+        return domain.ReceivedAudio(
+            self.seconds, self.speech_seconds, self.loudest_level
+        )
 
-class _LoggedMessageDto(fakes_schemas.StrictDto):
+
+class LoggedMessageDto(fakes_schemas.StrictDto):
     at: float
     message: dict[str, Any]
 
+    def to_domain(self) -> domain.LoggedMessage:
+        return domain.LoggedMessage(self.at, self.message)
 
-class _CallDto(fakes_schemas.StrictDto):
+
+class RecordDto(fakes_schemas.StrictDto):
     id: pydantic.StrictStr
     state: pydantic.StrictStr
     ended_by: pydantic.StrictStr | None
     headers: dict[str, Any]
     session: dict[str, Any]
-    audio: _AudioDto
-    received: tuple[_LoggedMessageDto, ...]
-    sent: tuple[_LoggedMessageDto, ...]
+    audio: AudioDto
+    received: tuple[LoggedMessageDto, ...]
+    sent: tuple[LoggedMessageDto, ...]
 
 
 class _CallsDto(fakes_schemas.StrictDto):
-    calls: tuple[_CallDto, ...]
+    calls: tuple[RecordDto, ...]
 
 
 def parse_scripts_json(raw_json: str) -> tuple[Mapping[str, object], ...]:
-    context = "Invalid voice scripts"
+    context = "Invalid scripts"
     return fakes_schemas.parse_json(_ScriptBatchDto, raw_json, context).scripts
 
 
@@ -119,22 +127,14 @@ def parse_calls_response(raw_json: str) -> tuple[domain.VoiceCall, ...]:
     return tuple(_to_call(call) for call in dto.calls)
 
 
-def _to_call(dto: _CallDto) -> domain.VoiceCall:
+def _to_call(dto: RecordDto) -> domain.VoiceCall:
     return domain.VoiceCall(
         id=dto.id,
         state=dto.state,
         ended_by=dto.ended_by,
         headers=dto.headers,
         session=dto.session,
-        audio=domain.ReceivedAudio(
-            seconds=dto.audio.seconds,
-            speech_seconds=dto.audio.speech_seconds,
-            loudest_level=dto.audio.loudest_level,
-        ),
-        received=_to_log(dto.received),
-        sent=_to_log(dto.sent),
+        audio=dto.audio.to_domain(),
+        received=tuple(entry.to_domain() for entry in dto.received),
+        sent=tuple(entry.to_domain() for entry in dto.sent),
     )
-
-
-def _to_log(entries: tuple[_LoggedMessageDto, ...]) -> tuple[domain.LoggedMessage, ...]:
-    return tuple(domain.LoggedMessage(entry.at, entry.message) for entry in entries)

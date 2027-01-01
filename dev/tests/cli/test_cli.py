@@ -12,6 +12,7 @@ from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.mac import domain as mac_domain
 from apollo_dev.real_voice import domain as real_voice_domain
+from apollo_dev.skydive import domain as skydive_domain
 from apollo_dev.voice import domain as voice_domain
 from apollo_dev.voice_cases import domain as voice_cases_domain
 from tests.stack import fakes as stack_fakes
@@ -115,6 +116,77 @@ class FakeVoiceClient:
         return f"RIFF {call_id}".encode()
 
 
+def skydive_session(session_id: str) -> skydive_domain.Session:
+    return skydive_domain.Session(
+        id=session_id,
+        state="active",
+        ended_by=None,
+        platform="windows",
+        audio=voice_domain.ReceivedAudio(2.0, 1.5, 0.25),
+        pictures=skydive_domain.SeenPictures(
+            skydive_domain.Size(698, 1568), 0, 0, 0, 0, latest=None
+        ),
+        commands=(
+            skydive_domain.Command("cmd_1", {"type": "computer.stop"}, "succeeded"),
+        ),
+        tools=(),
+        headers={"authorization": False},
+        session={"type": "skydive"},
+        received=(),
+        sent=(voice_domain.LoggedMessage(0.5, {"type": "session.created"}),),
+    )
+
+
+class FakeSkydiveClient:
+    def __init__(self) -> None:
+        self.queued: list[Mapping[str, object]] = []
+
+    def queue_scripts(
+        self, scripts: tuple[Mapping[str, object], ...]
+    ) -> voice_domain.QueueResult:
+        self.queued.extend(scripts)
+        return voice_domain.QueueResult(queued=len(self.queued))
+
+    def cue(self) -> skydive_domain.CueResult:
+        return skydive_domain.CueResult(session_id="rtc_2")
+
+    def reset(self) -> voice_domain.ResetResult:
+        return voice_domain.ResetResult(status="reset")
+
+    def sessions(self) -> tuple[skydive_domain.Session, ...]:
+        return (skydive_session("rtc_1"), skydive_session("rtc_2"))
+
+    def latest_picture(self, session_id: str) -> bytes:
+        return f"PNG {session_id}".encode()
+
+
+def _run_skydive(
+    *arguments: str, stdin_text: str = ""
+) -> tuple[object, FakeSkydiveClient, list[str]]:
+    client = FakeSkydiveClient()
+    urls: list[str] = []
+
+    def skydive_factory(base_url: str) -> skydive_domain.FakeSkydiveClient:
+        urls.append(base_url)
+        return client
+
+    stdout = io.StringIO()
+    cli_app = app.CliApp(
+        controllers=app.Controllers(
+            stack=_stack_controller(_compose()),
+            create_device=_no_device,
+            create_llm=lambda _: FakeLlmClient(),
+            create_voice=lambda _: FakeVoiceClient(),
+            create_skydive=skydive_factory,
+            create_mac=_no_mac,
+        ),
+        voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
+        streams=app.Streams(io.StringIO(stdin_text), stdout, io.StringIO()),
+    )
+    assert cli_app.execute(parser.parse_args(["skydive", *arguments])) == 0
+    return json.loads(stdout.getvalue()), client, urls
+
+
 def _run_voice(
     *arguments: str,
     stdin_text: str = "",
@@ -135,12 +207,17 @@ def _run_voice(
             create_mac=_no_mac,
             create_llm=lambda _: FakeLlmClient(),
             create_voice=voice_factory,
+            create_skydive=_no_skydive,
         ),
         voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
         streams=app.Streams(io.StringIO(stdin_text), stdout, io.StringIO()),
     )
     assert cli_app.execute(parser.parse_args(["voice", *arguments])) == 0
     return json.loads(stdout.getvalue()), client, urls
+
+
+def _no_skydive(_base_url: str) -> skydive_domain.FakeSkydiveClient:
+    return FakeSkydiveClient()
 
 
 def _no_device() -> device_domain.DeviceController:
@@ -203,6 +280,7 @@ def _build_harness(
             create_mac=_no_mac,
             create_llm=llm_factory,
             create_voice=lambda _: FakeVoiceClient(),
+            create_skydive=_no_skydive,
         ),
         voice_runners=app.VoiceRunners(_serve_no_calls, lambda _, __: 0),
         streams=app.Streams(io.StringIO(stdin_text), stdout, stderr),
@@ -578,6 +656,61 @@ class TestVoiceCommands:
     def test_should_name_an_unknown_call(self) -> None:
         with pytest.raises(voice_domain.UnknownCallError, match="rtc_9"):
             _run_voice("inspect", "smoke", "--call", "rtc_9")
+
+
+class TestSkydiveCommands:
+    def test_should_queue_scripts_and_refusals_for_a_stack(self) -> None:
+        script = {"steps": [{"do": "drop"}]}
+
+        _, from_json, urls = _run_skydive(
+            "queue", "smoke", "--json", json.dumps({"scripts": [script]})
+        )
+        output, refusing, _ = _run_skydive("queue", "smoke", "--refuse", "used_up")
+
+        assert from_json.queued == [script]
+        assert urls == ["http://127.0.0.1:32777"]
+        assert refusing.queued == [{"refuse": {"as": "used_up"}}]
+        assert output == {"queued": 1}
+
+    def test_should_summarize_all_sessions_but_show_everything_of_the_latest(
+        self,
+    ) -> None:
+        listed, _, _ = _run_skydive("sessions", "smoke")
+        latest, _, _ = _run_skydive("inspect", "smoke")
+
+        assert isinstance(listed, dict)
+        assert isinstance(latest, dict)
+        first, second = listed["sessions"]
+        assert (first["id"], second["id"]) == ("rtc_1", "rtc_2")
+        assert latest == {
+            **second,
+            "headers": {"authorization": False},
+            "session": {"type": "skydive"},
+            "received": [],
+            "sent": [{"at": 0.5, "message": {"type": "session.created"}}],
+        }
+
+    def test_should_save_the_latest_picture_of_the_chosen_session(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        target = tmp_path / "screen.png"
+
+        _run_skydive("picture", "smoke", "--session", "rtc_1", "--output", str(target))
+
+        assert target.read_bytes() == b"PNG rtc_1"
+
+    @pytest.mark.parametrize(
+        ("action", "output"),
+        [("cue", {"session_id": "rtc_2"}), ("reset", {"status": "reset"})],
+    )
+    def test_should_control_the_running_session(
+        self, action: str, output: object
+    ) -> None:
+        assert _run_skydive(action, "smoke")[0] == output
+
+    def test_should_name_an_unknown_session(self) -> None:
+        with pytest.raises(skydive_domain.UnknownSessionError, match="rtc_9"):
+            _run_skydive("inspect", "smoke", "--session", "rtc_9")
 
 
 class TestVoiceCasesCommand:
