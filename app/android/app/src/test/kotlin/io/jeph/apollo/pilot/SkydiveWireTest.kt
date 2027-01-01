@@ -18,7 +18,7 @@ class SkydiveWireTest {
         )
 
         val expected = Order("b", 1_000, SkydiveCommand.Click(isSecondary = false))
-        assertEquals(listOf(expected), readyOrders(event))
+        assertEquals(listOf(expected), readyOrders(event) { it })
     }
 
     @Test

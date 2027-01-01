@@ -44,7 +44,7 @@ internal sealed interface SkydiveCommand {
     data class Unknown(val type: String) : SkydiveCommand
 }
 
-/** [seenAt] is when the picture was taken that Skydive decided on, as Unix time. */
+/** [seenAt] is when the picture was taken that Skydive decided on, as uptime of the phone. */
 internal data class Order(val id: String, val seenAt: Long?, val command: SkydiveCommand)
 
 internal enum class Miss(val code: String) {

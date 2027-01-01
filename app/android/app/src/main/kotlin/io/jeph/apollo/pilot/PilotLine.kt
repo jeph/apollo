@@ -67,6 +67,8 @@ internal class PilotLine(
 
     /** What Skydive sees. */
     val pictures: ScreenShare
+    val clock = PictureClock()
+    private val clockWatch: ClockWatch
     private val voice: AudioSource
     private val microphone: AudioTrack
     private val connection: PeerConnection
@@ -93,6 +95,7 @@ internal class PilotLine(
         configuration.continualGatheringPolicy =
             PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         connection = requireNotNull(factory.createPeerConnection(configuration, Watcher()))
+        clockWatch = ClockWatch(connection, clock, main)
         // Skydive expects them in this order.
         val _ = connection.addTransceiver(microphone, sending(RtpTransceiverDirection.SEND_RECV))
         sendScreen()
@@ -114,6 +117,9 @@ internal class PilotLine(
         useMicrophone()
         return isShared
     }
+
+    /** Once it is connected and shared, as nothing shows WebRTC's clock before. */
+    fun watchClock() = clockWatch.start()
 
     private fun sendScreen() {
         val sending = connection.addTransceiver(
@@ -163,6 +169,7 @@ internal class PilotLine(
     fun close() {
         if (isClosed) return
         isClosed = true
+        clockWatch.stop()
         channel.unregisterObserver()
         channel.dispose()
         // Its encoder still reads pictures with the thread of the capturer.

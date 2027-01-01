@@ -71,7 +71,7 @@ internal class PilotSession(
         ),
         overlay,
         Reports(),
-        System::currentTimeMillis
+        SystemClock::uptimeMillis
     )
     private val line = PilotLine(context, picture, Skydive())
     private var isConnected = false
@@ -95,6 +95,7 @@ internal class PilotSession(
     private fun begin() {
         if (isWorking || !isShared || !isConnected) return
         isWorking = true
+        line.watchClock()
         phone.control.pictures.watchForControl(true)
         if (!overlay.open()) return listener.ended("closed")
         runner.start()
@@ -182,7 +183,8 @@ internal class PilotSession(
         }
 
         private fun obey(event: JSONObject) {
-            val orders = readyOrders(event)
+            val now = SystemClock.uptimeMillis()
+            val orders = readyOrders(event) { line.clock.uptimeOf(it, now) }
             if (orders.isEmpty()) return
             listener.tell("acted")
             runner.take(orders)

@@ -9,17 +9,21 @@ private const val NTP_AHEAD_OF_UNIX_MS = 2_208_988_800_000L
 private const val DEFAULT_SLEEP_MS = 100.0
 private const val SHORTEST_CONFIRM_MS = 3_000L
 
-/** What can't be understood becomes [SkydiveCommand.Unknown], so that Skydive hears about it. */
-internal fun readyOrders(event: JSONObject): List<Order> = event.optJSONArray("updates").objects()
-    .filter { it.optString("op") == "ready" && it.has("command") }
-    .map { update ->
-        val seenAt = update.optLong("input_video_capture_ntp_ms").takeIf { it > 0 }
-        Order(
-            update.getString("command_id"),
-            seenAt?.minus(NTP_AHEAD_OF_UNIX_MS),
-            command(update.getJSONObject("command"))
-        )
-    }
+/**
+ * What can't be understood becomes [SkydiveCommand.Unknown], so that Skydive hears about it.
+ * [uptimeOf] converts the Unix time by WebRTC's clock at which a picture was taken.
+ */
+internal fun readyOrders(event: JSONObject, uptimeOf: (Long) -> Long): List<Order> =
+    event.optJSONArray("updates").objects()
+        .filter { it.optString("op") == "ready" && it.has("command") }
+        .map { update ->
+            val seenAt = update.optLong("input_video_capture_ntp_ms").takeIf { it > 0 }
+            Order(
+                update.getString("command_id"),
+                seenAt?.let { uptimeOf(it - NTP_AHEAD_OF_UNIX_MS) },
+                command(update.getJSONObject("command"))
+            )
+        }
 
 internal fun command(json: JSONObject): SkydiveCommand {
     val type = json.optString("type").removePrefix("computer.")
