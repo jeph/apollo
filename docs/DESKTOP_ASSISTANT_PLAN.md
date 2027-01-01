@@ -98,7 +98,14 @@ Windows isn't built or tried by hand in this plan, but nothing may stand in its 
 
 | Part | Mac | Windows, later |
 | --- | --- | --- |
-| Floating window | Panel that doesn't take the focus | Topmost layered window that doesn't take the focus |
+| Floating window | Panel that doesn't take the focus | Topmost transparent window that doesn't take the focus. Draw it with DirectComposition, because windows updated with `UpdateLayeredWindow` can't be left out of pictures |
+| Clicks beside it | A second window that holds the clickable shape | The same, as a layered window |
+| Left out of screen pictures | `sharingType`, or the filter of a picture | `WDA_EXCLUDEFROMCAPTURE` |
+| Displays | `NSScreen` | `EnumDisplayMonitors`, `WM_DISPLAYCHANGE` |
+| Saving power | Low Power Mode | `GetSystemPowerStatus` |
+| Reduced motion | Accessibility display options | `SPI_GETCLIENTAREAANIMATION` |
+| Locked screen | Session notifications | `WTSRegisterSessionNotification` |
+| Screen that is off | `NSWorkspace` notifications | `GUID_CONSOLE_DISPLAY_STATE` |
 | Global shortcut | `RegisterEventHotKey` | `RegisterHotKey` |
 | Menu bar icon | Status item | Notification area |
 | Open at login | Login item | Startup entry |
@@ -334,7 +341,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Hats are only drawn again when they turn or sway. Measure a frame with the slowest hat. A second engine without a window compiles new hats, because macOS keeps the result for the whole app. Task 42 saw the main engine wait 34 ms instead of 2.6 s. Start it once, and measure its memory.
 - [ ] **48. `dev` — Same Pip on both** `[M]`
   Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. From now on this check runs for every change to Pip.
-- [ ] **49. `desktop/domain` — What floats over other apps** `[U]`
+- [x] **49. `desktop/domain` — What floats over other apps** `[U]`
   Ports for a floating window, the displays, power saving, reduced motion and the locked screen, in words that fit Mac and Windows. A window has a clickable shape, a position, whether it may take the focus, and whether it is left out of screen pictures.
 - [ ] **49a. `desktop/data` — Several windows from one app** `[M]`
   Dart opens and closes further windows of the running app, in words that fit Windows. Typing always lands in the window that has the keyboard, VoiceOver reads the right one, and Apollo's own window behaves as before while the assistant is off. A check fails when Flutter's private switch is gone. Start from Task 17's code.
