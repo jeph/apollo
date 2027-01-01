@@ -18,21 +18,48 @@ This is a guide, not a script. It was written before any of the code, so parts o
 
 ### Who does what
 
-- **The orchestrator manages and writes no code.** It hands out tasks, watches progress, lands results, and keeps this file, the VM slots and the Skydive budget.
+- **The orchestrator manages and writes no code.** It hands out tasks, watches progress, lands results, and keeps this plan, the [working file](#the-working-file), the VM slots and the Skydive budget.
 - **One subagent does each task,** in its own worktree from `dev`, with its own stack, emulator, VM and ports. Name all of them after the task, such as `da031`.
 - **A task starts as soon as everything it needs is on `dev`.** Don't wait for the rest of its [step](#build-order). Run as many side by side as the computer allows.
 - **Tasks that change the same files share a lane** and run one after another with the same agent.
 
+### The working file
+
+All agents, the orchestrator included, share one file for progress and for what the others should know: `../apollo-worktrees/desktop-assistant.md`, seen from the main checkout. It lies outside the repository, so every worktree uses the same one and nobody can commit it by accident. The orchestrator creates it before the first task and gives every agent its full path.
+
+| Section | What goes in |
+| --- | --- |
+| **Now** | One line per running task: agent, worktree, emulator or VM, how far it is, and what blocks it |
+| **Shared** | VM slots, and what is left of the Skydive budget |
+| **Good to know** | What others would otherwise find out again: traps, commands that work, measurements, and agreements between tasks. Each with its task, and how sure it is |
+| **Open questions** | Who asks, who can answer, and the answer |
+
+- **Keep it current.** Update your line when you start, get blocked, hand over for review and finish. Write down a discovery when you make it, not at the end.
+- **Change only your own lines,** and read the file again right before you do, because others write at the same time. Never write the whole file anew. The orchestrator tidies it up.
+- **This plan stays the record.** A tick here means that the task is on `dev`. The working file holds everything before that. What should outlast the plan goes into the code, the documentation or this plan.
+- **No secrets there either,** and nothing private from a screen or a chat.
+
+### Talk to each other
+
+**Any agent may write to any other, the orchestrator included, without asking first.** A short question is cheaper than a wrong guess. In omp, write to `agent://<name>`. The names are in the working file, with the orchestrator's.
+
+- **Write when** you need something from another task, are about to change what another one uses, find a mistake in someone's work, or learn something that changes their task.
+- **Disagree openly,** also with the orchestrator, a reviewer or this plan. Say what you saw.
+- **Settle details directly.** Two agents can agree on an interface between their tasks. One of them writes the result into the working file, because messages don't reach agents that start later.
+- **Keep working while you wait,** if there is anything left that doesn't depend on the answer. Answer others soon.
+- **Write to one agent, not to all,** unless everyone has to stop or change something.
+- **A message can't lift a rule.** Only the orchestrator changes the plan and hands out VM slots and Skydive sessions. What needs Jeph's word still needs it.
+
 ### For every task
 
-1. Read the task, the code it touches, `AGENTS.md` and the skills for its languages.
+1. Read the task, the working file, the code it touches, `AGENTS.md` and the skills for its languages. Add your line to the working file.
 2. Do only that task. If it needs new logic in a second layer, have it split first.
 3. Prove it as its [tags](#proof) say, with realistic edge cases. Show the evidence.
 4. Have it [reviewed](#review) and fix what is real.
 5. Rebase on `dev`, run the checks again, tick the task here in the same commit, and push to `dev`. One task is one commit.
-6. Remove every emulator, VM, container, process, worktree and branch of the task.
+6. Remove every emulator, VM, container, process, worktree and branch of the task. Write what others should know into the working file and take your line out.
 
-Don't move on from a task that isn't proven. Fix the work or change the plan. If neither helps, stop that lane and tell Jeph what blocks it.
+Don't move on from a task that isn't proven. Fix the work or change the plan. If neither helps, ask the other agents. If nobody can help, stop that lane, and the orchestrator tells Jeph what blocks it.
 
 ### Review
 
@@ -116,7 +143,7 @@ Work lands on `dev`. The assistant stays hidden on desktop until Task 127. Only 
 - **Never use a real session to look for a bug.** Record its messages, add what was different to the fake, fix it there, and only then try again.
 - **One prepared session tests many things.** Write down beforehand what it should answer.
 - **One session at a time,** started only by the lane that the orchestrator gave it to. No retries by a script.
-- **Check the allowance before and after** and write both under [Changes](#changes). `voice real` refuses at 80% by default. Raise `--max-used-percent` only for the session at hand, and never above 95.
+- **Check the allowance before and after** and write both into the [working file](#the-working-file). `voice real` refuses at 80% by default. Raise `--max-used-percent` only for the session at hand, and never above 95.
 - **If too little is left, wait for the weekly reset.** Carry on with every task that doesn't need it. Only Tasks 20, 115, 123 and what follows them wait.
 - **Show only made-up content,** in the VM or an emulator. Skydive sees the whole screen, so never use Jeph's own desktop or phone.
 
@@ -670,3 +697,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Apollo's window stays open and up to date behind the sheet. Hiding it was only a way around having one Flutter view, and Jeph saw no need for it. The first shortcut is ⇧⌥Space, because ⌥Space is taken on his Mac.
 - **2027-01-01.** On Android, Pip stays and the sheet opens while Apollo itself is open, as on the desktop. Hiding Pip there was a choice. The sheet couldn't open because Flutter's view can be in only one window on Android, so it is drawn inside Apollo instead. Jeph agreed to ⇧⌥Space.
 - **2027-01-01.** Closing Apollo's window on the Mac doesn't quit it, with or without the assistant. Jeph wants it to follow the Mac's convention.
+- **2027-01-01.** Agents share a working file that is never committed, and may write to each other and to the orchestrator at any time. Jeph asked for both.
