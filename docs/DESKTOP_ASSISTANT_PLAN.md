@@ -330,7 +330,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 - [ ] **46. `pip/drawing` — Draw the steps in Flutter** `[M]`
   One Flutter painter for Mac and Windows. It knows the steps, not Pip.
 - [ ] **47. `pip/drawing` — Keep the picture of a hat** `[M]`
-  Hats are only drawn again when they turn or sway. Measure a frame with the slowest hat. Find a way to compile a new hat without stopping Pip or Apollo's window, for example in an engine of its own, as macOS keeps the result for the whole app.
+  Hats are only drawn again when they turn or sway. Measure a frame with the slowest hat. A second engine without a window compiles new hats, because macOS keeps the result for the whole app. Task 42 saw the main engine wait 34 ms instead of 2.6 s. Start it once, and measure its memory.
 - [ ] **48. `dev` — Same Pip on both** `[M]`
   Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. From now on this check runs for every change to Pip.
 - [ ] **49. `desktop/domain` — What floats over other apps** `[U]`
