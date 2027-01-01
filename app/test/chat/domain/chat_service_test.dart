@@ -1349,7 +1349,7 @@ void main() {
 
       Future<String?> replaceWith(
         String replacement, {
-        required String? openConversationId,
+        required Set<String> openConversationIds,
       }) async {
         final stack = await TestChatStack.open();
         await stack.service.connect(testGatewayTarget());
@@ -1366,7 +1366,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 10));
         stack.service.setVisibility(
           VisibleChats(
-            conversationId: openConversationId,
+            conversationIds: openConversationIds,
             previews: const {'conv-1'},
           ),
         );
@@ -1381,13 +1381,16 @@ void main() {
         return stack.service.streamingDrafts['conv-1'];
       }
 
-      for (final openConversationId in [null, 'conv-2']) {
+      for (final openConversationIds in [
+        <String>{},
+        {'conv-2'},
+      ]) {
         test('should be ignored when it only has the beginning and '
-            '$openConversationId is open', () async {
+            '$openConversationIds is open', () async {
           expect(
             await replaceWith(
               'First line. Second li…',
-              openConversationId: openConversationId,
+              openConversationIds: openConversationIds,
             ),
             reply,
           );
@@ -1398,7 +1401,7 @@ void main() {
         expect(
           await replaceWith(
             'First line. Second line. Third line. Fourth line.',
-            openConversationId: null,
+            openConversationIds: {},
           ),
           'First line. Second line. Third line. Fourth line.',
         );
@@ -1406,17 +1409,25 @@ void main() {
 
       test('should be used when the text is different', () async {
         expect(
-          await replaceWith('Another reply', openConversationId: null),
+          await replaceWith('Another reply', openConversationIds: {}),
           'Another reply',
         );
       });
 
-      test('should be used when the chat is open', () async {
-        expect(
-          await replaceWith('First', openConversationId: 'conv-1'),
-          'First',
-        );
-      });
+      for (final openConversationIds in [
+        {'conv-1'},
+        {'conv-2', 'conv-1'},
+      ]) {
+        test('should be used when $openConversationIds is open', () async {
+          expect(
+            await replaceWith(
+              'First',
+              openConversationIds: openConversationIds,
+            ),
+            'First',
+          );
+        });
+      }
     });
 
     test('should clear active turns and streaming drafts when gateway drops '

@@ -174,14 +174,13 @@ class SessionEventHub:
         for shown, observer in self._observers:
             if shown(previous) not in (None, shown(visibility)):
                 observer.withdraw(sender)
-        selected = visibility.conversation_id
-        previews = visibility.previews - {selected}
+        previews = visibility.previews - visibility.conversation_ids
         for key in slot.previews.keys() - previews:
             slot.previews.pop(key).cancel()
         events: list[_Event] = []
-        if selected is not None and selected != previous.conversation_id:
-            events.extend(slot.activity(selected))
-            delta = self._stream_snapshot(selected)
+        for key in visibility.conversation_ids - previous.conversation_ids:
+            events.extend(slot.activity(key))
+            delta = self._stream_snapshot(key)
             if delta is not None:
                 events.append(_delta_event(delta))
         for key in previews - slot.previews.keys():
@@ -264,7 +263,7 @@ class SessionEventHub:
     ) -> None:
         batches: list[tuple[_SessionSlot, Sequence[_Event]]] = []
         for slot in self._slots:
-            if params["conversation_id"] != slot.visibility.conversation_id:
+            if params["conversation_id"] not in slot.visibility.conversation_ids:
                 self._route(slot, rpc_domain.EVENT_STEP, step)
                 continue
             batches.append((slot, ((rpc_domain.EVENT_STEP_DELTA, params),)))
@@ -303,7 +302,7 @@ class SessionEventHub:
             )
         ):
             slot.clear(key)
-        if key == visibility.conversation_id or method not in (
+        if key in visibility.conversation_ids or method not in (
             rpc_domain.EVENT_STEP,
             rpc_domain.EVENT_DELTA,
         ):

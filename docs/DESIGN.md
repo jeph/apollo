@@ -468,7 +468,7 @@ Calls from the app:
 | `live_status` | Whether Hermes is signed in for Live, and which voices there are |
 | `check_telling` | Whether the user heard all of an interrupted Live result |
 | `commands` | Hermes's commands with their descriptions, for the list shown when the user types `/` |
-| `visibility` | What the app shows now: the open conversation and those previewed in the list. Also the conversations in which Hermes may see the screen, whether it may control the device, and which one a Live call brings the news of. A notification without a reply |
+| `visibility` | What the app shows now: the open conversations and those previewed in the list. On a computer, a second window can show another one, which is left out otherwise. Also the conversations in which Hermes may see the screen, whether it may control the device, and which one a Live call brings the news of. A notification without a reply |
 
 Events from the plugin:
 

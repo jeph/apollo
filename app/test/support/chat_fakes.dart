@@ -276,7 +276,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
   @override
   ChatGatewayConnectionState get connectionState => _connectionState;
 
-  String? visibleConversation;
+  Set<String> visibleConversations = {};
   Set<String> previews = const {};
   bool awaitingReply = false;
   String? screenConversation;
@@ -297,7 +297,7 @@ final class FakeChatGatewayClient implements ChatGatewayClient, PushChannel {
 
   @override
   void setVisibility(VisibleChats visible) {
-    visibleConversation = visible.conversationId;
+    visibleConversations = visible.conversationIds;
     previews = visible.previews;
     screenConversation = visible.screenConversationId;
     canControlAndroid = visible.canControlAndroid;

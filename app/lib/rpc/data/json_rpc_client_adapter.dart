@@ -92,9 +92,13 @@ final class JsonRpcClientAdapter(
   @override
   void setVisibility(VisibleChats visible) {
     if (_peer.isClosed) return;
+    final others = visible.conversationIds.skip(1);
     final notification = WireNotification.visibility(
       VisibilityParams(
-        conversationId: visible.conversationId,
+        conversationId: visible.conversationIds.firstOrNull,
+        otherConversationIds: others.isEmpty
+            ? null
+            : others.toList(growable: false),
         previews: visible.previews.toList(growable: false),
         screenConversationId: visible.screenConversationId,
         canControlAndroid: visible.canControlAndroid ? true : null,

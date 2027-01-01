@@ -10,10 +10,11 @@ void main() {
       sent = [];
       visibility = ChatVisibility(
         (visible) => sent.add((
-          reading: visible.conversationId,
+          reading: visible.conversationIds.singleOrNull,
           screen: visible.screenConversationId,
           control: visible.canControlAndroid,
         )),
+        hasWindows: false,
       )..primary('main', foreground: true);
       await pumpEventQueue();
       sent.clear();
@@ -160,6 +161,71 @@ void main() {
         (reading: 'trip', screen: null, control: false),
         (reading: 'ferry', screen: null, control: false),
       ]);
+    });
+  });
+
+  group('ChatVisibility of an app and an assistant with windows', () {
+    late List<Set<String>> sent;
+    late ChatVisibility visibility;
+
+    setUp(() async {
+      sent = [];
+      visibility = ChatVisibility(
+        (visible) => sent.add(visible.conversationIds),
+        hasWindows: true,
+      )..primary('main', foreground: true);
+      await pumpEventQueue();
+      sent.clear();
+    });
+
+    test('should name the chats of both while both are open', () async {
+      visibility.assistant('trip', open: true);
+      await pumpEventQueue();
+      visibility.assistant(null, open: false);
+      await pumpEventQueue();
+
+      expect(sent, [
+        {'main', 'trip'},
+        {'main'},
+      ]);
+    });
+
+    test('should say nothing new when both show the same chat', () async {
+      visibility.assistant('main', open: true);
+      await pumpEventQueue();
+
+      expect(sent, isEmpty);
+    });
+
+    test('should also name the chat of a Live call', () async {
+      visibility.assistant('trip', open: true, live: 'train');
+      await pumpEventQueue();
+      visibility.assistant(null, open: false, live: 'train');
+      await pumpEventQueue();
+
+      expect(sent, [
+        {'main', 'trip', 'train'},
+        {'main', 'train'},
+      ]);
+    });
+
+    test('should name the chat of the assistant without the app', () async {
+      visibility
+        ..primary('main', foreground: false)
+        ..assistant('trip', open: true);
+      await pumpEventQueue();
+
+      expect(sent, [
+        {'trip'},
+      ]);
+    });
+
+    test('should go on naming the chat of the app while the assistant shows '
+        'its list', () async {
+      visibility.assistant(null, open: true);
+      await pumpEventQueue();
+
+      expect(sent, isEmpty);
     });
   });
 }

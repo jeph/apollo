@@ -94,7 +94,9 @@ class TestScreenRequestRouting:
         other_chat = await gateway.connect(
             rpc_domain.SessionVisibility(screen_conversation_id="work")
         )
-        screen_off = await gateway.connect(rpc_domain.SessionVisibility("trip"))
+        screen_off = await gateway.connect(
+            rpc_domain.SessionVisibility(frozenset({"trip"}))
+        )
 
         look = asyncio.create_task(gateway.screens.look("trip"))
 
@@ -122,7 +124,9 @@ class TestScreenRequestRouting:
         self, engine: sqlalchemy.Engine
     ) -> None:
         gateway = _Gateway(engine)
-        device = await gateway.connect(rpc_domain.SessionVisibility("trip"))
+        device = await gateway.connect(
+            rpc_domain.SessionVisibility(frozenset({"trip"}))
+        )
 
         look = await gateway.screens.look("trip")
 
@@ -319,7 +323,7 @@ class TestEndedLooks:
         "visibility",
         [
             rpc_domain.SessionVisibility(),
-            rpc_domain.SessionVisibility("trip"),
+            rpc_domain.SessionVisibility(frozenset({"trip"})),
             rpc_domain.SessionVisibility(screen_conversation_id="work"),
         ],
         ids=["closed", "turned off", "switched chat"],
@@ -341,7 +345,7 @@ class TestEndedLooks:
     @pytest.mark.parametrize(
         "visibility",
         [
-            dataclasses.replace(_SHOWING_TRIP, conversation_id="trip"),
+            dataclasses.replace(_SHOWING_TRIP, conversation_ids=frozenset({"trip"})),
             dataclasses.replace(_SHOWING_TRIP, previews=frozenset({"work"})),
             dataclasses.replace(_SHOWING_TRIP, can_control_android=True),
         ],

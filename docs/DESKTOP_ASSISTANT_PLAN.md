@@ -347,7 +347,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Dart opens and closes further windows of the running app, in words that fit Windows. Typing always lands in the window that has the keyboard, VoiceOver reads the right one, and Apollo's own window behaves as before while the assistant is off. A check fails when Flutter's private switch is gone. Start from Task 17's code.
 - [ ] **49b. `app` — Which of Apollo's windows is open** `[U]` `[A]` `[M]`
   Dart knows for each window whether it is open and has the focus, instead of taking it from the whole app's state. Replies are read only where they are seen, recordings stop, and nothing freezes or loses typed text while another window is open. This replaces what Task 60 did for one window. Shared places: `chat_visibility`, `notice_host`, `voice_button`, `voice_memo`, `video_preview`, `inbox_screen` and `app.dart`. Nothing changes on a phone.
-- [ ] **49c. `chat` — Several chats on the screen** `[U]` `[A]`
+- [x] **49c. `chat` — Several chats on the screen** `[U]` `[A]`
   The plugin streams to one visible chat for each device, so a second window would only show “Thinking” until the answer is complete. App and plugin learn to name all chats that are on the screen.
 - [ ] **49d. `desktop` — Draw only what changed** `[M]`
   A moving Pip doesn't redraw Apollo's window or the sheet, also while you type there. Start from Task 17's code.

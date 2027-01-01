@@ -436,6 +436,27 @@ class TestAndroidControlWire:
             "previews": [],
         }
 
+    def test_should_read_every_chat_on_the_screen(self) -> None:
+        params = wire_models.VisibilityParams.model_validate(
+            {
+                "conversation_id": "trip",
+                "other_conversation_ids": ["train", "trip"],
+                "previews": [],
+            }
+        )
+
+        assert params.to_domain() == rpc_domain.SessionVisibility(
+            conversation_ids=frozenset({"trip", "train"})
+        )
+
+    def test_should_refuse_another_chat_without_a_usable_id(self) -> None:
+        params = wire_models.VisibilityParams(
+            conversation_id="trip", other_conversation_ids=[""], previews=[]
+        )
+
+        with pytest.raises(rpc_domain.InvalidParamsError):
+            params.to_domain()
+
     def test_should_say_when_the_visible_chat_can_control_the_device(self) -> None:
         params = wire_models.VisibilityParams.model_validate(
             {
@@ -448,7 +469,6 @@ class TestAndroidControlWire:
         )
 
         assert params.to_domain() == rpc_domain.SessionVisibility(
-            conversation_id=None,
             previews=frozenset({"work"}),
             screen_conversation_id="trip",
             can_control_android=True,

@@ -287,7 +287,7 @@ final class _Call {
 
   void tell(String? conversationId) => stack.service.setVisibility(
     VisibleChats(
-      conversationId: null,
+      conversationIds: const {},
       previews: const {},
       tellingConversationId: conversationId,
     ),

@@ -625,7 +625,7 @@ class EventSender(Protocol):
 
 @dataclasses.dataclass(frozen=True)
 class SessionVisibility:
-    conversation_id: str | None = None
+    conversation_ids: frozenset[str] = frozenset()
     previews: frozenset[str] = frozenset()
     screen_conversation_id: str | None = None
     can_control_android: bool = False

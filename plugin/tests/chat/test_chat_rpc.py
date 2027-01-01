@@ -1151,6 +1151,28 @@ class TestChatRpcOverNoise:
             await service.on_turn_completed("trip", chat_domain.TurnStatus.FINISHED)
             assert await _recv_json(phone) == await _recv_json(tablet)
 
+    async def test_should_stream_two_chats_to_one_computer(
+        self, harness: _RpcHarness
+    ) -> None:
+        async with asyncio.timeout(5):
+            computer, _ = await _connect_client(harness, device_id="phone-a")
+            service = harness.chat_service
+            both = {
+                "conversation_id": "trip",
+                "other_conversation_ids": ["train"],
+                "previews": [],
+            }
+            assert (await _request(computer, "visibility", both))["result"] == {}
+
+            for chat, text in (("trip", "Porto"), ("train", "8:15 🚆")):
+                await service.on_turn_started(chat)
+                assert (await _recv_json(computer))["method"] == "turn"
+                service.on_stream_delta(chat, text)
+                delta = await _recv_json(computer)
+                assert delta["method"] == "delta"
+                assert delta["params"]["conversation_id"] == chat
+                assert delta["params"]["delta"] == text
+
     async def test_should_replay_queued_drafts_and_remove_only_cancelled_messages(
         self, harness: _RpcHarness
     ) -> None:

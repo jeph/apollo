@@ -394,7 +394,7 @@ abstract interface class PushChannel() {
 /// What the device shows of the chats, and what Hermes may use it for.
 @immutable
 final class const VisibleChats({
-  required final String? conversationId,
+  required final Set<String> conversationIds,
   required final Set<String> previews,
   final String? screenConversationId,
   final bool canControlAndroid = false,

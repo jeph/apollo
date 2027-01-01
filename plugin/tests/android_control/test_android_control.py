@@ -156,7 +156,9 @@ class TestActionRouting:
         [
             pytest.param(_SHOWING_TRIP, id="screen without control"),
             pytest.param(
-                rpc_domain.SessionVisibility("trip", can_control_android=True),
+                rpc_domain.SessionVisibility(
+                    frozenset({"trip"}), can_control_android=True
+                ),
                 id="chat open in the app",
             ),
         ],

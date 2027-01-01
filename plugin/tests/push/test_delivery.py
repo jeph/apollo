@@ -630,7 +630,9 @@ class TestNotifications:
         app = _Harness()
         screen = _Screen()
         await app.hub.register(screen)
-        await app.hub.set_visibility(screen, rpc.SessionVisibility("thread"))
+        await app.hub.set_visibility(
+            screen, rpc.SessionVisibility(frozenset({"thread"}))
+        )
         chats = chat.ChatService(
             dataclasses.replace(
                 stubs.CHAT,
@@ -860,7 +862,9 @@ class _Caller:
         await self._observer.set_visibility(
             self._session,
             rpc.SessionVisibility(
-                "thread", frozenset(), telling_conversation_id=conversation_id
+                frozenset({"thread"}),
+                frozenset(),
+                telling_conversation_id=conversation_id,
             ),
         )
 

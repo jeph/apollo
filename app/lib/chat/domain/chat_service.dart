@@ -191,10 +191,10 @@ final class ChatService({
   int _liveMessageCount = 0;
   final _liveArrivals = <(String, int), int>{};
   final _liveMessagesBeforeFetch = Expando<int>();
-  String? _openConversationId;
+  Set<String> _openConversationIds = const {};
 
   void setVisibility(VisibleChats visible) {
-    _openConversationId = visible.conversationId;
+    _openConversationIds = visible.conversationIds;
     _gatewayClient.setVisibility(visible);
     _heldNotices.startFor(visible.tellingConversationId).forEach(_notices.add);
   }
@@ -2134,7 +2134,7 @@ final class ChatService({
     // While a chat isn't open, Hermes only sends the beginning of its reply.
     if (reset &&
         existing != null &&
-        conversationId != _openConversationId &&
+        !_openConversationIds.contains(conversationId) &&
         isPreviewOf(delta, existing.text)) {
       return;
     }

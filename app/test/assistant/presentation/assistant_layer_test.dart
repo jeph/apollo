@@ -340,15 +340,15 @@ void main() {
     ) async {
       stack.controller.openConversation('ferry');
       await launch(tester);
-      expect(stack.gatewayClient.visibleConversation, 'ferry');
+      expect(stack.gatewayClient.visibleConversations, {'ferry'});
 
       await openTrip(tester);
-      expect(stack.gatewayClient.visibleConversation, 'trip');
+      expect(stack.gatewayClient.visibleConversations, {'trip'});
       expect(stack.gatewayClient.previews, isEmpty);
       expect(stack.gatewayClient.screenConversation, isNull);
 
       await closeSheet(tester);
-      expect(stack.gatewayClient.visibleConversation, 'ferry');
+      expect(stack.gatewayClient.visibleConversations, {'ferry'});
     });
 
     testWidgets('should not have to be the one Hermes may look for', (
@@ -360,7 +360,7 @@ void main() {
 
       assistant.openConversation('ferry');
       await settle(tester);
-      expect(stack.gatewayClient.visibleConversation, 'ferry');
+      expect(stack.gatewayClient.visibleConversations, {'ferry'});
       expect(stack.gatewayClient.screenConversation, 'trip');
 
       await closeSheet(tester);
@@ -409,7 +409,7 @@ void main() {
       assistant.showPlace(AssistantPlace.allChats);
       await settle(tester);
 
-      expect(stack.gatewayClient.visibleConversation, isNull);
+      expect(stack.gatewayClient.visibleConversations, isEmpty);
     });
 
     testWidgets('should leave with the sheet that closes in the background', (
@@ -431,7 +431,7 @@ void main() {
       await launch(tester);
       moveToBackground(tester);
       await reply(tester, answered);
-      expect(stack.gatewayClient.visibleConversation, isNull);
+      expect(stack.gatewayClient.visibleConversations, isEmpty);
 
       platform.emit(const AssistantOpened(resume: false));
       tester.binding
@@ -443,7 +443,7 @@ void main() {
       expect(sheet, findsOneWidget);
       expect(find.text(answered), findsNothing);
       await settle(tester);
-      expect(stack.gatewayClient.visibleConversation, isNull);
+      expect(stack.gatewayClient.visibleConversations, isEmpty);
       expect(stack.gatewayClient.conversationReads, isEmpty);
     });
 
@@ -455,7 +455,7 @@ void main() {
       platform.currentState = access(allowed: false);
       await launch(tester);
       await askInTrip(tester);
-      expect(stack.gatewayClient.visibleConversation, 'trip');
+      expect(stack.gatewayClient.visibleConversations, {'trip'});
       expect(stack.gatewayClient.screenConversation, isNull);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -476,18 +476,18 @@ void main() {
         await bubble(tester, 'visibility', true);
         await bubble(tester, 'select', 'ferry');
         await openTrip(tester);
-        expect(stack.gatewayClient.visibleConversation, 'trip');
+        expect(stack.gatewayClient.visibleConversations, {'trip'});
 
         if (sheetFirst) {
           await closeSheet(tester);
-          expect(stack.gatewayClient.visibleConversation, 'ferry');
+          expect(stack.gatewayClient.visibleConversations, {'ferry'});
           await bubble(tester, 'visibility', false);
         } else {
           await bubble(tester, 'visibility', false);
-          expect(stack.gatewayClient.visibleConversation, 'trip');
+          expect(stack.gatewayClient.visibleConversations, {'trip'});
           await closeSheet(tester);
         }
-        expect(stack.gatewayClient.visibleConversation, isNull);
+        expect(stack.gatewayClient.visibleConversations, isEmpty);
       });
     }
 

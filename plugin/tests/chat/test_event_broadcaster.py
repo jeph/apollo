@@ -130,7 +130,9 @@ class TestSessionEventHubAndPublisher:
             )
         )
         await publisher.publish_step(activity.StepEvent("trip", after))
-        await hub.set_visibility(device, rpc_domain.SessionVisibility("trip"))
+        await hub.set_visibility(
+            device, rpc_domain.SessionVisibility(frozenset({"trip"}))
+        )
         assert [method for method, _ in device.events] == [
             rpc_domain.EVENT_MESSAGE,
             rpc_domain.EVENT_ACTIVITY,
@@ -172,7 +174,9 @@ class TestSessionEventHubAndPublisher:
             )
         )
         assert [method for method, _ in device.events] == [rpc_domain.EVENT_MESSAGE]
-        await hub.set_visibility(device, rpc_domain.SessionVisibility("trip"))
+        await hub.set_visibility(
+            device, rpc_domain.SessionVisibility(frozenset({"trip"}))
+        )
         assert [method for method, _ in device.events] == [
             rpc_domain.EVENT_MESSAGE,
             rpc_domain.EVENT_ACTIVITY,
@@ -189,7 +193,9 @@ class TestSessionEventHubAndPublisher:
         elsewhere = _RecordingEventSender()
         await hub.register(watching)
         await hub.register(elsewhere)
-        await hub.set_visibility(watching, rpc_domain.SessionVisibility("trip"))
+        await hub.set_visibility(
+            watching, rpc_domain.SessionVisibility(frozenset({"trip"}))
+        )
         started = activity.ActivityStep(
             "reasoning-t-1",
             activity.StepKind.THOUGHT,
@@ -209,7 +215,9 @@ class TestSessionEventHubAndPublisher:
                 " two trains 🚆",
             )
         )
-        await hub.set_visibility(elsewhere, rpc_domain.SessionVisibility("trip"))
+        await hub.set_visibility(
+            elsewhere, rpc_domain.SessionVisibility(frozenset({"trip"}))
+        )
         watched, replayed = watching.events, elsewhere.events
 
         assert watched == [
@@ -273,7 +281,7 @@ class TestSessionEventHubAndPublisher:
             stream_snapshot=lambda key: chat_domain.DeltaEvent(key, "A", reset=True),
         )
         await hub.register(device)
-        select = rpc_domain.SessionVisibility("trip")
+        select = rpc_domain.SessionVisibility(frozenset({"trip"}))
         preview = rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
         promotion = asyncio.create_task(hub.set_visibility(device, select))
         await asyncio.sleep(0)
@@ -296,6 +304,60 @@ class TestSessionEventHubAndPublisher:
             ("C", False),
         ]
 
+    async def test_should_stream_to_every_chat_on_the_screen_of_one_device(
+        self,
+    ) -> None:
+        hub = event_broadcaster.SessionEventHub()
+        publisher = event_broadcaster.RpcChatEventPublisher(
+            hub, invalidate=lambda _id: None
+        )
+        device = _RecordingEventSender()
+        so_far = {"trip": "To ", "train": "At "}
+        hub.set_catchup_events_factory(
+            tuple,
+            stream_snapshot=lambda key: chat_domain.DeltaEvent(
+                key, so_far[key], reset=True
+            ),
+        )
+        await hub.register(device)
+        await hub.set_visibility(
+            device, rpc_domain.SessionVisibility(frozenset({"trip"}))
+        )
+        await hub.set_visibility(
+            device, rpc_domain.SessionVisibility(frozenset({"trip", "train"}))
+        )
+        await publisher.publish_delta(chat_domain.DeltaEvent("trip", "Porto"))
+        await publisher.publish_delta(chat_domain.DeltaEvent("train", "8 🚆"))
+        await publisher.publish_step_delta(
+            activity.StepDeltaEvent(
+                "train",
+                activity.ActivityStep(
+                    "thought",
+                    activity.StepKind.THOUGHT,
+                    activity.StepStatus.RUNNING,
+                    text="Hm",
+                ),
+                "m",
+            )
+        )
+        await hub.set_visibility(
+            device, rpc_domain.SessionVisibility(frozenset({"train"}))
+        )
+        await publisher.publish_delta(chat_domain.DeltaEvent("trip", "hidden"))
+        await publisher.publish_delta(chat_domain.DeltaEvent("train", "!"))
+
+        assert [
+            (method, params["conversation_id"], params["delta"])
+            for method, params in device.events
+        ] == [
+            (rpc_domain.EVENT_DELTA, "trip", "To "),
+            (rpc_domain.EVENT_DELTA, "train", "At "),
+            (rpc_domain.EVENT_DELTA, "trip", "Porto"),
+            (rpc_domain.EVENT_DELTA, "train", "8 🚆"),
+            (rpc_domain.EVENT_STEP_DELTA, "train", "m"),
+            (rpc_domain.EVENT_DELTA, "train", "!"),
+        ]
+
     async def test_should_bound_preview_bursts_and_keep_events_for_every_session(
         self,
     ) -> None:
@@ -306,7 +368,9 @@ class TestSessionEventHubAndPublisher:
         full, preview, background = (_RecordingEventSender() for _ in range(3))
         for device in (full, preview, background):
             await hub.register(device)
-        await hub.set_visibility(full, rpc_domain.SessionVisibility("trip"))
+        await hub.set_visibility(
+            full, rpc_domain.SessionVisibility(frozenset({"trip"}))
+        )
         await hub.set_visibility(
             preview, rpc_domain.SessionVisibility(previews=frozenset({"trip"}))
         )
@@ -503,7 +567,7 @@ class TestSessionEventHubAndPublisher:
         await asyncio.sleep(0)
         selection = asyncio.create_task(
             hub.set_visibility(
-                reconnecting, rpc_domain.SessionVisibility("conv-stream")
+                reconnecting, rpc_domain.SessionVisibility(frozenset({"conv-stream"}))
             )
         )
         await asyncio.sleep(0)

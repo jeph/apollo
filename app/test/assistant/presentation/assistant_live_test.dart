@@ -1206,7 +1206,7 @@ void main() {
       assistant.addListener(
         () => stack.service.setVisibility(
           VisibleChats(
-            conversationId: null,
+            conversationIds: const {},
             previews: const {},
             tellingConversationId: assistant.tellingConversationId,
           ),

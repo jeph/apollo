@@ -459,17 +459,17 @@ void main() {
         await launch(tester);
         stack.controller.openConversation('main');
         await settleLiveStreams(tester);
-        expect(stack.gatewayClient.visibleConversation, 'main');
+        expect(stack.gatewayClient.visibleConversations, {'main'});
         await event(tester, 'visibility', true);
-        expect(stack.gatewayClient.visibleConversation, isNull);
+        expect(stack.gatewayClient.visibleConversations, isEmpty);
         await event(tester, 'select', 'trip');
-        expect(stack.gatewayClient.visibleConversation, 'trip');
+        expect(stack.gatewayClient.visibleConversations, {'trip'});
         await event(tester, 'select', 'train');
-        expect(stack.gatewayClient.visibleConversation, 'train');
+        expect(stack.gatewayClient.visibleConversations, {'train'});
         await event(tester, 'select', '');
-        expect(stack.gatewayClient.visibleConversation, isNull);
+        expect(stack.gatewayClient.visibleConversations, isEmpty);
         await event(tester, 'visibility', false);
-        expect(stack.gatewayClient.visibleConversation, 'main');
+        expect(stack.gatewayClient.visibleConversations, {'main'});
       },
     );
 

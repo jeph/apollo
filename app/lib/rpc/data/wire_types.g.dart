@@ -2797,6 +2797,7 @@ final class VisibilityParams {
   VisibilityParams({
     this.canControlAndroid,
     required this.conversationId,
+    this.otherConversationIds,
     required this.previews,
     this.screenConversationId,
     this.tellingConversationId,
@@ -2804,6 +2805,7 @@ final class VisibilityParams {
 
   final bool? canControlAndroid;
   final String? conversationId;
+  final List<String>? otherConversationIds;
   final List<String> previews;
   final String? screenConversationId;
   final String? tellingConversationId;
@@ -2816,6 +2818,13 @@ final class VisibilityParams {
       conversationId: json['conversation_id'] == null
           ? null
           : json['conversation_id'] as String,
+      otherConversationIds: json['other_conversation_ids'] == null
+          ? null
+          : [
+              for (final item
+                  in json['other_conversation_ids'] as List<dynamic>)
+                item as String,
+            ],
       previews: [
         for (final item in json['previews'] as List<dynamic>) item as String,
       ],
@@ -2831,6 +2840,8 @@ final class VisibilityParams {
   Map<String, dynamic> toJson() => {
     if (canControlAndroid == true) 'can_control_android': canControlAndroid,
     'conversation_id': conversationId,
+    if (otherConversationIds?.isNotEmpty ?? false)
+      'other_conversation_ids': otherConversationIds,
     'previews': previews,
     if (screenConversationId != null)
       'screen_conversation_id': screenConversationId,

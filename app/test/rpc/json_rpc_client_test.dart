@@ -448,13 +448,11 @@ void main() {
         final gateway = await _connectRecordingVisibility();
         gateway.client
           ..setVisibility(
-            const VisibleChats(conversationId: 'trip', previews: {'train'}),
+            const VisibleChats(conversationIds: {'trip'}, previews: {'train'}),
           )
+          ..setVisibility(const VisibleChats(conversationIds: {}, previews: {}))
           ..setVisibility(
-            const VisibleChats(conversationId: null, previews: {}),
-          )
-          ..setVisibility(
-            const VisibleChats(conversationId: 'train', previews: {}),
+            const VisibleChats(conversationIds: {'train'}, previews: {}),
           );
         await gateway.client.fetchCommands();
         expect(gateway.updates, [
@@ -491,6 +489,33 @@ void main() {
       },
     );
   });
+  group('Several chats on the screen', () {
+    test('should all be named to Hermes', () async {
+      final gateway = await _connectRecordingVisibility();
+
+      gateway.client
+        ..setVisibility(
+          const VisibleChats(
+            conversationIds: {'trip', 'train', 'café'},
+            previews: {},
+          ),
+        )
+        ..setVisibility(
+          const VisibleChats(conversationIds: {'train'}, previews: {}),
+        );
+      await gateway.client.fetchCommands();
+
+      expect(gateway.updates, [
+        _nothingVisible,
+        {
+          'conversation_id': 'trip',
+          'other_conversation_ids': ['train', 'café'],
+          'previews': <String>[],
+        },
+        {'conversation_id': 'train', 'previews': <String>[]},
+      ]);
+    });
+  });
   group('Screen sharing over Noise', () {
     final jpeg = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0]);
 
@@ -500,21 +525,21 @@ void main() {
       gateway.client
         ..setVisibility(
           const VisibleChats(
-            conversationId: 'trip',
+            conversationIds: {'trip'},
             previews: {},
             screenConversationId: 'trip',
           ),
         )
         ..setVisibility(
           const VisibleChats(
-            conversationId: 'trip',
+            conversationIds: {'trip'},
             previews: {},
             screenConversationId: 'trip',
             canControlAndroid: true,
           ),
         )
         ..setVisibility(
-          const VisibleChats(conversationId: 'trip', previews: {}),
+          const VisibleChats(conversationIds: {'trip'}, previews: {}),
         );
       await gateway.client.fetchCommands();
 
@@ -546,7 +571,7 @@ void main() {
       };
       gateway.client.setVisibility(
         const VisibleChats(
-          conversationId: null,
+          conversationIds: {},
           previews: {},
           screenConversationId: 'trip',
           canControlAndroid: true,
@@ -569,7 +594,7 @@ void main() {
       final gateway = await _connectRecordingVisibility();
       gateway.client.setVisibility(
         const VisibleChats(
-          conversationId: null,
+          conversationIds: {},
           previews: {},
           tellingConversationId: 'trip',
         ),
@@ -582,7 +607,7 @@ void main() {
       await gateway.peer.close();
       await dropped;
       gateway.client.setVisibility(
-        const VisibleChats(conversationId: null, previews: {}),
+        const VisibleChats(conversationIds: {}, previews: {}),
       );
       await gateway.client.fetchCommands();
 

@@ -12,7 +12,12 @@ bool isChatVisible(AppLifecycleState? state) =>
 
 enum ChatSurface { app, bubble, assistant }
 
-final class ChatVisibility(final void Function(VisibleChats) _send) {
+final class ChatVisibility(
+  final void Function(VisibleChats) _send, {
+
+  /// Whether the assistant has a window of its own beside the app's.
+  required final bool _hasWindows,
+}) {
   final _rows = <Object, ({String id, ChatSurface surface})>{};
   String? _primary;
   String? _overlay;
@@ -25,8 +30,12 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
   bool _canControlAndroid = false;
   bool _isScreenInUse = false;
   bool _foreground = false;
-  ({String? selected, String? screen, bool canControl, String? telling}) _sent =
-      (selected: null, screen: null, canControl: false, telling: null);
+  ({String? screen, bool canControl, String? telling}) _sent = (
+    screen: null,
+    canControl: false,
+    telling: null,
+  );
+  Set<String> _open = const {};
   Set<String> _previews = const {};
   bool _scheduled = false;
 
@@ -42,11 +51,12 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
     _schedule();
   }
 
-  /// An open assistant covers both the app and the bubble panel. [screen] is
-  /// the chat Hermes may look at the screen for. While the screen is in use,
-  /// Hermes still waits for an answer that has to go out first. [live] is the
-  /// chat of a Live call, which counts as visible while nothing else is.
-  /// Only the voice brings the news of the chat in [telling].
+  /// Without windows, an open assistant covers both the app and the bubble
+  /// panel. [screen] is the chat Hermes may look at the screen for. While the
+  /// screen is in use, Hermes still waits for an answer that has to go out
+  /// first. [live] is the chat of a Live call. It counts as visible, without
+  /// windows only while nothing else is. Only the voice brings the news of the
+  /// chat in [telling].
   void assistant(
     String? id, {
     required bool open,
@@ -81,43 +91,42 @@ final class ChatVisibility(final void Function(VisibleChats) _send) {
     scheduleMicrotask(_publish);
   }
 
+  String? _chatOn(ChatSurface surface) => switch (surface) {
+    ChatSurface.app => _primary,
+    ChatSurface.bubble => _overlay,
+    ChatSurface.assistant => _assistant,
+  };
+
   void _publish() {
     _scheduled = false;
-    final shown = !_foreground
-        ? null
-        : _assistantOpen
-        ? _assistant
-        : _expanded
-        ? _overlay
-        : _primary;
-    final selected = shown ?? _live;
-    final surface = _assistantOpen
-        ? ChatSurface.assistant
-        : _expanded
-        ? ChatSurface.bubble
-        : ChatSurface.app;
-    final previews = <String>{
-      if (_foreground)
-        for (final row in _rows.values)
-          if (row.surface == surface && row.id != selected) row.id,
+    final behind = _expanded ? ChatSurface.bubble : ChatSurface.app;
+    final surfaces = {
+      if (_assistantOpen && (_foreground || _hasWindows)) ChatSurface.assistant,
+      if (_foreground && (!_assistantOpen || _hasWindows)) behind,
+    };
+    final shown = {for (final surface in surfaces) ?_chatOn(surface)};
+    final open = {...shown, if (_hasWindows || shown.isEmpty) ?_live};
+    final previews = {
+      for (final row in _rows.values)
+        if (surfaces.contains(row.surface) && !open.contains(row.id)) row.id,
     };
     // Without the sheet, a visible Apollo is itself what the screen shows.
     final screen = _assistantOpen || !_foreground || _isScreenInUse
         ? _screen
         : null;
     final canControl = screen != null && _canControlAndroid;
-    final next = (
-      selected: selected,
-      screen: screen,
-      canControl: canControl,
-      telling: _telling,
-    );
-    if (_sent == next && setEquals(_previews, previews)) return;
+    final next = (screen: screen, canControl: canControl, telling: _telling);
+    if (_sent == next &&
+        setEquals(_open, open) &&
+        setEquals(_previews, previews)) {
+      return;
+    }
     _sent = next;
+    _open = open;
     _previews = previews;
     _send(
       VisibleChats(
-        conversationId: selected,
+        conversationIds: open,
         previews: previews,
         screenConversationId: screen,
         canControlAndroid: canControl,

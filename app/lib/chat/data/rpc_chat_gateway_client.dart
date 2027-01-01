@@ -35,10 +35,7 @@ final class RpcChatGatewayClient({
   PushChannel? _pushChannel;
   StreamSubscription<RpcServerEvent>? _sessionEventsSub;
   Future<void>? _pendingConnect;
-  VisibleChats _visible = const VisibleChats(
-    conversationId: null,
-    previews: {},
-  );
+  VisibleChats _visible = const VisibleChats(conversationIds: {}, previews: {});
   bool _awaitingReply = false;
 
   /// Null while the device isn't connected to Hermes.

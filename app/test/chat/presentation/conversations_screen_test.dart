@@ -667,34 +667,34 @@ void main() {
         startTurn('Dinner');
         startTurn('Lease');
         await settleLiveStreams(tester, settleAnimations: false);
-        expect(client.visibleConversation, 'Dinner');
+        expect(client.visibleConversations, {'Dinner'});
         expect(client.previews, isEmpty);
         await tester.tap(find.byTooltip('Conversations'));
         await settleLiveStreams(tester, settleAnimations: false);
-        expect(client.visibleConversation, isNull);
+        expect(client.visibleConversations, isEmpty);
         expect(client.previews, {'Dinner', 'Lease'});
         await tester.tap(find.text('Lease renewal'));
         await settleLiveStreams(tester, settleAnimations: false);
-        expect(client.visibleConversation, 'Lease');
+        expect(client.visibleConversations, {'Lease'});
         expect(client.previews, isEmpty);
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.inactive,
         );
         await tester.pump();
-        expect(client.visibleConversation, isNull);
+        expect(client.visibleConversations, isEmpty);
         expect(client.previews, isEmpty);
         tester.binding
           ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
           ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
-        expect(client.visibleConversation, isNull);
+        expect(client.visibleConversations, isEmpty);
         expect(client.connectionState, ChatGatewayConnectionState.connected);
         tester.binding
           ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
           ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
           ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
         await tester.pump();
-        expect(client.visibleConversation, 'Lease');
+        expect(client.visibleConversations, {'Lease'});
       },
     );
 
@@ -708,7 +708,7 @@ void main() {
         await launch(tester, const Size(390, 844));
         await tap(tester, find.text('Dinner plans'));
         final client = stack.gatewayClient;
-        expect(client.visibleConversation, 'Dinner');
+        expect(client.visibleConversations, {'Dinner'});
 
         final sheet = showModalBottomSheet<void>(
           context: tester.element(input),
@@ -716,12 +716,12 @@ void main() {
         );
         await settleLiveStreams(tester);
         expect(find.text('Step detail'), findsOneWidget);
-        expect(client.visibleConversation, 'Dinner');
+        expect(client.visibleConversations, {'Dinner'});
 
         await back(tester);
         await sheet;
         expect(find.text('Step detail'), findsNothing);
-        expect(client.visibleConversation, 'Dinner');
+        expect(client.visibleConversations, {'Dinner'});
       },
     );
 
@@ -747,7 +747,7 @@ void main() {
         );
       }
       await settleLiveStreams(tester, settleAnimations: false);
-      expect(client.visibleConversation, 'row-0');
+      expect(client.visibleConversations, {'row-0'});
       expect(client.previews, {'row-1'});
       await tester.drag(
         find.byKey(const ValueKey('conversation-row-row-1')),
@@ -755,7 +755,7 @@ void main() {
       );
       await settleLiveStreams(tester, settleAnimations: false);
       expect(client.previews, {'row-24'});
-      expect(client.visibleConversation, 'row-0');
+      expect(client.visibleConversations, {'row-0'});
     });
 
     const desktop = TargetPlatformVariant({
@@ -985,7 +985,7 @@ void main() {
 
         binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
         await tester.pump();
-        expect(client.visibleConversation, 'Dinner');
+        expect(client.visibleConversations, {'Dinner'});
         expect(client.previews, {'Lease'});
         client.emitEvent(
           const ChatDeltaEvent(
@@ -1004,11 +1004,11 @@ void main() {
 
         binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         await tester.pump();
-        expect(client.visibleConversation, isNull);
+        expect(client.visibleConversations, isEmpty);
         expect(client.previews, isEmpty);
         binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
         await tester.pump();
-        expect(client.visibleConversation, 'Dinner');
+        expect(client.visibleConversations, {'Dinner'});
         expect(client.previews, {'Lease'});
       },
       variant: desktop,

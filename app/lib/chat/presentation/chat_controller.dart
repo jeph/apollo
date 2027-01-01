@@ -15,6 +15,7 @@ import 'package:apollo/chat/presentation/chat_visibility.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/foundation.dart';
 
 final class ShareDraft(
@@ -123,7 +124,14 @@ final class ChatController._(
   final ChatVisibility visibility,
 ) extends ChangeNotifier {
   new({required ChatService service})
-    : this._(service, {}, {}, {}, [], ChatVisibility(service.setVisibility));
+    : this._(
+        service,
+        {},
+        {},
+        {},
+        [],
+        ChatVisibility(service.setVisibility, hasWindows: isDesktop),
+      );
 
   this {
     _listen(_service.watchInbox(), (cards) {

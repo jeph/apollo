@@ -182,6 +182,7 @@ class WireAndroidControlError(enum.StrEnum):
 
 class VisibilityParams(ApolloWireModel):
     conversation_id: str | None
+    other_conversation_ids: _OmitEmptyList[str]
     previews: list[str]
     screen_conversation_id: _OmitNone[str] = None
     can_control_android: _OmitFalse = False
@@ -189,20 +190,21 @@ class VisibilityParams(ApolloWireModel):
 
     def to_domain(self) -> rpc_domain.SessionVisibility:
         try:
-            for item in (
-                self.conversation_id,
-                self.screen_conversation_id,
-                self.telling_conversation_id,
-            ):
+            for item in (self.screen_conversation_id, self.telling_conversation_id):
                 if item is not None:
                     chat_domain.validate_conversation_id(item)
+            conversation_ids = frozenset(
+                chat_domain.validate_conversation_id(item)
+                for item in (self.conversation_id, *self.other_conversation_ids)
+                if item is not None
+            )
             previews = frozenset(
                 chat_domain.validate_conversation_id(item) for item in self.previews
             )
         except chat_domain.InvalidChatParamsError as exc:
             raise rpc_domain.InvalidParamsError(exc.details) from exc
         return rpc_domain.SessionVisibility(
-            conversation_id=self.conversation_id,
+            conversation_ids=conversation_ids,
             previews=previews,
             screen_conversation_id=self.screen_conversation_id,
             can_control_android=self.can_control_android,
