@@ -107,6 +107,33 @@ class PilotClient:
         )
         await until(lambda: self.events != [])
 
+    async def queue(self, *steps: Message) -> aiohttp.ClientResponse:
+        return await self.http.post(
+            "/_control/skydive/queue", json={"scripts": [{"steps": list(steps)}]}
+        )
+
+    def send(self, kind: str, event_id: str, **fields: object) -> None:
+        event = {"type": kind, "event_id": event_id, **fields}
+        self.channel.send(json.dumps(event))
+
+    def answer_commands(self, event_id: str, **results: Message) -> None:
+        self.send(
+            "computer.command.results",
+            event_id,
+            results=[
+                {"command_id": command_id, "timestamp": 1.0, **result}
+                for command_id, result in results.items()
+            ],
+            held_modifiers=[],
+        )
+
+    async def wait_for(self, kind: str, count: int = 1) -> list[Message]:
+        await until(lambda: len(self.of_kind(kind)) >= count)
+        return self.of_kind(kind)
+
+    def of_kind(self, kind: str) -> list[Message]:
+        return [event for event in self.events if event["type"] == kind]
+
     async def inspect(self) -> Message:
         async with self.http.get("/_control/skydive/sessions") as response:
             body = await response.json()

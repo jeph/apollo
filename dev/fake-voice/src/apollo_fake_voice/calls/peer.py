@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
     from apollo_fake_voice.calls import record
 
+_LAST_MESSAGE_SECONDS = 0.25
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -144,6 +145,13 @@ class Peer:
             "failed",
             "closed",
         }
+
+    async def drop(self, channel: aiortc.RTCDataChannel) -> None:
+        """Go silent without a goodbye, as when the network is gone."""
+        await channel.transport.transport.transport.stop()
+
+    async def let_last_message_arrive(self) -> None:
+        await asyncio.sleep(_LAST_MESSAGE_SECONDS)
 
     async def close(self) -> None:
         await self.connection.close()

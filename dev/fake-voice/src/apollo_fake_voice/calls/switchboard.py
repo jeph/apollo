@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import logging
 from typing import Protocol
 
 from apollo_fake_voice.calls import desk
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class Line(Protocol):
@@ -62,4 +65,7 @@ class Switchboard:
 
 async def _close_after(talking: asyncio.Task[None], line: Line) -> None:
     await asyncio.wait([talking])
+    if not talking.cancelled() and (error := talking.exception()) is not None:
+        _LOGGER.error("A call broke off", exc_info=error)
+        line.end("broken_off")
     await line.close()

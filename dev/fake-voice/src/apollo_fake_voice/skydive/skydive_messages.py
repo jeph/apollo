@@ -4,7 +4,7 @@ import re
 from typing import TYPE_CHECKING
 
 from apollo_fake_voice import json_fields
-from apollo_fake_voice.skydive import conversation, desk, pictures
+from apollo_fake_voice.skydive import conversation, desk, orders, pictures
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -17,9 +17,10 @@ _PLATFORMS = {"macos", "windows"}
 _MAX_CONTEXT_BYTES = 32_768
 _MAX_TEXT_BYTES = 8_192
 _PICTURE_SIZE = re.compile(r"Screen: (\d+)x(\d+)\. ")
-_INPUTS = {"input.text.append", "tool.result.submit"}
-_REPORTS = {"computer.command.results", "telemetry.report"}
 _CLEAR_AUDIO = "audio_clear"
+_SUCCEEDED = "succeeded"
+_STATUSES = {_SUCCEEDED, "failed", "skipped"}
+_CODE = re.compile(r"[a-z][a-z0-9._-]{0,31}")
 
 _CAPABILITIES = ["pointer", "keyboard", "drawing", "timing"]
 _INK_COLORS = [
@@ -96,19 +97,72 @@ def format_answer(offer: desk.Offer, session_id: str, sdp: str) -> dict[str, obj
 
 
 def decode(message: JsonObject) -> conversation.ClientEvent:
-    kind = message.get("type")
-    if kind == _CLEAR_AUDIO:
+    if message.get("type") == _CLEAR_AUDIO:
         return conversation.Report()
     event_id = message.get("event_id")
     if not isinstance(event_id, str) or not event_id:
         return conversation.Invalid()
-    if kind in _REPORTS:
-        return conversation.Report()
-    text = message.get("text", "")
-    is_too_long = isinstance(text, str) and len(text.encode()) > _MAX_TEXT_BYTES
-    if kind not in _INPUTS or is_too_long:
+    try:
+        return _parse_event(message, event_id)
+    except json_fields.InvalidPayloadError:
         return conversation.Invalid(event_id)
-    return conversation.Input(event_id)
+
+
+def _parse_event(message: JsonObject, event_id: str) -> conversation.ClientEvent:
+    match message.get("type"):
+        case "telemetry.report":
+            return conversation.Report()
+        case "input.text.append":
+            _parse_text(message)
+            return conversation.Input(event_id)
+        case "computer.command.results":
+            return conversation.CommandResults(event_id, _parse_results(message))
+        case "tool.result.submit":
+            return conversation.ToolResult(event_id, _parse_tool_result(message))
+        case kind:
+            msg = f"Unknown event type {kind!r}."
+            raise json_fields.InvalidPayloadError(msg)
+
+
+def _parse_text(message: JsonObject) -> None:
+    text = json_fields.read_text(message, "text")
+    if len(text.encode()) > _MAX_TEXT_BYTES:
+        msg = f"'text' must have at most {_MAX_TEXT_BYTES} bytes."
+        raise json_fields.InvalidPayloadError(msg)
+
+
+def _parse_results(message: JsonObject) -> tuple[orders.Result, ...]:
+    raw_results = json_fields.as_list(message.get("results"), "results")
+    return tuple(
+        _parse_result(json_fields.as_object(raw, "results")) for raw in raw_results
+    )
+
+
+def _parse_result(raw: JsonObject) -> orders.Result:
+    status = _parse_status(raw)
+    code = json_fields.read_optional_text(raw, "code")
+    is_explained = code is not None and _CODE.fullmatch(code) is not None
+    if is_explained == (status == _SUCCEEDED):
+        msg = "Exactly a result that did not succeed needs a 'code'."
+        raise json_fields.InvalidPayloadError(msg)
+    return orders.Result(json_fields.read_text(raw, "command_id"), status, code=code)
+
+
+def _parse_tool_result(message: JsonObject) -> orders.Result:
+    output = message.get("output")
+    if not isinstance(output, str):
+        msg = "'output' must be a string."
+        raise json_fields.InvalidPayloadError(msg)
+    call_id = json_fields.read_text(message, "call_id")
+    return orders.Result(call_id, _parse_status(message), output=output)
+
+
+def _parse_status(source: JsonObject) -> str:
+    status = json_fields.read_text(source, "status")
+    if status not in _STATUSES:
+        msg = f"'status' must be one of {sorted(_STATUSES)}."
+        raise json_fields.InvalidPayloadError(msg)
+    return status
 
 
 def encode(event: conversation.Event, event_id: str) -> dict[str, object]:
@@ -124,16 +178,71 @@ def encode(event: conversation.Event, event_id: str) -> dict[str, object]:
             }
         case conversation.EventRejected(client_event_id=client_event_id):
             kind = "error"
+            message = "Expected a valid computer-profile event."
+            fields = _error("invalid_event", message, client_event_id)
+        case conversation.ResultRejected(
+            client_event_id=client_event_id, message=message
+        ):
+            kind = "error"
+            fields = _error("invalid_result", message, client_event_id)
+        case conversation.Ordered(batch_seq=batch_seq, updates=updates):
+            kind = "computer.commands"
             fields = {
-                "error": {
-                    "type": "invalid_request_error",
-                    "code": "invalid_event",
-                    "message": "Expected a valid computer-profile event.",
-                    "param": None,
-                    "client_event_id": client_event_id,
-                }
+                "batch_seq": batch_seq,
+                "updates": [_format_update(update) for update in updates],
             }
+        case conversation.ToolCalled():
+            kind = "tool.call"
+            fields = {
+                "call_id": event.call_id,
+                "name": event.name,
+                "arguments": event.arguments,
+                "input_video_capture_ntp_ms": event.picture_ntp_ms,
+            }
+        case conversation.Closed(reason=reason):
+            kind = "session.closed"
+            fields = {"reason": reason}
+        case conversation.Scripted(message=message):
+            return {"event_id": event_id, **message}
     return {"event_id": event_id, "type": kind, **fields}
+
+
+def _error(code: str, message: str, client_event_id: str | None) -> dict[str, object]:
+    return {
+        "error": {
+            "type": "invalid_request_error",
+            "code": code,
+            "message": message,
+            "param": None,
+            "client_event_id": client_event_id,
+        }
+    }
+
+
+def _format_update(update: orders.Update) -> dict[str, object]:
+    match update:
+        case orders.Begin():
+            return {
+                "op": "begin",
+                "command_id": update.command_id,
+                "command_type": update.kind,
+                "input_video_capture_ntp_ms": update.picture_ntp_ms,
+                **({} if update.preview is None else {"preview": update.preview}),
+            }
+        case orders.Append():
+            return {
+                "op": "delta",
+                "command_id": update.command_id,
+                "field": "text",
+                "append": update.text,
+            }
+        case orders.Ready():
+            return {
+                "op": "ready",
+                "command_id": update.command_id,
+                "input_video_capture_ntp_ms": update.picture_ntp_ms,
+                "command": update.command,
+            }
 
 
 def _created(session_id: str, session: JsonObject) -> dict[str, object]:

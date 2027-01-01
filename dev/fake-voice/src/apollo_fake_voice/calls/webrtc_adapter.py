@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 
 CHANNEL = "oai-events"
 
-_LAST_MESSAGE_SECONDS = 0.25
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -125,9 +124,9 @@ class _LiveCall:
             await asyncio.sleep(next_tick_at - loop.time())
         self._call.end(talk.ending.reason)
         if talk.ending.how == "dropped":
-            await channel.transport.transport.transport.stop()
+            await self._peer.drop(channel)
             return
-        await asyncio.sleep(_LAST_MESSAGE_SECONDS)
+        await self._peer.let_last_message_arrive()
 
 
 class WebRtcConnector:

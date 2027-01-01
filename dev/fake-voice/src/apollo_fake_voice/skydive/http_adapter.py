@@ -24,6 +24,7 @@ def routes(skydive_desk: desk.SkydiveDesk) -> Iterable[web.RouteDef]:
     return (
         web.post(SESSIONS_PATH, handlers.start),
         web.post(f"{_CONTROL}/queue", handlers.queue),
+        web.post(f"{_CONTROL}/cue", handlers.cue),
         web.get(f"{_CONTROL}/sessions", handlers.sessions),
         web.get(f"{_ONE_SESSION}/pictures", handlers.pictures),
         web.get(f"{_ONE_SESSION}/pictures/latest.png", handlers.latest_picture),
@@ -58,6 +59,9 @@ class _Handlers:
         payload = json_fields.parse_object(await request.read())
         queued = self._desk.enqueue(control_messages.parse_scripts(payload))
         return web.json_response({"queued": queued})
+
+    async def cue(self, _request: web.Request) -> web.Response:
+        return web.json_response({"session_id": self._desk.cue().id})
 
     async def sessions(self, _request: web.Request) -> web.Response:
         return web.json_response(control_messages.format_sessions(self._desk.sessions))

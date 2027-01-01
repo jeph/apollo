@@ -25,12 +25,22 @@ class Offer:
 
 
 class Session(record.CallRecord):
-    def __init__(self, session_id: str, offer: Offer, clock: record.Clock) -> None:
+    def __init__(
+        self,
+        session_id: str,
+        offer: Offer,
+        script: scripts.Script,
+        ids: events.IdGenerator,
+        clock: record.Clock,
+    ) -> None:
         super().__init__(session_id, clock)
         self.offer = offer
         self.pictures = pictures.Pictures(offer.picture_size)
         self.conversation = conversation.Conversation(
-            conversation.SessionCreated(session_id, offer.session)
+            script,
+            ids,
+            self.pictures,
+            conversation.SessionCreated(session_id, offer.session),
         )
 
 
@@ -70,6 +80,14 @@ class SkydiveDesk:
         self.sessions.clear()
         await self._connector.hang_up_all("reset")
 
+    def cue(self) -> Session:
+        for session in reversed(self.sessions):
+            if session.is_on:
+                session.conversation.cue()
+                return session
+        msg = "No session is on that could get the cue."
+        raise calls_desk.UnknownCallError(msg)
+
     def find_session(self, session_id: str) -> Session:
         for session in self.sessions:
             if session.id == session_id:
@@ -79,7 +97,9 @@ class SkydiveDesk:
 
     async def start(self, offer: Offer) -> calls_desk.Answered | calls_scripts.Refusal:
         script = self._next_script()
-        session = Session(self._ids.next_id("rtc_u0"), offer, self._clock)
+        session = Session(
+            self._ids.next_id("rtc_u0"), offer, script, self._ids, self._clock
+        )
         if script.refusal is not None:
             session.refuse(script.refusal)
             self.sessions.append(session)

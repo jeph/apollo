@@ -16,6 +16,7 @@ from apollo_fake_voice.skydive import (
     conversation,
     picture_clock,
     pictures,
+    scripts,
     skydive_messages,
 )
 
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from apollo_fake_voice.calls import events, record
     from apollo_fake_voice.skydive import desk
 
+_TICK_SECONDS = 0.02
 _VIDEO_CODEC = "video/H264"
 _NTP_AHEAD_OF_UNIX_MS = 2_208_988_800_000
 
@@ -97,13 +99,23 @@ class _SkydiveLine:
             self._session.end("never_connected")
             return
         self._session.activate()
-        while not self._peer.has_client_left(channel):
-            for event in self._session.conversation.tick():
+        talk = self._session.conversation
+        while talk.ending is None:
+            if self._peer.has_client_left(channel):
+                self._session.end("client_left")
+                return
+            for event in talk.tick(self._session.seconds()):
                 message = skydive_messages.encode(event, self._ids.next_id("event"))
                 channel.send(json.dumps(message, ensure_ascii=False))
                 self._session.log_sent(message)
-            await asyncio.sleep(self._settings.tick_seconds)
-        self._session.end("client_left")
+            await asyncio.sleep(_TICK_SECONDS)
+        match talk.ending:
+            case scripts.Drop():
+                self._session.end("dropped")
+                await self._peer.drop(channel)
+            case scripts.End(reason=reason):
+                self._session.end(reason)
+                await self._peer.let_last_message_arrive()
 
     async def close(self) -> None:
         self._voice.stop()

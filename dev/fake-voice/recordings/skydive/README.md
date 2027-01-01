@@ -59,9 +59,18 @@ The client didn't record `telemetry.frame` messages, sound, or the offer and ans
 
 ## What the fake assumes
 
-Notes of earlier sessions tell how the real Skydive rejects an event (`invalid_event`) and that it wants no `computer.input.nack`. These details are a guess, so check them in the first sessions:
+Notes of earlier sessions add to the recordings:
+
+- Skydive rejects an event with `invalid_event`, and wants no `computer.input.nack`.
+- A confirmation is `{"type": "computer.confirm", "at": [550.0, 950.0], "ms": 5000.0, "action": "send message"}`. Skydive answers a `succeeded` result for it with `invalid_result`, and takes `skipped` if it has a `code`.
+- It answers a second result for the same command with `invalid_result`, and a `skipped` one with `input.accepted`.
+
+These details are a guess, so check them in the first sessions:
 
 - It answers a missing `event_id`, an unknown type and a text above 8192 bytes with the same words, and with `client_event_id` `null` if there was none.
+- It answers a result for an unknown command, and a second one for a tool call, with `invalid_result` too. The words for the tool call are made up.
+- It takes an empty `output` of a tool.
+- After `session.closed`, it closes the connection within a moment.
 - The fake refuses a wrong platform, screen size or data channel with status 400, so that a test fails early. The real one answers 201 and sends `error` with `invalid_session` once the data channel is open.
 
 ## What was changed

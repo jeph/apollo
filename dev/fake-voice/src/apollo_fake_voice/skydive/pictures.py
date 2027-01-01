@@ -38,6 +38,30 @@ class Pictures:
     def undated(self) -> int:
         return sum(picture.taken_ntp_ms is None for picture in self.seen)
 
+    def taken_ntp_ms(self, seconds_ago: float) -> int | None:
+        """Tell when the picture was taken that was the latest one back then."""
+        times = [
+            seen.taken_ntp_ms for seen in self.seen if seen.taken_ntp_ms is not None
+        ]
+        if not times:
+            return None
+        back_then = times[-1] - seconds_ago * 1_000
+        return next((time for time in reversed(times) if time <= back_then), times[0])
+
+    def has_one_from(self, at: float) -> bool:
+        """Tell if one was taken at that time of the session or later."""
+        dated = [
+            (seen.taken_ntp_ms, seen.taken_ntp_ms - seen.at * 1_000)
+            for seen in self.seen
+            if seen.taken_ntp_ms is not None
+        ]
+        if not dated:
+            return False
+        latest, _ = dated[-1]
+        # The picture that was on its way for the shortest time shows best how far the
+        # client's clock is ahead.
+        return latest >= at * 1_000 + max(ahead for _, ahead in dated)
+
     def add(self, picture: Picture, image: Image) -> None:
         self.seen.append(picture)
         self.latest_image = image
