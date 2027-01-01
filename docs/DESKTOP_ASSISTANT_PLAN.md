@@ -200,7 +200,8 @@ Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then t
 
 - **Pip's code** is Kotlin Multiplatform in `app/shared/`. About 80% of it has no real tie to Android today.
 - **Pip's drawing** is simple steps that shared code calls one after another. Android draws each one at once. Desktop collects them for Flutter.
-- **Pip's shaders** stay Android's files. Flutter's are generated from them.
+- **Pip's shaders** stay Android's files. Flutter's are generated from them by a script. Task 15 converted Pip and all 69 hats, and no picture differs from Android's by more than 2 of 255. Three rules make that work: pack a shader's values into one array, because Metal allows only 31 separate ones, draw without `isAntiAlias`, and keep a hat's picture as `rgbaFloat32`.
+- **A hat's first use** costs the computer 0.3 to 0.6 seconds of compiling, once per Mac, and everything in the same engine stands still meanwhile. So hats load one at a time, before they are needed, and never while something moves.
 - **Windows over other apps** are native windows with Flutter inside. Apollo's window, the sheet and Pip are separate views of one running app, so all of them follow the same chats. On the Mac, Flutter 3.50 has this inside, but its switch (`enableMultiView`) isn't public. On Windows we only found it behind Flutter's own multi-window support, which is still experimental. If views don't work, the sheet and Pip get engines of their own, and hiding Apollo's window is not the way out.
 - **The first shortcut** is ⇧⌥Space on the Mac, because ⌥Space is taken on Jeph's. Windows gets one of its own later, because Alt+Space opens a window's menu there.
 - **The Mac's sandbox stays.** Apple says that sandboxed apps may post mouse and keyboard input but can't use Accessibility, so Pilot reads text from a picture.
@@ -258,7 +259,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 
 - [ ] **14. `spike` — Kotlin in a Flutter desktop app** `[M]`
   Compile one real piece of Pip for Mac and Windows from this Mac. Call it from Flutter in a sandboxed release build. Measure the size and the time of a call, and settle how the library gets into both apps.
-- [ ] **15. `spike` — Pip's shaders in Flutter** `[M]`
+- [x] **15. `spike` — Pip's shaders in Flutter** `[M]`
   Convert Pip and the jester, space helmet and propeller hats. Compare with Android's pictures and measure on the host how long a hat takes to draw. Check the limits on uniforms and arrays.
 - [ ] **16. `spike` — A transparent floating window** `[M]`
   Pip's window over other apps. No black frame, no focus taken, and clicks beside Pip reach the app below. Read Flutter's Windows source and say how the same would work there.
@@ -284,7 +285,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 - [ ] **25. `shared/native` — How Dart calls it** `[K]` `[M]`
   Creating and closing objects, text, numbers, errors and threads, in one place. A mistake in Kotlin reaches Dart as an error and doesn't end the app.
 - [ ] **26. `build` — Windows compile check** `[W]`
-  A workflow builds the Windows app with the library on GitHub's Windows runner and opens it, as the release already does. It runs when a branch named `windows-check/…` is pushed, because GitHub only offers a start button for workflows on `main`. It publishes nothing.
+  A workflow builds the Windows app with the library on GitHub's Windows runner and opens it, as the release already does. Once Task 43 is done, it also compiles every hat there and prints the times, because Flutter's Windows engine has known trouble with long shaders. It runs when a branch named `windows-check/…` is pushed, because GitHub only offers a start button for workflows on `main`. It publishes nothing.
 
 ## Phase 4 — Pip moves into the shared module
 
@@ -324,9 +325,9 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 ## Phase 5 — Shaders
 
 - [ ] **42. `pip/shaders` — Generate Flutter's shaders** `[T]`
-  A tool turns Android's shader files into Flutter's. The Android files stay the only source. It fails with the file and line on anything it can't convert.
+  A tool turns Android's shader files into Flutter's. The Android files stay the only source. It fails with the file and line on anything it can't convert. It packs the values and writes down their layout, so that shared Kotlin can fill them in. Start from Task 15's script.
 - [ ] **43. `build` — Shaders in the build** `[T]` `[M]`
-  The app always gets shaders that match their source, and a stale one fails the checks. All 69 hats compile and load.
+  The app always gets shaders that match their source, and a stale one fails the checks. List them for Mac and Windows only, so that Android's app doesn't grow. All 69 hats load on real Metal, because Flutter's compiler misses some errors.
 - [ ] **44. `pip` — A hat is added in one place** `[T]`
   Dart's list of hats comes from the shared one. A hat without a name, search words or picture fails the checks. Update “Add a hat” in the assistant guide.
 
@@ -337,9 +338,9 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 - [ ] **46. `pip/drawing` — Draw the steps in Flutter** `[M]`
   One Flutter painter for Mac and Windows. It knows the steps, not Pip.
 - [ ] **47. `pip/drawing` — Keep the picture of a hat** `[M]`
-  Hats are only drawn again when they turn or sway. Measure a frame with the slowest hat.
+  Hats are only drawn again when they turn or sway. Measure a frame with the slowest hat. Find a way to compile a new hat without stopping Pip or Apollo's window, for example in an engine of its own, as macOS keeps the result for the whole app.
 - [ ] **48. `dev` — Same Pip on both** `[M]`
-  Draw the pictures of Task 1 on the Mac and compare them with Android's. Write down the tolerance and why it is needed. From now on this check runs for every change to Pip.
+  Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. From now on this check runs for every change to Pip.
 - [ ] **49. `desktop/domain` — What floats over other apps** `[U]`
   Ports for a floating window, the displays, power saving, reduced motion and the locked screen, in words that fit Mac and Windows.
 - [ ] **50. `desktop/data` — Floating window on the Mac** `[M]`
@@ -534,9 +535,9 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | --- | --- |
 | 1 | 1, 2, 4, 8, 9, 57, 60, 100 |
 | 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 101 |
-| 3 | 11, 18, 19, 59, 75, 77, 80 |
+| 3 | 11, 18, 19, 42, 59, 75, 77, 80 |
 | 4 | 12, 20, 21, 78, 79, 108 |
-| 5 | 22, 42, 49, 102 |
+| 5 | 22, 49, 102 |
 | 6 | 23, 24, 43, 50, 61, 103, 104, 105, 106 |
 | 7 | 25, 26, 27, 34, 51, 52, 62, 63, 64, 92, 107 |
 | 8 | 28, 29, 30, 76, 81, 93, 94 |
@@ -605,7 +606,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 39: 37
 - 40: 38, 39
 - 41: 33, 34, 40
-- 42: 21
+- 42: 15
 - 43: 22, 42
 - 44: 31, 43
 - 45: 25, 35
@@ -700,3 +701,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** On Android, Pip stays and the sheet opens while Apollo itself is open, as on the desktop. Hiding Pip there was a choice. The sheet couldn't open because Flutter's view can be in only one window on Android, so it is drawn inside Apollo instead. Jeph agreed to ⇧⌥Space.
 - **2027-01-01.** Closing Apollo's window on the Mac doesn't quit it, with or without the assistant. Jeph wants it to follow the Mac's convention.
 - **2027-01-01.** Agents share a working file that is never committed, and may write to each other and to the orchestrator at any time. Jeph asked for both.
+- **2027-01-01.** Task 15: Pip's shaders can be generated for Flutter. Task 42 starts early, because it needs nothing else.
