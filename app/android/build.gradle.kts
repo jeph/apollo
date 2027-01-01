@@ -4,7 +4,15 @@ plugins {
 }
 
 detekt {
-    source.setFrom("app/src", "build.gradle.kts", "app/build.gradle.kts", "settings.gradle.kts")
+    source.setFrom(
+        "app/src",
+        "build.gradle.kts",
+        "app/build.gradle.kts",
+        "settings.gradle.kts",
+        "../shared/src",
+        "../shared/build.gradle.kts",
+        "../shared/settings.gradle.kts"
+    )
     failOnSeverity = dev.detekt.gradle.extensions.FailOnSeverity.Warning
 }
 
@@ -13,11 +21,13 @@ tasks.register("androidQuality") {
     dependsOn(
         "ktlintCheck",
         ":app:ktlintCheck",
+        ":shared:ktlintCheck",
         "detekt",
         ":app:lintDevDebug",
         ":app:lintProdRelease",
         ":app:compileDevDebugAndroidTestKotlin",
-        ":app:test"
+        ":app:test",
+        ":shared:jvmTest"
     )
 }
 
@@ -45,6 +55,9 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+}
+project(":shared") {
+    apply(plugin = "org.jlleitschuh.gradle.ktlint")
 }
 
 tasks.register<Delete>("clean") {

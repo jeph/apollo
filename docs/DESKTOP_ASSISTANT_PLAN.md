@@ -286,7 +286,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 
 ## Phase 3 — The shared Kotlin module (`app/shared/`)
 
-- [ ] **22. `build` — Module for Android, Mac and Windows** `[K]` `[A]`
+- [x] **22. `build` — Module for Android, Mac and Windows** `[K]` `[A]`
   A Kotlin Multiplatform module that the Android app uses like any other, and that builds alone for the desktop. One place states the Kotlin version. Its tests run on the JVM and the Mac. The Android release build still installs and starts, and builds nothing for Mac or Windows. Start from Task 14's code.
 - [ ] **23. `build` — Nothing platform-specific inside** `[T]`
   `androidQuality` also formats, lints and tests the module, compiles its Windows library, checks that Mac's and Windows's really export their functions, and fails when shared code imports Android, Apple or Windows. Document the command in `AGENTS.md`.

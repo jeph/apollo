@@ -14,7 +14,9 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: gradle
-    directory: /app/android
+    directories:
+      - /app/android
+      - /app/shared
     target-branch: dev
     schedule:
       interval: weekly

@@ -149,6 +149,7 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
 }
 
 dependencies {
+    implementation(project(":shared"))
     implementation("androidx.appcompat:appcompat-resources:1.8.0")
     implementation("androidx.core:core:1.20.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")

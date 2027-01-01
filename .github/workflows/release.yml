@@ -160,7 +160,8 @@ jobs:
             ~/.gradle/wrapper
           key: >-
             gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle.properties',
-            'app/android/gradle/wrapper/gradle-wrapper.properties', 'app/pubspec.lock', '.github/release/flutter.sh') }}
+            'app/android/gradle/wrapper/gradle-wrapper.properties', 'app/shared/*.gradle.kts', 'app/pubspec.lock',
+            '.github/release/flutter.sh') }}
           restore-keys: gradle-${{ runner.os }}-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0

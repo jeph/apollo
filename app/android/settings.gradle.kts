@@ -24,4 +24,5 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.5.0" apply false
 }
 
-include(":app")
+include(":app", ":shared")
+project(":shared").projectDir = file("../shared")
