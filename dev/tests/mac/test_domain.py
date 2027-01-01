@@ -74,6 +74,7 @@ class FakeGuest:
         self._machines = machines
         self.ever_shows_desktop = True
         self.failure: BaseException | None = None
+        self.granted: list[tuple[str, str]] = []
 
     def has_desktop(self, vm: str) -> bool:
         is_running = self._machines.state(vm) is domain.VmState.RUNNING
@@ -86,6 +87,9 @@ class FakeGuest:
 
     def install(self, vm: str, app: pathlib.Path) -> None:
         del vm, app
+
+    def grant_permissions(self, vm: str, app: str) -> None:
+        self.granted.append((vm, app))
 
     def open_app(self, vm: str, start: domain.AppStart) -> domain.StartedApp:
         del vm, start
@@ -194,7 +198,27 @@ class TestInstall:
         self, tmp_path: pathlib.Path
     ) -> None:
         with pytest.raises(stack_domain.InvalidArgumentError, match="Build it first"):
-            Setup().macs.install("demo", tmp_path / "Apollo Dev.app")
+            Setup().macs.install("demo", tmp_path / "Apollo Dev.app", should_grant=True)
+
+    @pytest.mark.parametrize(
+        ("should_grant", "expected"),
+        [(True, [("apollo-demo", "Apollo Dev.app")]), (False, [])],
+    )
+    def test_should_grant_permissions_only_when_asked_to(
+        self,
+        tmp_path: pathlib.Path,
+        *,
+        should_grant: bool,
+        expected: list[tuple[str, str]],
+    ) -> None:
+        app = tmp_path / "Apollo Dev.app"
+        app.mkdir()
+        setup = Setup()
+        setup.macs.up("demo")
+
+        setup.macs.install("demo", app, should_grant=should_grant)
+
+        assert setup.guest.granted == expected
 
 
 class TestUsingAVm:

@@ -700,7 +700,7 @@ uv run --project dev apollo-dev mac down my-task
 | Command | What it does |
 | --- | --- |
 | `up` | Creates a fresh VM, boots it without a window and returns when its desktop is ready. macOS runs two Mac VMs at a time, for all projects together, so it may have to wait for up to an hour. It says so. If it fails or you stop it, it deletes the VM again |
-| `install` | Copies this checkout's debug dev build, or the `.app` you name, into the VM's Applications folder. It replaces an earlier copy |
+| `install` | Copies this checkout's debug dev build, or the `.app` you name, into the VM's Applications folder and lets it use the microphone, record the screen, and post and watch input. Add `--no-grant` to test what macOS asks. Installing a newer build keeps the permissions, also those you allowed by hand |
 | `run` | Opens the app, after quitting an earlier run of it. Add `--app "Apollo.app"` for another installed app, `--env NAME=VALUE` for an environment variable, and `-- --flag value` at the end for arguments |
 | `shot`, `record` | Save a PNG, or an MP4 of up to 180 seconds |
 | `press` | Presses a key or a shortcut, such as `escape` or `shift+alt+space`, as a US keyboard has it. Hold `cmd`, `ctrl`, `alt`, `shift` or `fn` |
@@ -709,7 +709,7 @@ uv run --project dev apollo-dev mac down my-task
 | `windows` | Lists the windows on the screen, the one in front first, with their app, title, layer, place and size. Ordinary windows are on layer 0 and what floats over other apps is higher. `front_app` is the app whose menu bar shows. A floating window can take the keyboard without becoming it, so press a key to see who gets the typing |
 | `down` | Stops the VM and deletes it, even if `up` is still starting it. You can repeat it |
 
-The VM keeps running in the background after `up` returns, and takes one of the two places until you run `down`. All commands print JSON. For anything else, run `tart exec apollo-my-task <command>`. The app's output is in `/tmp/apollo-dev-app.log` in the VM. `click`, `drag` and `windows` count in points from the top left corner of the display, which has 1024 × 768. A screenshot has two pixels per point, so halve what you measure in it. `run` returns when the app has started, so give its window a moment before `shot`. The VM has no notifications, widgets or Spotlight search, because they would cover or slow down the app.
+The VM keeps running in the background after `up` returns, and takes one of the two places until you run `down`. All commands print JSON. For anything else, run `tart exec apollo-my-task <command>`. The app's output is in `/tmp/apollo-dev-app.log` in the VM. `click`, `drag` and `windows` count in points from the top left corner of the display, which has 1024 × 768. A screenshot has two pixels per point, so halve what you measure in it. To make macOS forget an app's permissions, run `tart exec apollo-my-task tccutil reset All io.jeph.apollo.dev`. `run` returns when the app has started, so give its window a moment before `shot`. The VM has no notifications, widgets or Spotlight search, because they would cover or slow down the app.
 
 ### Compare pictures of Pip
 

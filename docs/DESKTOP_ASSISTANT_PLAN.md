@@ -244,7 +244,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   Before any Pip code moves, keep the pictures and the memory numbers, and write them with the commit under [Android baseline](#android-baseline). Processor time and frames follow when the Mac is quiet. They don't hold anything up, because Task 41 builds this commit again.
 - [x] **4. `dev` — Mac VM command** `[T]`
   `apollo-dev mac up|install|run|shot|record|down <task-id>`, like `apollo-dev device`. `up` waits while two macOS VMs run, from any project. `something/dev/mac.sh` already solves most of this, so start from what it does.
-- [ ] **5. `dev` — Permissions that survive a rebuild** `[T]`
+- [x] **5. `dev` — Permissions that survive a rebuild** `[T]`
   macOS ties permissions to an app's signature, so test builds need the same test identity every time. Find out which permissions can be given in the VM without clicking, and script the clicks for the rest: microphone, screen recording and control of the computer. Never uses the release certificate.
 - [x] **6. `dev` — Keys, pointer and windows in the VM** `[T]`
   `apollo-dev mac press|click|drag|windows`, so that a proof can use shortcuts, drag Pip and list what floats over other apps.

@@ -73,6 +73,9 @@ class TartGuest:
         finally:
             archive.unlink(missing_ok=True)
 
+    def grant_permissions(self, vm: str, app: str) -> None:
+        self._run_script(vm, "grant_permissions.sh", app)
+
     def open_app(self, vm: str, start: domain.AppStart) -> domain.StartedApp:
         completed = self._run_script(
             vm, "open_app.sh", start.app, _APP_LOG, *_open_arguments(start)

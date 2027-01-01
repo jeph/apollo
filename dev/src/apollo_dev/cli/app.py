@@ -336,9 +336,11 @@ class CliApp:
         match command:
             case parser.MacUpCommand():
                 result = macs.up(task_id)
-            case parser.MacInstallCommand(app=app):
+            case parser.MacInstallCommand(app=app, should_grant=should_grant):
                 result = macs.install(
-                    task_id, default_mac_app() if app is None else app
+                    task_id,
+                    default_mac_app() if app is None else app,
+                    should_grant=should_grant,
                 )
             case parser.MacRunCommand(start=start):
                 result = macs.run(task_id, start)

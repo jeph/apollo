@@ -187,6 +187,8 @@ class Guest(Protocol):
 
     def install(self, vm: str, app: pathlib.Path) -> None: ...
 
+    def grant_permissions(self, vm: str, app: str) -> None: ...
+
     def open_app(self, vm: str, start: AppStart) -> StartedApp: ...
 
     def take_picture(self, vm: str, output: pathlib.Path) -> None: ...
@@ -245,12 +247,16 @@ class MacController:
                 raise
         return MacInfo(task_id, vm)
 
-    def install(self, task_id: str, app: pathlib.Path) -> InstalledApp:
+    def install(
+        self, task_id: str, app: pathlib.Path, *, should_grant: bool
+    ) -> InstalledApp:
         if app.suffix != ".app" or not app.is_dir():
             msg = f"No .app at {str(app)!r}. Build it first, or pass its path."
             raise stack_domain.InvalidArgumentError(msg)
         vm = self._find(task_id)
         self._guest.install(vm, app)
+        if should_grant:
+            self._guest.grant_permissions(vm, app.name)
         return InstalledApp(task_id, vm, app.name)
 
     def run(self, task_id: str, start: AppStart) -> RunningApp:

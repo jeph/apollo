@@ -875,10 +875,15 @@ class TestMacArguments:
         ("arguments", "expected"),
         [
             (["up", "demo"], parser.MacUpCommand(None, "demo")),
-            (["install", "demo"], parser.MacInstallCommand(None, "demo", None)),
             (
-                ["install", "demo", "out/Other.app"],
-                parser.MacInstallCommand(None, "demo", pathlib.Path("out/Other.app")),
+                ["install", "demo"],
+                parser.MacInstallCommand(None, "demo", None, should_grant=True),
+            ),
+            (
+                ["install", "demo", "out/Other.app", "--no-grant"],
+                parser.MacInstallCommand(
+                    None, "demo", pathlib.Path("out/Other.app"), should_grant=False
+                ),
             ),
             (
                 ["run", "demo"],

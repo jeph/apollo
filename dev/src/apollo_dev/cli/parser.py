@@ -325,6 +325,7 @@ class MacInstallCommand:
     compose_file: pathlib.Path | None
     task_id: str
     app: pathlib.Path | None
+    should_grant: bool
 
 
 @dataclasses.dataclass(frozen=True)
@@ -659,6 +660,12 @@ def _build_mac_subcommands(
         type=pathlib.Path,
         default=None,
         help=".app to install (default: this checkout's debug dev build).",
+    )
+    install_parser.add_argument(
+        "--no-grant",
+        dest="should_grant",
+        action="store_false",
+        help="Leave permissions such as the microphone as they are.",
     )
 
     run_parser = add_action("run", "Open an installed app, after quitting it.")
@@ -1291,7 +1298,9 @@ def _parse_mac_command(namespace: argparse.Namespace) -> MacCommand:
         case "up":
             command = MacUpCommand(compose_file, task_id)
         case "install":
-            command = MacInstallCommand(compose_file, task_id, namespace.app)
+            command = MacInstallCommand(
+                compose_file, task_id, namespace.app, namespace.should_grant
+            )
         case "run":
             start = mac_domain.AppStart(
                 namespace.app,
