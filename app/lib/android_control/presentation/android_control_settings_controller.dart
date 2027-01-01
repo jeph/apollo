@@ -1,13 +1,8 @@
 import 'dart:async';
 
 import 'package:apollo/android_control/domain/android_control.dart';
-import 'package:apollo/android_control/domain/android_control_preferences.dart';
+import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:flutter/foundation.dart';
-
-typedef AndroidControlSettingsPorts = ({
-  AndroidControlPlatform platform,
-  AndroidControlPreferencesRepository preferences,
-});
 
 enum AndroidControlRequest {
   loadState,
@@ -19,7 +14,7 @@ enum AndroidControlRequest {
 }
 
 final class AndroidControlSettingsController(
-  final AndroidControlSettingsPorts _ports, {
+  final AndroidControlPorts _ports, {
   required final Future<void> Function() _saveScreenOn,
 }) extends ChangeNotifier {
   this {

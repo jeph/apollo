@@ -8,12 +8,12 @@ import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/pilot/data/skydive_commands.dart';
-import 'package:apollo/pilot/domain/pilot_phone.dart';
+import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/pilot/domain/pilot_starter.dart';
 
 const pilotLogTag = 'pilot';
 
-/// The user reads Android's question about sharing the screen meanwhile.
+/// The user reads the system's question about sharing the screen meanwhile.
 const _longestOpening = Duration(minutes: 1);
 
 /// Covers starting as well as finding the way back after a change of network.
@@ -30,7 +30,7 @@ const _nothingAsked =
 /// the app knows when it has told the user Hermes's news. The chat leaves it
 /// out on purpose, see [CallKind.isTranscribed].
 final class SkydiveCall({
-  required final PilotPhone _phone,
+  required final PilotDevice _device,
   required final PilotStarter _starter,
 
   /// Returns a new UUID each time.
@@ -43,7 +43,7 @@ final class SkydiveCall({
   );
   final _microphoneLevels = StreamController<double>.broadcast();
 
-  StreamSubscription<PilotEvent>? _phoneEvents;
+  StreamSubscription<PilotEvent>? _deviceEvents;
   Timer? _opening;
   Timer? _withoutConnection;
   bool _isOpen = false;
@@ -52,7 +52,7 @@ final class SkydiveCall({
   bool _isShared = false;
   bool _isMuted = false;
   bool _hasEnded = false;
-  Future<void> _phoneClosed = Future.value();
+  Future<void> _deviceClosed = Future.value();
 
   @override
   Stream<VoiceEvent> start() => _events.stream;
@@ -68,7 +68,7 @@ final class SkydiveCall({
     if (_hasEnded) return;
     _isMuted = muted;
     if (muted) _microphoneLevels.add(0);
-    if (_isOpen) await _phone.setMuted(muted: muted);
+    if (_isOpen) await _device.setMuted(muted: muted);
   }
 
   @override
@@ -86,40 +86,40 @@ final class SkydiveCall({
   @override
   Future<void> hangUp() {
     _end(const HungUp());
-    return _phoneClosed;
+    return _deviceClosed;
   }
 
   bool get _canTalk => _isReady && _isShared && !_hasEnded;
 
   Future<void> _connect() async {
     if (_hasEnded) return;
-    _phoneEvents = _phone.events.listen(_onPhoneEvent);
+    _deviceEvents = _device.events.listen(_onDeviceEvent);
     _opening = _startTimer(
       _longestOpening,
       () => _end(const ScreenNotShared()),
     );
     try {
-      final offer = await _phone.open();
+      final offer = await _device.open();
       if (_hasEnded) return;
       _isOpen = true;
-      await _phone.setMuted(muted: _isMuted);
+      await _device.setMuted(muted: _isMuted);
       final answer = await _starter.answer(offer);
       if (_hasEnded) return;
       _watchConnection();
-      await _phone.accept(answer);
+      await _device.accept(answer);
     } on CallFailure catch (failure) {
       _end(failure);
     } on Exception catch (error) {
       if (_hasEnded) return;
       _warn('Could not start a Pilot call', error);
       _end(switch (error) {
-        PilotPhoneFailure.controlOff => const MobileControlOff(),
+        PilotDeviceFailure.controlOff => const DeviceControlOff(),
         _ => const CallUnavailable(),
       });
     }
   }
 
-  void _onPhoneEvent(PilotEvent event) {
+  void _onDeviceEvent(PilotEvent event) {
     switch (event) {
       case PilotShared():
         _isShared = true;
@@ -246,11 +246,11 @@ final class SkydiveCall({
     _hasEnded = true;
     _opening?.cancel();
     _withoutConnection?.cancel();
-    unawaited(_phoneEvents?.cancel());
+    unawaited(_deviceEvents?.cancel());
     unawaited(_microphoneLevels.close());
     _events.add(CallEnded(reason));
     unawaited(_events.close());
-    _phoneClosed = _phone.close()..ignore();
+    _deviceClosed = _device.close()..ignore();
   }
 
   Future<void> _tell(String text) async {
@@ -260,8 +260,8 @@ final class SkydiveCall({
 
   Future<void> _send(String message) async {
     try {
-      await _phone.send(message);
-    } on PilotPhoneFailure catch (error) {
+      await _device.send(message);
+    } on PilotDeviceFailure catch (error) {
       _warn('Could not send a message to OpenAI', error);
     }
   }

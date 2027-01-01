@@ -20,13 +20,14 @@ typedef AssistantBubbleReport = ({
   bool complete,
 });
 
-/// What the assistant's bubble shows and opens while Apollo isn't running.
+/// What the assistant's bubble shows and opens, also while Apollo isn't
+/// running. Whoever draws the bubble reads it too.
 abstract interface class AssistantBubbleRepository() {
   Future<bool> isAlwaysShown();
 
   Future<void> setAlwaysShown({required bool shown});
 
-  /// The hat that Pip wears now. Android changes it during a rotation.
+  /// The hat that Pip wears now, which changes by itself during a rotation.
   Future<PipHat> pipHat();
 
   Future<void> setPipHat(PipHat hat);
@@ -36,7 +37,7 @@ abstract interface class AssistantBubbleRepository() {
   Future<void> setPipHatRotation(PipHatRotation rotation);
 
   /// Whether Pip wears the hat of a US holiday on that day, instead of the one
-  /// that was chosen or picked. Android knows the days.
+  /// that was chosen or picked. Whoever draws the bubble knows the days.
   Future<bool> overridesHatOnHolidays();
 
   Future<void> setOverridesHatOnHolidays({required bool overrides});

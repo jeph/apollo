@@ -1,16 +1,14 @@
 import 'dart:async';
 
 import 'package:apollo/android_control/domain/android_control.dart';
-import 'package:apollo/android_control/domain/android_control_preferences.dart';
+import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/domain/device_task.dart';
 
-/// A question that was asked on this device and that Hermes works on.
-typedef DeviceTask = ({String id, String conversationId});
-
-/// Whether the user wants Hermes to see the screen, and whether Android allows
-/// pictures of it.
+/// Whether the user wants Hermes to see the screen, and whether the system
+/// allows pictures of it.
 typedef ScreenAccess = ({bool isWanted, bool isAllowed});
 
 /// The chat Hermes may use this device for.
@@ -23,7 +21,7 @@ const maxDeviceRequestTime = Duration(seconds: 150);
 /// than this could still be running when Hermes gives up.
 const maxDeviceQueueTime = Duration(seconds: 30);
 
-/// For what Android answers at once, or within three seconds for a picture.
+/// For what the system answers at once, or within three seconds for a picture.
 const maxDeviceReadTime = Duration(seconds: 5);
 
 const maxDeviceReplyTime = Duration(seconds: 30);
@@ -68,8 +66,7 @@ final class _Request(
 /// Answers what Hermes wants from the device, one request at a time.
 final class DeviceBridge({
   required final DeviceRequests _requests,
-  required final AndroidControlPlatform _control,
-  required final AndroidControlPreferencesRepository _preferences,
+  required final AndroidControlPorts? _control,
   required final Future<ScreenCapture> Function() _capture,
   required final DeviceTask? Function() _currentTask,
   required final ScreenAccess Function() _screenAccess,
@@ -80,8 +77,8 @@ final class DeviceBridge({
     _subscriptions = [
       _requests.deviceRequests.listen(_receive),
       _requests.connectionLosses.listen((_) => _abandon()),
-      _control.changes.listen((_) => unawaited(refresh())),
-      _preferences.changes.listen((_) => unawaited(refresh())),
+      ?_control?.platform.changes.listen((_) => unawaited(refresh())),
+      ?_control?.preferences.changes.listen((_) => unawaited(refresh())),
     ];
     unawaited(refresh());
   }
@@ -166,7 +163,7 @@ final class DeviceBridge({
 
   Future<void> _endSession() async {
     try {
-      await _control.end();
+      await _control?.platform.end();
     } on AndroidControlFailure {
       return;
     }
@@ -186,9 +183,11 @@ final class DeviceBridge({
   }
 
   Future<bool> _readControl() async {
+    final control = _control;
+    if (control == null) return false;
     try {
-      if (!await _preferences.isEnabled()) return false;
-      final state = await _control.state().timeout(maxDeviceReadTime);
+      if (!await control.preferences.isEnabled()) return false;
+      final state = await control.platform.state().timeout(maxDeviceReadTime);
       return state.enabled;
     } on Exception {
       return false;
@@ -302,7 +301,7 @@ final class DeviceBridge({
 
   Future<ScreenDescription?> _describe(DeviceTask task) async {
     try {
-      return await _control
+      return await _control!.platform
           .describe(task: task.id)
           .timeout(maxDeviceReadTime, onTimeout: () => null);
     } on AndroidControlFailure {
@@ -328,7 +327,7 @@ final class DeviceBridge({
     request.wasPassedOn = true;
     final AndroidActionResult result;
     try {
-      result = await _control.perform(action, task: task.id);
+      result = await _control!.platform.perform(action, task: task.id);
     } on AndroidControlFailure catch (failure) {
       final refusal = _refusal(request);
       if (refusal == null) rethrow;

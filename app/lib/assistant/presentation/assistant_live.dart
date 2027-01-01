@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/live_introduction.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/chat/domain/device_task.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/headset_button.dart';
@@ -20,7 +20,7 @@ import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/live/domain/voice_call.dart';
 import 'package:flutter/foundation.dart';
 
-/// Usually Android opens it within half a second, or refuses at once.
+/// Usually it opens within half a second, or the system refuses at once.
 const longestSheetOpening = Duration(seconds: 3);
 
 /// Usually Apollo is connected when the card opens, or a second later.
@@ -61,7 +61,9 @@ typedef LiveTalk = ({
 final class AssistantLive({
   required final AssistantPlatform _platform,
   required final LiveMicrophone _microphone,
-  required final HeadsetButton _headset,
+
+  /// Null where no button of a headset can start a call.
+  required final HeadsetButton? _headset,
 
   /// Goes on in the given chat, or in a new one.
   required final Future<LiveChat> Function(
@@ -99,7 +101,7 @@ final class AssistantLive({
   bool _isOn = false;
   bool _isHungUp = false;
 
-  /// The headset's button started the call, and the device may be in a pocket.
+  /// The headset's button started the call, and nobody may look at the screen.
   bool _isFromHeadset = false;
   bool _saidListening = false;
   bool _isDismissed = false;
@@ -125,7 +127,7 @@ final class AssistantLive({
   final _allowancesBackAt = <CallKind, DateTime>{};
   late final StreamSubscription<ChatConnectionSnapshot> _connections;
 
-  /// Whether the power button starts a call.
+  /// Whether the assistant gesture starts a call.
   bool get startsWithGesture => _settings.preferences.opensInLive;
 
   /// From the first tap until the microphone is free again.
@@ -154,7 +156,8 @@ final class AssistantLive({
 
   /// Answer a press with [startFromHeadset] or [refuseHeadset], and a release
   /// with [releaseHeadset].
-  Stream<HeadsetEvent> get headsetEvents => _headset.events;
+  Stream<HeadsetEvent> get headsetEvents =>
+      _headset?.events ?? const Stream.empty();
 
   BubbleLook? get look => _isOn
       ? (_session?.state ?? LiveIdle(isMuted: _startsMuted)).bubble
@@ -207,7 +210,7 @@ final class AssistantLive({
 
   /// Whether a call goes ahead, which then waits for the connection by itself.
   /// If not, the open card or Apollo says why or asks for what is missing.
-  /// Without either nothing happens. [allowsBubble] first leads to Android's
+  /// Without either nothing happens. [allowsBubble] first leads to the system's
   /// setting for it.
   Future<bool> start(
     CallKind kind, {
@@ -239,11 +242,15 @@ final class AssistantLive({
   }
 
   void _closeHeadset({required bool hasFailed}) =>
-      unawaited(_tellHeadset(() => _headset.close(hasFailed: hasFailed)));
+      unawaited(_tellHeadset((headset) => headset.close(hasFailed: hasFailed)));
 
-  Future<void> _tellHeadset(Future<void> Function() action) async {
+  Future<void> _tellHeadset(
+    Future<void> Function(HeadsetButton headset) action,
+  ) async {
+    final headset = _headset;
+    if (headset == null) return;
     try {
-      await action();
+      await action(headset);
     } on HeadsetFailure {
       return;
     }
@@ -291,7 +298,7 @@ final class AssistantLive({
           ? await _platform.requestBubble()
           : await _platform.canShowBubble();
       if (!showsBubble) {
-        _show(bubbleBlockedNotice(_kind, _agentName()));
+        _show(bubbleBlockedNotice(_kind, _platform.system, _agentName()));
         return false;
       }
       if ((await _platform.state()).microphone) return true;
@@ -306,7 +313,7 @@ final class AssistantLive({
             ),
           );
         case MicrophonePermission.blocked:
-          _show(microphoneBlockedNotice);
+          _show(microphoneBlockedNotice(_platform.system));
       }
     } on AssistantFailure {
       _show(
@@ -325,6 +332,7 @@ final class AssistantLive({
   LiveNotice? _noticeOf(CallEnd end) => liveNotice(
     end,
     kind: _kind,
+    system: _platform.system,
     connection: _service.connectionSnapshot,
     isUnpaired: _service.refusedDeviceId != null,
     now: _now(),
@@ -595,7 +603,7 @@ final class AssistantLive({
     }
     if (isReady && _isFromHeadset && !_saidListening) {
       _saidListening = true;
-      unawaited(_tellHeadset(_headset.playListening));
+      unawaited(_tellHeadset((headset) => headset.playListening()));
     }
     _changed();
   }

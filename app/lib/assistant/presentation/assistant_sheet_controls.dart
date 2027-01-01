@@ -60,7 +60,10 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
         SmoothHeight(
           alignment: Alignment.topCenter,
           child: _controller.offersScreenAccess
-              ? _ScreenAccessLine(onAllow: _controller.allowScreenAccess)
+              ? _ScreenAccessLine(
+                  systemName: _controller.system.name,
+                  onAllow: _controller.allowScreenAccess,
+                )
               : const SizedBox(width: double.infinity),
         ),
         SmoothHeight(
@@ -93,6 +96,7 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
                 if (introducing)
                   LiveIntroduction(
                     kind: _controller.callKind,
+                    pointing: _controller.system.pointing,
                     onStart: () =>
                         unawaited(_controller.acceptLiveIntroduction()),
                     onDecline: _controller.declineLiveIntroduction,
@@ -136,8 +140,10 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
   }
 }
 
-class const _ScreenAccessLine({required final Future<void> Function() onAllow})
-    extends StatefulWidget {
+class const _ScreenAccessLine({
+  required final String systemName,
+  required final Future<void> Function() onAllow,
+}) extends StatefulWidget {
   @override
   State<_ScreenAccessLine> createState() => _ScreenAccessLineState();
 }
@@ -169,7 +175,8 @@ class _ScreenAccessLineState() extends State<_ScreenAccessLine> {
           children: [
             Text(
               _wasRefused
-                  ? 'Android didn’t allow Hermes to see your screen'
+                  ? '${widget.systemName} didn’t allow Hermes to see your '
+                        'screen'
                   : 'Hermes can’t see your screen yet',
               style: ApolloTypography.message(colors)
                   .copyWith(color: colors.ink2),

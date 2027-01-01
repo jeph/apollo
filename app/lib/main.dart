@@ -83,8 +83,8 @@ import 'package:apollo/pairing/data/secure_storage_credential_repository.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
+import 'package:apollo/pilot/data/android_pilot_device.dart';
 import 'package:apollo/pilot/data/device_pilot_platform.dart';
-import 'package:apollo/pilot/data/method_channel_pilot_phone.dart';
 import 'package:apollo/pilot/data/rpc_pilot_starter.dart';
 import 'package:apollo/pilot/data/skydive_call.dart';
 import 'package:apollo/rpc/data/isolate_gateway_connector.dart';
@@ -362,25 +362,27 @@ Future<void> main() async {
   ).wait;
   if (pairingController.state is PairingReady) await chatLists;
 
-  final platform = android
-      ? AndroidAssistant(const MethodChannel('apollo/assistant'))
-      : null;
   final microphone = Microphone();
 
   AssistantSettingsPorts? assistant;
-  if (platform != null) {
+  if (android) {
     final assistantPreferences = SharedPreferencesAssistantPreferences(
       preferences,
     );
-    final androidControl = MethodChannelAndroidControl(
-      const MethodChannel('apollo/control'),
+    final androidControl = (
+      platform: MethodChannelAndroidControl(
+        const MethodChannel('apollo/control'),
+      ),
+      preferences: SharedPreferencesAndroidControlPreferences(preferences),
     );
-    final androidControlPreferences =
-        SharedPreferencesAndroidControlPreferences(preferences);
+    final platform = AndroidAssistant(
+      const MethodChannel('apollo/assistant'),
+      control: androidControl.platform,
+    );
     final liveSettings = await LiveSettings.load(
       SharedPreferencesLivePreferences(openAssistantFile()),
     );
-    final pilotPhone = MethodChannelPilotPhone(
+    final pilotDevice = AndroidPilotDevice(
       const MethodChannel('apollo/pilot'),
       prepareWebRtc: prepareWebRtc,
     );
@@ -401,10 +403,7 @@ Future<void> main() async {
         setup: RpcLiveSetup(() => gatewayClient.rpcClient),
         headset: headset,
       ),
-      androidControl: (
-        platform: androidControl,
-        preferences: androidControlPreferences,
-      ),
+      androidControl: androidControl,
     );
     assistantController = AssistantController(
       createChat: chatController.createView,
@@ -417,7 +416,6 @@ Future<void> main() async {
       ),
       appearance: appearanceController,
       androidControl: androidControl,
-      androidControlPreferences: androidControlPreferences,
       autoDismiss: autoDismiss,
       startTimer: Timer.new,
       live: AssistantLive(
@@ -456,7 +454,7 @@ Future<void> main() async {
             log: logger,
           ),
           CallKind.pilot => SkydiveCall(
-            phone: pilotPhone,
+            device: pilotDevice,
             starter: RpcPilotStarter(
               () => gatewayClient.rpcClient,
               platform: devicePilotPlatform(),

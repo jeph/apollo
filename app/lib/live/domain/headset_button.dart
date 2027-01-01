@@ -33,8 +33,11 @@ abstract interface class HeadsetButton {
 abstract interface class HeadsetSetup {
   Future<HeadsetSettings> load();
 
-  /// Asks for what Android needs first. It stays off when that is refused.
+  /// Asks for what the system needs first. It stays off when that is refused.
   Future<HeadsetSettings> turnOn();
+
+  /// What the user can do after such a refusal.
+  String get refusalHelp;
 
   Future<HeadsetSettings> turnOff();
 

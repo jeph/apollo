@@ -1,3 +1,4 @@
+import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/live/domain/call_end.dart';
@@ -29,20 +30,35 @@ const liveSignInHelp =
 
 const _checkInternet = 'Check the device’s internet.';
 
-const LiveNotice microphoneBlockedNotice = (
+LiveNotice microphoneBlockedNotice(AssistantSystem system) => (
   icon: Icons.mic_off_outlined,
-  title: 'Android keeps the microphone off for Apollo',
-  detail: 'Allow it under Permissions in Android’s settings.',
+  title: '${system.name} keeps the microphone off for Apollo',
+  detail: system.microphoneHelp,
   remedy: LiveRemedy.openSettings,
 );
 
-LiveNotice bubbleBlockedNotice(CallKind kind, String agentName) => (
+LiveNotice bubbleBlockedNotice(
+  CallKind kind,
+  AssistantSystem system,
+  String agentName,
+) => (
   icon: Icons.bubble_chart_outlined,
   title: '${kind.label} needs its bubble',
-  detail:
-      'It shows that $agentName listens, and lets you mute and hang up. Allow '
-      '“Display over other apps” in Android’s settings.',
+  detail: [
+    'It shows that $agentName listens, and lets you mute and hang up.',
+    ?system.bubbleHelp,
+  ].join(' '),
   remedy: LiveRemedy.allowBubble,
+);
+
+LiveNotice _controlOffNotice(
+  CallKind kind,
+  ({String name, String help}) control,
+) => (
+  icon: Icons.accessibility_new_rounded,
+  title: '${kind.label} needs ${control.name}',
+  detail: control.help,
+  remedy: LiveRemedy.turnOnControl,
 );
 
 extension LiveNoticeText on LiveNotice {
@@ -54,6 +70,7 @@ extension LiveNoticeText on LiveNotice {
 LiveNotice? liveNotice(
   CallEnd end, {
   required CallKind kind,
+  required AssistantSystem system,
   required ChatConnectionSnapshot connection,
   required bool isUnpaired,
   required DateTime now,
@@ -129,12 +146,7 @@ LiveNotice? liveNotice(
     detail: providerMessage,
     remedy: LiveRemedy.retry,
   ),
-  MobileControlOff() => (
-    icon: Icons.accessibility_new_rounded,
-    title: '${kind.label} needs Mobile control',
-    detail: 'Turn on Apollo in Android’s accessibility settings.',
-    remedy: LiveRemedy.turnOnControl,
-  ),
+  DeviceControlOff() => _controlOffNotice(kind, system.deviceControl!),
   ScreenNotShared() => (
     icon: Icons.screen_share_outlined,
     title: '${kind.label} needs to see your screen',

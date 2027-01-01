@@ -335,7 +335,7 @@ void main() {
 
     test('should lead to Mobile control when that is off', () async {
       await tapPilot();
-      await hear(const CallEnded(MobileControlOff()));
+      await hear(const CallEnded(DeviceControlOff()));
       final notice = assistant.liveNotice;
 
       await assistant.remedyLive(notice!.remedy!);
@@ -345,7 +345,7 @@ void main() {
         'Pilot needs Mobile control. '
         'Turn on Apollo in Android’s accessibility settings.',
       );
-      expect((control.accessibilityOpenings, platform.closes), (1, 1));
+      expect((platform.controlSettingsOpenings, platform.closes), (1, 1));
     });
 
     test('should try Pilot again when the screen was not shared', () async {
@@ -915,7 +915,7 @@ void main() {
         ChatTurnEvent(conversationId: id, status: ChatTurnStatus.finished),
       );
       await android(const AssistantClosed());
-      assistant.layout(coversNavigationBar: true, seat: null);
+      assistant.layout(reachesBottomEdge: true, seat: null);
       final before = platform.renders.last.keepsBubble;
 
       await open();

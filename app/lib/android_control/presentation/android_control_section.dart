@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/android_control/presentation/android_control_explanation.dart';
 import 'package:apollo/android_control/presentation/android_control_settings_controller.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
@@ -9,7 +10,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const AndroidControlSection({
-  required final AndroidControlSettingsPorts ports,
+  required final AndroidControlPorts ports,
 
   /// Whether Hermes may look at the screen, which Android control needs.
   required final bool seesScreen,

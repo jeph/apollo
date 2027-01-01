@@ -6,7 +6,8 @@ enum LiveMicrophoneRefusal { permission, inUse, call, unavailable }
 @immutable
 sealed class const LiveMicrophoneEvent();
 
-/// The call may connect, but the microphone of the headset isn't open yet.
+/// The call may connect, but the microphone isn't open yet, as with some
+/// headsets.
 /// [LiveMicrophoneStarted] or [LiveMicrophoneRefused] follows.
 final class const LiveMicrophoneOpening() extends LiveMicrophoneEvent;
 
@@ -19,13 +20,14 @@ final class const LiveMicrophoneRefused(final LiveMicrophoneRefusal reason)
   List<Object?> get fields => [reason];
 }
 
-/// It ends by itself once the other app gives audio back. Some never do, so
+/// Another app or a phone call took the sound, where the system tells. It ends
+/// by itself once the sound is given back. Some apps never do that, so
 /// [LiveMicrophone.resume] takes it back from anything but a phone call.
 final class const LiveMicrophoneInterrupted() extends LiveMicrophoneEvent;
 
 final class const LiveMicrophoneResumed() extends LiveMicrophoneEvent;
 
-/// The user hung up from the notification, or Android ended the service.
+/// The user hung up where the system shows the call, or the system ended it.
 final class const LiveHangUpRequested() extends LiveMicrophoneEvent;
 
 abstract interface class LiveMicrophone() {

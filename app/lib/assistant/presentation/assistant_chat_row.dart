@@ -59,11 +59,11 @@ final class _Drag({
   required final _Circle circle,
   required final Offset start,
 
-  /// From the finger to the middle of the circle.
+  /// From the pointer to the middle of the circle.
   required final Offset grip,
   required final double keyboard,
 
-  /// The keyboard or the navigation bar.
+  /// The keyboard, or what the system shows at the lower edge.
   required final double bottomInset,
 }) {
   /// Whether it left its place, so that the others may close the gap.
@@ -86,7 +86,7 @@ class const AssistantChatRow({
   /// Apollo's living bubble, drawn on the button for a new chat.
   required final Widget bubble,
 
-  /// Stands in for [bubble] under the user's finger.
+  /// Stands in for [bubble] under the user's pointer.
   required final Widget draggedBubble,
 
   /// Whether [bubble] is in its place, and not still on its way there.
@@ -221,7 +221,7 @@ class _AssistantChatRowState()
     );
   }
 
-  void _lift(_Circle circle, Offset finger) {
+  void _lift(_Circle circle, Offset pointer) {
     final slot = circle.slot;
     if (_drag != null || slot == null) return;
     final view = View.of(context);
@@ -234,7 +234,7 @@ class _AssistantChatRowState()
       _drag = _Drag(
         circle: circle,
         start: center,
-        grip: center - _inOverlay(finger),
+        grip: center - _inOverlay(pointer),
         keyboard: view.viewInsets.bottom / view.devicePixelRatio,
         bottomInset:
             math.max(view.viewInsets.bottom, view.viewPadding.bottom) /
@@ -245,10 +245,10 @@ class _AssistantChatRowState()
     _animate(_targetShown, 1);
   }
 
-  void _move(_Circle circle, Offset finger) {
+  void _move(_Circle circle, Offset pointer) {
     final drag = _held(circle);
     if (drag == null) return;
-    _center.value = _inOverlay(finger) + drag.grip;
+    _center.value = _inOverlay(pointer) + drag.grip;
     if (!drag.away &&
         (_center.value - drag.start).distance > AssistantRowCircle.size / 2) {
       setState(() => drag.away = true);
@@ -348,7 +348,7 @@ class _AssistantChatRowState()
   }
 
   /// Chats keep their places, so one with news can be out of sight. The row
-  /// only starts there and doesn't move under the user's finger later.
+  /// only starts there and doesn't move under the user's pointer later.
   String? _idAtStart(List<Conversation> shown) {
     if (_wereChatsShown || _openId != null) return null;
     final ids = {for (final chat in shown) chat.id};

@@ -18,8 +18,8 @@ final class const ConnectionLost() extends CallEnd;
 
 final class const TimeLimitReached() extends CallEnd;
 
-/// The call never started, because Android or another part of Apollo didn't let
-/// it have the microphone.
+/// The call never started, because the system or another part of Apollo didn't
+/// let it have the microphone.
 final class const MicrophoneRefused(final LiveMicrophoneRefusal reason)
     extends CallEnd
     with ValueEquality {
@@ -27,8 +27,8 @@ final class const MicrophoneRefused(final LiveMicrophoneRefusal reason)
   List<Object?> get fields => [reason];
 }
 
-/// Pilot can't use the device while Apollo's accessibility service is off.
-final class const MobileControlOff() extends CallEnd;
+/// The system doesn't let Pilot use the device yet.
+final class const DeviceControlOff() extends CallEnd;
 
 /// The user didn't let Pilot see the screen.
 final class const ScreenNotShared() extends CallEnd;

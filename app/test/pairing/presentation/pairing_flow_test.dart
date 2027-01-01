@@ -178,8 +178,10 @@ void main() {
         appearance: AppearanceController(
           repository: MemoryAppearanceRepository(),
         ),
-        androidControl: FakeAndroidControl(),
-        androidControlPreferences: MemoryAndroidControlPreferencesRepository(),
+        androidControl: (
+          platform: FakeAndroidControl(),
+          preferences: MemoryAndroidControlPreferencesRepository(),
+        ),
         live: await idleLive(platform, chatStack.service),
         autoDismiss: await memoryAutoDismiss(),
         startTimer: Timer.new,

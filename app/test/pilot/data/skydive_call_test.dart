@@ -6,13 +6,13 @@ import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/telling.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/pilot/data/skydive_call.dart';
-import 'package:apollo/pilot/domain/pilot_phone.dart';
+import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/pilot/domain/pilot_starter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_timers.dart';
 import '../../support/recording_log_sink.dart';
-import 'fake_pilot_phone.dart';
+import 'fake_pilot_device.dart';
 
 final class _FakePilotStarter implements PilotStarter {
   PilotOffer? offer;
@@ -35,7 +35,7 @@ Map<String, Object?> _asks(Object? arguments) => {
 };
 
 void main() {
-  late FakePilotPhone phone;
+  late FakePilotDevice device;
   late _FakePilotStarter starter;
   late FakeTimers timers;
   late RecordingLogSink log;
@@ -44,14 +44,14 @@ void main() {
   late int ids;
 
   setUp(() {
-    phone = FakePilotPhone();
+    device = FakePilotDevice();
     starter = _FakePilotStarter();
     timers = FakeTimers();
     log = RecordingLogSink();
     events = [];
     ids = 0;
     call = SkydiveCall(
-      phone: phone,
+      device: device,
       starter: starter,
       newId: () => 'id-${++ids}',
       startTimer: timers.start,
@@ -66,7 +66,7 @@ void main() {
 
   Future<void> startAndGetReady() async {
     await start();
-    phone
+    device
       ..report(const PilotShared())
       ..report(const PilotConnected())
       ..receive(_created);
@@ -74,45 +74,45 @@ void main() {
   }
 
   Future<void> hear(PilotEvent event) async {
-    phone.report(event);
+    device.report(event);
     await pumpEventQueue();
   }
 
   Future<void> receive(Map<String, Object?> message) async {
-    phone.receive(message);
+    device.receive(message);
     await pumpEventQueue();
   }
 
-  String lastText() => (phone.sent.last! as Map)['text'] as String;
+  String lastText() => (device.sent.last! as Map)['text'] as String;
 
   group('Starting Pilot', () {
     test('should be ready once OpenAI has created the session', () async {
       await startAndGetReady();
 
       expect(starter.offer, (sdp: 'the offer', width: 720, height: 1600));
-      expect(phone.answer, 'the answer');
+      expect(device.answer, 'the answer');
       expect(events, const [CallReady()]);
     });
 
-    test('should start muted when muted before the phone is open', () async {
+    test('should start muted when muted before the device is open', () async {
       await call.setMuted(muted: true);
 
       await startAndGetReady();
 
-      expect(phone.mutes, [true]);
+      expect(device.mutes, [true]);
     });
 
     for (final (failure, end) in [
-      (PilotPhoneFailure.controlOff, const MobileControlOff()),
-      (PilotPhoneFailure.unavailable, const CallUnavailable()),
+      (PilotDeviceFailure.controlOff, const DeviceControlOff()),
+      (PilotDeviceFailure.unavailable, const CallUnavailable()),
     ]) {
-      test('should end when the phone says ${failure.name}', () async {
-        phone.onOpen = () => Future.error(failure);
+      test('should end when the device says ${failure.name}', () async {
+        device.onOpen = () => Future.error(failure);
 
         await start();
 
         expect(events, [CallEnded(end)]);
-        expect((starter.offer, phone.closings), (null, 1));
+        expect((starter.offer, device.closings), (null, 1));
       });
     }
 
@@ -123,12 +123,12 @@ void main() {
       await start();
 
       expect(events, [CallEnded(usedUp)]);
-      expect(phone.closings, 1);
+      expect(device.closings, 1);
     });
 
     test('should connect while Android asks about the screen', () async {
       await start();
-      phone
+      device
         ..report(const PilotConnected())
         ..receive(_created);
       await call.note('Searching the web');
@@ -136,12 +136,12 @@ void main() {
       await pumpEventQueue();
       final early = [...events];
 
-      phone.report(const PilotShared());
+      device.report(const PilotShared());
       timers.elapse(const Duration(seconds: 2));
       await pumpEventQueue();
 
-      expect(phone.answer, 'the answer');
-      expect([...early, ...phone.sent], isEmpty);
+      expect(device.answer, 'the answer');
+      expect([...early, ...device.sent], isEmpty);
       expect(events, const [CallReady()]);
     });
 
@@ -151,12 +151,12 @@ void main() {
       await hear(const PilotRefused());
 
       expect(events, const [CallEnded(ScreenNotShared())]);
-      expect(phone.closings, 1);
+      expect(device.closings, 1);
     });
 
     test('should give up when nobody answers that question', () async {
       await start();
-      phone
+      device
         ..report(const PilotConnected())
         ..receive(_created);
 
@@ -164,12 +164,12 @@ void main() {
       await pumpEventQueue();
 
       expect(events, const [CallEnded(ScreenNotShared())]);
-      expect(phone.closings, 1);
+      expect(device.closings, 1);
     });
 
     test('should give up when OpenAI stays silent', () async {
       await start();
-      phone.report(const PilotConnected());
+      device.report(const PilotConnected());
 
       timers.elapse(const Duration(seconds: 15));
       await pumpEventQueue();
@@ -189,7 +189,7 @@ void main() {
 
       await receive(_asks({'request': ' Find a table for two. '}));
 
-      expect(phone.sent, [
+      expect(device.sent, [
         {
           'type': 'tool.result.submit',
           'event_id': 'id-1',
@@ -216,7 +216,7 @@ void main() {
 
         await receive(_asks(arguments));
 
-        expect(phone.sent, [
+        expect(device.sent, [
           allOf(
             containsPair('call_id', 'call_1'),
             containsPair('status', 'failed'),
@@ -287,7 +287,7 @@ void main() {
         ),
       );
 
-      expect(phone.sent, [
+      expect(device.sent, [
         {
           'type': 'input.text.append',
           'event_id': 'id-1',
@@ -363,12 +363,12 @@ void main() {
 
       await call.note('Searching the web');
 
-      expect(phone.sent, isEmpty);
+      expect(device.sent, isEmpty);
     });
 
     test('should go on when something cannot be sent', () async {
       await startAndGetReady();
-      phone.failure = PilotPhoneFailure.unavailable;
+      device.failure = PilotDeviceFailure.unavailable;
 
       await call.note('Searching the web');
 
@@ -389,16 +389,16 @@ void main() {
       await hear(const PilotLevel(0.2));
 
       expect(levels, [0.6, 0, 0, 0.2]);
-      expect(phone.mutes, [false, true, false]);
+      expect(device.mutes, [false, true, false]);
     });
 
     test('should tell when it could not be muted', () async {
       await startAndGetReady();
-      phone.failure = PilotPhoneFailure.unavailable;
+      device.failure = PilotDeviceFailure.unavailable;
 
       await expectLater(
         call.setMuted(muted: true),
-        throwsA(PilotPhoneFailure.unavailable),
+        throwsA(PilotDeviceFailure.unavailable),
       );
     });
   });
@@ -407,9 +407,9 @@ void main() {
     test('should survive a short interruption', () async {
       await startAndGetReady();
 
-      phone.report(const PilotInterrupted());
+      device.report(const PilotInterrupted());
       timers.elapse(const Duration(seconds: 14));
-      phone.report(const PilotConnected());
+      device.report(const PilotConnected());
       timers.elapse(const Duration(minutes: 5));
       await pumpEventQueue();
 
@@ -419,12 +419,12 @@ void main() {
     test('should end when the connection does not come back', () async {
       await startAndGetReady();
 
-      phone.report(const PilotInterrupted());
+      device.report(const PilotInterrupted());
       timers.elapse(const Duration(seconds: 15));
       await pumpEventQueue();
 
       expect(events, const [CallReady(), CallEnded(ConnectionLost())]);
-      expect(phone.closings, 1);
+      expect(device.closings, 1);
     });
 
     test('should be unavailable when it closes before it is ready', () async {
@@ -447,7 +447,7 @@ void main() {
         await receive({'type': 'session.closed', 'reason': reason});
 
         expect(events, [const CallReady(), CallEnded(end)]);
-        expect(phone.closings, 1);
+        expect(device.closings, 1);
       });
     }
 
@@ -457,12 +457,12 @@ void main() {
       await hear(const PilotStopped());
 
       expect(events, const [CallReady(), CallEnded(HungUp())]);
-      expect(phone.closings, 1);
+      expect(device.closings, 1);
     });
 
-    test('should wait until the phone is closed', () async {
+    test('should wait until the device is closed', () async {
       final closing = Completer<void>();
-      phone.onClose = () => closing.future;
+      device.onClose = () => closing.future;
       await startAndGetReady();
       var isClosed = false;
 
@@ -473,16 +473,16 @@ void main() {
       await pumpEventQueue();
       await call.hangUp();
 
-      expect((early, isClosed, phone.closings), (false, true, 1));
+      expect((early, isClosed, device.closings), (false, true, 1));
       expect(events, const [CallReady(), CallEnded(HungUp())]);
     });
 
-    test('should give up on a phone that is still opening', () async {
+    test('should give up on a device that is still opening', () async {
       final asking = Completer<PilotOffer>();
-      phone
+      device
         ..onOpen = (() => asking.future)
         ..onClose = () async =>
-            asking.completeError(PilotPhoneFailure.unavailable);
+            asking.completeError(PilotDeviceFailure.unavailable);
       await start();
 
       await call.hangUp();
@@ -502,15 +502,15 @@ void main() {
       answer.complete('the answer');
       await pumpEventQueue();
 
-      expect(phone.answer, isNull);
+      expect(device.answer, isNull);
     });
 
-    test('should never open the phone once it was hung up', () async {
+    test('should never open the device once it was hung up', () async {
       await call.hangUp();
 
       await start();
 
-      expect(phone.openings, 0);
+      expect(device.openings, 0);
       expect(events, const [CallEnded(HungUp())]);
     });
 
@@ -518,7 +518,7 @@ void main() {
       await startAndGetReady();
       await call.hangUp();
 
-      phone
+      device
         ..report(const PilotSaid('Done'))
         ..report(const PilotLevel(0.5))
         ..report(const PilotClosed())
@@ -529,8 +529,8 @@ void main() {
       await pumpEventQueue();
 
       expect(events, const [CallReady(), CallEnded(HungUp())]);
-      expect(phone.sent, isEmpty);
-      expect((phone.isListenedTo, phone.closings), (false, 1));
+      expect(device.sent, isEmpty);
+      expect((device.isListenedTo, device.closings), (false, 1));
     });
   });
 }

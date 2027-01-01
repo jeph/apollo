@@ -15,7 +15,7 @@ class const AssistantRowCircle({
   required final String label,
   required final VoidCallback onTap,
 
-  /// What dropping this on the X does, for TalkBack.
+  /// What dropping this on the X does, for screen readers.
   required final String removeLabel,
   required final VoidCallback onRemove,
   required final Widget child,

@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:apollo/agent/presentation/agent_name_scope.dart';
+import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/android_control/presentation/android_control_section.dart';
-import 'package:apollo/android_control/presentation/android_control_settings_controller.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
@@ -10,6 +10,7 @@ import 'package:apollo/appearance/presentation/apollo_settings_page.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/assistant/domain/birthday.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
@@ -27,7 +28,9 @@ typedef AssistantSettingsPorts = ({
   AssistantBubbleRepository bubble,
   AutoDismissController autoDismiss,
   LiveSettingsPorts live,
-  AndroidControlSettingsPorts androidControl,
+
+  /// Null where Hermes can't operate the device itself.
+  AndroidControlPorts? androidControl,
 });
 
 enum _Request {
@@ -61,6 +64,8 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   Birthday? _birthday;
   PipBedtime? _pipBedtime;
 
+  AssistantSystem get _system => widget.ports.platform.system;
+
   @override
   void initState() {
     super.initState();
@@ -93,7 +98,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     unawaited(
       _run(_Request.loadState, () async {
         _state = await widget.ports.platform.state();
-      }, failure: 'Couldn’t check Android’s settings. Try again.'),
+      }, failure: 'Couldn’t check ${_system.name}’s settings. Try again.'),
     );
     if (_maySeeScreen != null) return;
     unawaited(
@@ -118,16 +123,16 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     _Request.openSettings,
     () async => _state = await widget.ports.platform.openAssistantSettings(),
     failure:
-        'Couldn’t open Android’s settings. Open them yourself and look for '
-        'the default assistant app.',
+        'Couldn’t open ${_system.name}’s settings. Open them yourself and '
+        'look for the default assistant app.',
   );
 
   Future<void> _allowScreen() => _run(_Request.allowScreen, () async {
     final state = _state = await widget.ports.platform.requestScreenAccess();
     if (state.screenAccess) return;
     _errors[_Request.allowScreen] =
-        'Android didn’t allow this, so Hermes can’t see your screen.';
-  }, failure: 'Couldn’t ask Android for screen access. Try again.');
+        '${_system.name} didn’t allow this, so Hermes can’t see your screen.';
+  }, failure: 'Couldn’t ask ${_system.name} for screen access. Try again.');
 
   Future<void> _toggleScreen() async {
     await _run(_Request.saveScreen, () async {
@@ -199,7 +204,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     children: [
       ApolloGroupedCard(
         rows: [
-          _assistantRow(),
+          if (_system.hasDefaultAssistant) _assistantRow(),
           _liveRow(),
           _bubbleRow(),
           _autoDismissRow(),
@@ -213,9 +218,11 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
           _screenRow(),
         ],
       ),
-      if (_maySeeScreen case final maySeeScreen? when _state?.selected ?? false)
+      if ((widget.ports.androidControl, _maySeeScreen)
+          case (final androidControl?, final maySeeScreen?)
+          when _state?.selected ?? false)
         AndroidControlSection(
-          ports: widget.ports.androidControl,
+          ports: androidControl,
           seesScreen: maySeeScreen,
           onTurnOnScreen: _turnOnScreen,
         ),
@@ -228,7 +235,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     return ApolloSettingRow(
       icon: Icons.chat_bubble_outline_rounded,
       title: 'Default assistant',
-      description: 'Hold the power button to ask ${context.agentName}',
+      description: '${_system.gesture} to ask ${context.agentName}',
       error: loadError ?? (selected ? null : _errors[_Request.openSettings]),
       value: selected ? 'On' : null,
       action: loadError != null
@@ -246,6 +253,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     onTap: () => _open(
       LiveSettingsScreen(
         ports: widget.ports.live,
+        gesture: _system.gesture,
         isDefaultAssistant: _state?.selected ?? false,
       ),
     ),
@@ -259,8 +267,8 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       Navigator.of(context)
           .push<void>(MaterialPageRoute<void>(builder: (_) => page));
 
-  /// Android otherwise shows a still image of the page while it opens, which is
-  /// taken before the pictures of the hats have loaded.
+  /// Some transitions otherwise show a still image of the page while it opens,
+  /// which is taken before the pictures of the hats have loaded.
   Future<void> _openHats(
     PipHat hat,
     PipHatRotation rotation, {
@@ -337,7 +345,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       title: 'Hermes can see my screen',
       description: switch ((needsAccess, selected)) {
         (false, _) => 'Only while working on your request',
-        (true, true) => 'Requires Android’s permission',
+        (true, true) => 'Requires ${_system.name}’s permission',
         (true, false) => defaultAssistantRequirement,
       },
       error: error ?? refusal,

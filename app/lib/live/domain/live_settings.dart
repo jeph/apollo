@@ -18,7 +18,7 @@ abstract interface class LivePreferencesRepository() {
   Future<void> save(LivePreferences preferences);
 }
 
-/// Loaded once, because the power button must not wait for them.
+/// Loaded once, because opening the assistant must not wait for them.
 final class LiveSettings._(
   final LivePreferencesRepository _repository,
   var LivePreferences _preferences,

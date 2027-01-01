@@ -797,12 +797,16 @@ void main() {
   group('DeviceBridge', () {
     late _FakeDeviceRequests requests;
 
-    DeviceBridge startBridge({Future<void> Function()? loadScreenAccess}) {
+    DeviceBridge startBridge({
+      Future<void> Function()? loadScreenAccess,
+      bool hasControl = true,
+    }) {
       requests = _FakeDeviceRequests();
       return DeviceBridge(
         requests: requests,
-        control: control,
-        preferences: controlPreferences,
+        control: hasControl
+            ? (platform: control, preferences: controlPreferences)
+            : null,
         capture: platform.capture,
         currentTask: () => (id: 'msg-1', conversationId: 'trip'),
         screenAccess: () => (isWanted: true, isAllowed: true),
@@ -810,6 +814,29 @@ void main() {
         onChanged: () {},
       );
     }
+
+    test(
+      'should only show the screen where nothing can be controlled',
+      () async {
+        final bridge = startBridge(hasControl: false);
+        addTearDown(bridge.dispose);
+        await pumpEventQueue();
+        requests
+          ..look('a')
+          ..act('b', _back);
+        await pumpEventQueue();
+
+        expect(bridge.offer, (
+          conversationId: 'trip',
+          canControlAndroid: false,
+        ));
+        expect(requests.screens, [
+          ('a', (image: platform.screen.image, app: 'Chrome', elements: null)),
+        ]);
+        expect(requests.answers, [('b', AndroidControlError.off)]);
+        expect(performed(), isEmpty);
+      },
+    );
 
     testWidgets('should not do what waited until Hermes may have given '
         'up', (tester) async {

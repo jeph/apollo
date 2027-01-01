@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:apollo/pilot/domain/pilot_phone.dart';
+import 'package:apollo/pilot/domain/pilot_device.dart';
 
-final class FakePilotPhone implements PilotPhone {
+final class FakePilotDevice implements PilotDevice {
   final _events = StreamController<PilotEvent>.broadcast(sync: true);
 
   Future<PilotOffer> Function() onOpen = () async =>
@@ -11,7 +11,7 @@ final class FakePilotPhone implements PilotPhone {
   Future<void> Function() onClose = () async {};
 
   /// Sending and muting throw this.
-  PilotPhoneFailure? failure;
+  PilotDeviceFailure? failure;
   final sent = <Object?>[];
   final mutes = <bool>[];
   String? answer;

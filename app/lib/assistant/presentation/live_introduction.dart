@@ -8,6 +8,9 @@ import 'package:material_ui/material_ui.dart';
 /// Says once, before the first call, where the user's voice and screen go.
 class const LiveIntroduction({
   required final CallKind kind,
+
+  /// What Pilot does with things on the screen.
+  required final String pointing,
   required final VoidCallback onStart,
   required final VoidCallback onDecline,
   super.key,
@@ -64,9 +67,11 @@ class const LiveIntroduction({
                           'Ask about your screen and Hermes takes one picture '
                           'of it.',
                     ),
-                    CallKind.pilot => const _Point(
+                    CallKind.pilot => _Point(
                       icon: Icons.touch_app_rounded,
-                      text: 'Pilot taps and types by itself until you stop it.',
+                      text:
+                          'Pilot $pointing and types by itself until you stop '
+                          'it.',
                     ),
                   },
                 ],

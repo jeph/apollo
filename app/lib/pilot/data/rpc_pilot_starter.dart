@@ -1,6 +1,6 @@
 import 'package:apollo/live/data/rpc_call_failure.dart';
 import 'package:apollo/live/domain/call_end.dart';
-import 'package:apollo/pilot/domain/pilot_phone.dart';
+import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/pilot/domain/pilot_starter.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';

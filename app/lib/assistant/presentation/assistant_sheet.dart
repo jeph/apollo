@@ -188,7 +188,7 @@ class _AssistantSheetState()
   }
 
   Future<void> _giveBack(OrbPlace held) async {
-    // Android draws its own bubble by the end of this frame.
+    // The platform draws its own bubble by the end of this frame.
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || _heldBubble != held) return;
     setState(() => _hasGivenBack = true);
@@ -212,7 +212,7 @@ class _AssistantSheetState()
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback(_reportPlaces);
     if (_heldBubble != null) return;
-    _controller.layout(coversNavigationBar: !_floats, seat: _placeOf(_seat));
+    _controller.layout(reachesBottomEdge: !_floats, seat: _placeOf(_seat));
     if (_reportsFlight) _reportFlight();
   }
 
@@ -300,7 +300,7 @@ class _AssistantSheetState()
     final safe = media.viewPadding;
     final keyboard = media.viewInsets.bottom;
     final gap = _floats ? _margin : 0.0;
-    final behindNavigationBar = _floats
+    final behindSystemBar = _floats
         ? 0.0
         : math.max<double>(0, safe.bottom - keyboard);
     final bottom = math.max(keyboard, safe.bottom) + gap;
@@ -327,7 +327,7 @@ class _AssistantSheetState()
               Positioned(
                 left: safe.left + gap,
                 right: safe.right + gap,
-                bottom: bottom - behindNavigationBar,
+                bottom: bottom - behindSystemBar,
                 child: AnimatedBuilder(
                   animation: _position,
                   builder: (_, child) => Transform.translate(
@@ -348,7 +348,7 @@ class _AssistantSheetState()
                       listenable: _controller,
                       builder: (_, _) => _buildSheet(
                         size,
-                        behindNavigationBar: behindNavigationBar,
+                        behindSystemBar: behindSystemBar,
                         keyboardOpen: keyboard > 0,
                       ),
                     ),
@@ -373,7 +373,7 @@ class _AssistantSheetState()
 
   Widget _buildSheet(
     Size maxSize, {
-    required double behindNavigationBar,
+    required double behindSystemBar,
     required bool keyboardOpen,
   }) {
     const rowHeight = AssistantChatRow.height + _rowGap;
@@ -422,11 +422,11 @@ class _AssistantSheetState()
             ),
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: cardHeight + behindNavigationBar,
+              maxHeight: cardHeight + behindSystemBar,
             ),
             child: _buildCard(
               cardHeight,
-              behindNavigationBar: behindNavigationBar,
+              behindSystemBar: behindSystemBar,
               keyboardOpen: keyboardOpen,
             ),
           ),
@@ -478,7 +478,7 @@ class _AssistantSheetState()
 
   Widget _buildCard(
     double maxHeight, {
-    required double behindNavigationBar,
+    required double behindSystemBar,
     required bool keyboardOpen,
   }) {
     const corner = Radius.circular(36);
@@ -580,7 +580,7 @@ class _AssistantSheetState()
                 keyboardOpen: keyboardOpen,
               ),
             ),
-            SizedBox(height: behindNavigationBar),
+            SizedBox(height: behindSystemBar),
           ],
         ),
       ),

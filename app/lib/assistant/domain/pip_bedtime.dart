@@ -2,7 +2,7 @@
 /// asleep. What is null never ends.
 typedef PipBedtime = ({Duration? awake, Duration? sleepy});
 
-/// Android's `Bedtime` has the same defaults.
+/// `Bedtime`, which sends Pip to sleep, has the same defaults.
 const PipBedtime defaultPipBedtime = (
   awake: Duration(minutes: 3),
   sleepy: Duration(minutes: 5),

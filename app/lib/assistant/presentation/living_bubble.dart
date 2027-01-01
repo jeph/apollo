@@ -4,7 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:flutter/widgets.dart';
 
-/// A bubble that Android draws and Flutter places, so that it never trails
+/// A bubble that the platform draws and Flutter places, so that it never trails
 /// behind what is around it. It glows a little outside its [diameter], where
 /// also a hat can be.
 class const LivingBubble({
@@ -12,7 +12,7 @@ class const LivingBubble({
   required final double diameter,
   super.key,
 }) extends StatelessWidget {
-  /// How much larger the texture is. Android's `OrbTile` has the same.
+  /// How much larger the texture is. `OrbTile`, which draws it, has the same.
   static const _roomForHat = 2.1875;
 
   @override
@@ -33,8 +33,8 @@ class const LivingBubble({
   );
 }
 
-/// The bubble at a [place] on the screen, in physical pixels, whatever the
-/// sheet around it does. It has to be in a [Stack] that covers the screen.
+/// The bubble at a [place] in the view, in physical pixels, whatever the sheet
+/// around it does. It has to be in a [Stack] that covers the view.
 class const HeldBubble({
   required final int? texture,
   required final OrbPlace place,
@@ -54,7 +54,7 @@ class const HeldBubble({
   }
 }
 
-/// Lets its child fly in from [from], a place on the screen in logical pixels,
+/// Lets its child fly in from [from], a place in the view in logical pixels,
 /// while the sheet around it still has to rise by the distance [slide] tells.
 class const BubbleFlight({
   required final Animation<double> flight,

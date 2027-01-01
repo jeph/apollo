@@ -58,12 +58,14 @@ void main() {
       shelf: shelf,
       lastView: await LastAssistantView.load(views),
       appearance: appearance,
-      androidControl: FakeAndroidControl(),
-      androidControlPreferences: MemoryAndroidControlPreferencesRepository(),
+      androidControl: (
+        platform: FakeAndroidControl(),
+        preferences: MemoryAndroidControlPreferencesRepository(),
+      ),
       live: await idleLive(platform, stack.service),
       autoDismiss: autoDismiss,
       startTimer: timers.start,
-    )..layout(coversNavigationBar: true, seat: _seat);
+    )..layout(reachesBottomEdge: true, seat: _seat);
     await assistant.initialize();
   }
 
@@ -225,7 +227,7 @@ void main() {
         expect(platform.renders.last, (
           mood: AssistantMood.resting,
           appearance: AppearanceMode.auto,
-          coversNavigationBar: true,
+          reachesBottomEdge: true,
           title: 'First question',
           keepsBubble: true,
           seat: _seat,
@@ -319,13 +321,13 @@ void main() {
       await close();
       platform.renders.clear();
       assistant
-        ..layout(coversNavigationBar: true, seat: _seat)
-        ..layout(coversNavigationBar: false, seat: _seat)
-        ..layout(coversNavigationBar: false, seat: null);
+        ..layout(reachesBottomEdge: true, seat: _seat)
+        ..layout(reachesBottomEdge: false, seat: _seat)
+        ..layout(reachesBottomEdge: false, seat: null);
       expect(
         [
           for (final render in platform.renders)
-            (render.coversNavigationBar, render.seat),
+            (render.reachesBottomEdge, render.seat),
         ],
         [(false, _seat), (false, null)],
       );

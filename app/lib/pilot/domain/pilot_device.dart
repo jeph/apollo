@@ -5,8 +5,8 @@ import 'package:meta/meta.dart';
 /// The size is that of the video of the screen, in pixels.
 typedef PilotOffer = ({String sdp, int width, int height});
 
-enum PilotPhoneFailure implements Exception, LoggableError {
-  /// Apollo's accessibility service is off.
+enum PilotDeviceFailure implements Exception, LoggableError {
+  /// The system doesn't let Apollo use the device.
   controlOff,
   unavailable;
 
@@ -32,7 +32,7 @@ final class const PilotInterrupted() extends PilotEvent;
 
 final class const PilotClosed() extends PilotEvent;
 
-/// Something from OpenAI that the phone's side doesn't handle itself.
+/// Something from OpenAI that the device's side doesn't handle itself.
 final class const PilotMessage(final String text)
     extends PilotEvent
     with ValueEquality {
@@ -64,13 +64,13 @@ final class const PilotStopped() extends PilotEvent;
 
 /// Streams the screen and the microphone of this device to Skydive and does
 /// what it wants on the device. One call at a time. Every command can throw a
-/// [PilotPhoneFailure].
-abstract interface class PilotPhone() {
+/// [PilotDeviceFailure].
+abstract interface class PilotDevice() {
   /// Drops what happens while nobody listens.
   Stream<PilotEvent> get events;
 
-  /// Android asks the user meanwhile whether to share the screen. The answer
-  /// comes as [PilotShared] or [PilotRefused].
+  /// The user is asked meanwhile whether to share the screen. The answer comes
+  /// as [PilotShared] or [PilotRefused].
   Future<PilotOffer> open();
 
   Future<void> accept(String answer);

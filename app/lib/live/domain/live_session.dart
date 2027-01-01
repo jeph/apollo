@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/device_task.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/live_call.dart';
 import 'package:apollo/live/domain/live_chat.dart';

@@ -15,7 +15,9 @@ import 'package:material_ui/material_ui.dart';
 typedef LiveSettingsPorts = ({
   LiveSettings settings,
   LiveSetupSource setup,
-  HeadsetSetup headset,
+
+  /// Null where no button of a headset can start a call.
+  HeadsetSetup? headset,
 });
 
 const _quietMinutes = [1, 2, 5, 10, 15, 30];
@@ -24,6 +26,9 @@ const defaultAssistantRequirement = 'Requires Apollo as the default assistant';
 
 class const LiveSettingsScreen({
   required final LiveSettingsPorts ports,
+
+  /// What the user does to open the assistant.
+  required final String gesture,
   required final bool isDefaultAssistant,
   super.key,
 }) extends StatefulWidget {
@@ -97,10 +102,12 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     if (mounted) setState(() => _isUnsaved = failed);
   }
 
-  /// Android's question comes back to here too, so what it led to stays.
+  /// The system's question comes back to here too, so what it led to stays.
   Future<void> _loadHeadset() async {
+    final setup = widget.ports.headset;
+    if (setup == null) return;
     try {
-      final headset = await widget.ports.headset.load();
+      final headset = await setup.load();
       if (!mounted) return;
       setState(() {
         _headset = headset;
@@ -111,20 +118,15 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     }
   }
 
-  Future<void> _flipHeadset() async {
+  Future<void> _flipHeadset(HeadsetSetup setup) async {
     final turnsOn = !_headset.isOn;
-    final setup = widget.ports.headset;
     await _changeHeadset(turnsOn ? setup.turnOn : setup.turnOff);
     if (!mounted || _headset.isOn == turnsOn) return;
-    setState(
-      () => _headsetError =
-          'Allow “Nearby devices” under Permissions in Android’s settings.',
-    );
+    setState(() => _headsetError = setup.refusalHelp);
   }
 
-  Future<void> _flipWorksLocked() => _changeHeadset(
-    () =>
-        widget.ports.headset.setWorksLocked(worksLocked: !_headset.worksLocked),
+  Future<void> _flipWorksLocked(HeadsetSetup setup) => _changeHeadset(
+    () => setup.setWorksLocked(worksLocked: !_headset.worksLocked),
   );
 
   Future<void> _changeHeadset(Future<HeadsetSettings> Function() change) async {
@@ -218,10 +220,12 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       ApolloGroupedCard(rows: [_signInRow(), _voiceRow()]),
       const SizedBox(height: 18),
       ApolloGroupedCard(rows: [_openInLiveRow(), _quietRow()]),
-      const SizedBox(height: 18),
-      ApolloGroupedCard(
-        rows: [_headsetRow(), if (_headset.isOn) _worksLockedRow()],
-      ),
+      if (widget.ports.headset case final setup?) ...[
+        const SizedBox(height: 18),
+        ApolloGroupedCard(
+          rows: [_headsetRow(setup), if (_headset.isOn) _worksLockedRow(setup)],
+        ),
+      ],
     ],
   );
 
@@ -276,7 +280,7 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
       icon: Icons.graphic_eq_rounded,
       title: 'Open in Live',
       description: widget.isDefaultAssistant
-          ? 'Hold the power button to talk'
+          ? '${widget.gesture} to talk'
           : defaultAssistantRequirement,
       error: _isUnsaved ? 'Couldn’t save this setting. Try again.' : null,
       onTap: flip,
@@ -287,8 +291,8 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     );
   }
 
-  Widget _headsetRow() {
-    void flip() => unawaited(_flipHeadset());
+  Widget _headsetRow(HeadsetSetup setup) {
+    void flip() => unawaited(_flipHeadset(setup));
     return ApolloSettingRow(
       icon: Icons.headphones_rounded,
       title: 'Headset button',
@@ -299,8 +303,8 @@ class _LiveSettingsScreenState() extends State<LiveSettingsScreen> {
     );
   }
 
-  Widget _worksLockedRow() {
-    void flip() => unawaited(_flipWorksLocked());
+  Widget _worksLockedRow(HeadsetSetup setup) {
+    void flip() => unawaited(_flipWorksLocked(setup));
     return ApolloSettingRow(
       icon: Icons.lock_open_rounded,
       title: 'Use while locked',

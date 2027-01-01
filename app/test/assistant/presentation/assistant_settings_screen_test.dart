@@ -52,6 +52,7 @@ void main() {
     Future<void> pump(
       WidgetTester tester, {
       AssistantPreferencesRepository? repository,
+      bool hasAndroidControl = true,
     }) async {
       final live = await memoryLiveSettings();
       final autoDismiss = await AutoDismissController.load(dismissal);
@@ -65,10 +66,12 @@ void main() {
               bubble: bubble,
               autoDismiss: autoDismiss,
               live: live,
-              androidControl: (
-                platform: androidControl,
-                preferences: MemoryAndroidControlPreferencesRepository(),
-              ),
+              androidControl: hasAndroidControl
+                  ? (
+                      platform: androidControl,
+                      preferences: MemoryAndroidControlPreferencesRepository(),
+                    )
+                  : null,
             ),
           ),
         ),
@@ -93,6 +96,30 @@ void main() {
 
       expect(find.text('On'), findsOneWidget);
       expect(find.byType(TextButton), findsNothing);
+    });
+
+    testWidgets('should only show what a computer can do, in its words', (
+      tester,
+    ) async {
+      useWindowSize(const Size(400, 2400));
+      platform
+        ..system = computerSystem
+        ..currentState = needing(screenAccess: false);
+      await pump(tester, hasAndroidControl: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Requires macOS’s permission'), findsOneWidget);
+      await tester.tap(find.text('Allow'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('macOS didn’t allow this, so Hermes can’t see your screen.'),
+        findsOneWidget,
+      );
+      expect(find.text('Keep the bubble'), findsOneWidget);
+      expect(find.text('Default assistant'), findsNothing);
+      expect(find.text('Let Hermes control this device'), findsNothing);
+      expect(find.textContaining('Android'), findsNothing);
     });
 
     testWidgets('should open the settings of Live', (tester) async {

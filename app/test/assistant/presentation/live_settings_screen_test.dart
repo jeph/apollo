@@ -24,6 +24,8 @@ void main() {
 
     Future<void> pump(
       WidgetTester tester, {
+      String gesture = 'Hold the power button',
+      bool hasHeadset = true,
       bool isDefaultAssistant = true,
       double textScale = 1,
     }) async {
@@ -39,8 +41,9 @@ void main() {
             ports: (
               settings: await LiveSettings.load(preferences),
               setup: setup,
-              headset: headset,
+              headset: hasHeadset ? headset : null,
             ),
+            gesture: gesture,
             isDefaultAssistant: isDefaultAssistant,
           ),
         ),
@@ -236,6 +239,16 @@ void main() {
         );
       },
     );
+
+    testWidgets('should leave out the headset button where there is none', (
+      tester,
+    ) async {
+      await pump(tester, gesture: 'Press ⇧⌥Space', hasHeadset: false);
+
+      expect(find.text('Press ⇧⌥Space to talk'), findsOneWidget);
+      expect(find.text('Hang up when it’s quiet'), findsOneWidget);
+      expect(find.text('Headset button'), findsNothing);
+    });
 
     testWidgets('should turn the headset button on and show what locks it', (
       tester,

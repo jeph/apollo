@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/assistant/domain/auto_dismiss.dart';
 import 'package:apollo/assistant/domain/birthday.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
@@ -14,7 +16,24 @@ import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 
-final class FakeAssistantPlatform implements AssistantPlatform {
+/// A computer, where the assistant needs no role and Hermes can't take over.
+const AssistantSystem computerSystem = (
+  name: 'macOS',
+  gesture: 'Press ⇧⌥Space',
+  hasDefaultAssistant: false,
+  pointing: 'clicks',
+  microphoneHelp: 'Allow it under Privacy & Security.',
+  bubbleHelp: null,
+  deviceControl: (
+    name: 'Accessibility',
+    help: 'Turn on Apollo under Privacy & Security.',
+  ),
+);
+
+final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
+  @override
+  AssistantSystem system = androidSystem;
+  bool handsBubbleOver = true;
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
   final List<AssistantFrame> renders = [];
   final List<CallLoudness> loudness = [];
@@ -35,7 +54,8 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   int microphoneRequests = 0;
   MicrophonePermission microphoneRefusal = MicrophonePermission.denied;
   void Function()? onMicrophoneRequest;
-  int appSettingsOpenings = 0;
+  int microphoneSettingsOpenings = 0;
+  int controlSettingsOpenings = 0;
   bool showsBubble = true;
   void Function()? onBubbleRequest;
   AssistantEntrance entrance = (bubble: 7, from: null);
@@ -53,6 +73,9 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   bool opensLinks = true;
 
   void emit(AssistantEvent event) => _events.add(event);
+
+  @override
+  BubbleHandover? get handover => handsBubbleOver ? this : null;
 
   @override
   Stream<AssistantEvent> get events => _events.stream;
@@ -98,9 +121,15 @@ final class FakeAssistantPlatform implements AssistantPlatform {
   }
 
   @override
-  Future<void> openAppSettings() async {
+  Future<void> openMicrophoneSettings() async {
     _throwFailure();
-    appSettingsOpenings++;
+    microphoneSettingsOpenings++;
+  }
+
+  @override
+  Future<void> openControlSettings() async {
+    _throwFailure();
+    controlSettingsOpenings++;
   }
 
   @override

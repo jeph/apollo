@@ -1,19 +1,42 @@
 import 'dart:async';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:flutter/services.dart';
 
-final class AndroidAssistant(final MethodChannel _channel)
-    implements AssistantPlatform {
+const AssistantSystem androidSystem = (
+  name: 'Android',
+  gesture: 'Hold the power button',
+  hasDefaultAssistant: true,
+  pointing: 'taps',
+  microphoneHelp: 'Allow it under Permissions in Android’s settings.',
+  bubbleHelp: 'Allow “Display over other apps” in Android’s settings.',
+  deviceControl: (
+    name: 'Mobile control',
+    help: 'Turn on Apollo in Android’s accessibility settings.',
+  ),
+);
+
+final class AndroidAssistant(
+  final MethodChannel _channel, {
+  required final AndroidControlPlatform _control,
+}) implements AssistantPlatform, BubbleHandover {
   late final _events = StreamController<AssistantEvent>.broadcast(
     sync: true,
     onListen: () => _channel.setMethodCallHandler(_receive),
     onCancel: () => _channel.setMethodCallHandler(null),
   );
+
+  @override
+  AssistantSystem get system => androidSystem;
+
+  @override
+  BubbleHandover get handover => this;
 
   @override
   Stream<AssistantEvent> get events => _events.stream;
@@ -39,7 +62,17 @@ final class AndroidAssistant(final MethodChannel _channel)
   Future<bool> requestBubble() => _invokeBool('requestBubble');
 
   @override
-  Future<void> openAppSettings() => _invoke('openAppSettings');
+  Future<void> openMicrophoneSettings() => _invoke('openAppSettings');
+
+  /// Hermes and Pilot use the device through the same accessibility service.
+  @override
+  Future<void> openControlSettings() async {
+    try {
+      await _control.openAccessibilitySettings();
+    } on AndroidControlFailure {
+      throw AssistantFailure.failed;
+    }
+  }
 
   @override
   Future<void> render(AssistantFrame frame) {
@@ -47,7 +80,7 @@ final class AndroidAssistant(final MethodChannel _channel)
     return _invoke('render', {
       'mood': frame.mood.name,
       'appearance': frame.appearance.name,
-      'coversNavigationBar': frame.coversNavigationBar,
+      'coversNavigationBar': frame.reachesBottomEdge,
       'title': frame.title,
       'keepsBubble': frame.keepsBubble,
       'seat': seat == null ? null : _placeMap(seat),

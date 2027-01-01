@@ -43,6 +43,10 @@ final class FakeHeadset implements HeadsetButton, HeadsetSetup {
       settings = (isOn: isAllowed, worksLocked: settings.worksLocked);
 
   @override
+  String get refusalHelp =>
+      'Allow “Nearby devices” under Permissions in Android’s settings.';
+
+  @override
   Future<HeadsetSettings> turnOff() async =>
       settings = (isOn: false, worksLocked: settings.worksLocked);
 

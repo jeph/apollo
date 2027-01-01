@@ -1,12 +1,13 @@
-import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/domain/device_task.dart';
 import 'package:apollo/live/domain/news.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
-/// What the user allows Hermes on this device at the moment.
+/// What the user allows Hermes on this device at the moment. Only on Android it
+/// can also operate the device.
 typedef DeviceAccess = ({bool canShowScreen, bool canControlAndroid});
 
 /// The approval that waits in the chat of the call.

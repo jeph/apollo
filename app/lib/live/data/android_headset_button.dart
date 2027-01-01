@@ -27,6 +27,10 @@ final class AndroidHeadsetButton(final MethodChannel _channel)
   Future<HeadsetSettings> turnOn() => _settings('turnOn');
 
   @override
+  String get refusalHelp =>
+      'Allow “Nearby devices” under Permissions in Android’s settings.';
+
+  @override
   Future<HeadsetSettings> turnOff() => _settings('turnOff');
 
   @override

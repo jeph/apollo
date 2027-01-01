@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:apollo/android_control/domain/android_control.dart';
-import 'package:apollo/android_control/domain/android_control_preferences.dart';
+import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_preferences.dart';
+import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/assistant/domain/chat_shelf.dart';
 import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
@@ -18,6 +18,7 @@ import 'package:apollo/chat/domain/chat_commands.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/domain/device_task.dart';
 import 'package:apollo/chat/presentation/activity/activity_step_formatting.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
@@ -37,7 +38,7 @@ typedef AssistantAppRequest = ({
 
 typedef _Draft = ({String text, List<OutgoingAttachment> attachments});
 
-typedef _Look = ({bool coversNavigationBar, OrbPlace? seat});
+typedef _Look = ({bool reachesBottomEdge, OrbPlace? seat});
 
 final class _Question({
   required final ChatController chat,
@@ -81,8 +82,9 @@ final class AssistantController({
   required final ChatShelf shelf,
   required final LastAssistantView _lastView,
   required final AppearanceController _appearance,
-  required final AndroidControlPlatform _androidControl,
-  required AndroidControlPreferencesRepository androidControlPreferences,
+
+  /// Null where Hermes can't operate the device itself.
+  required AndroidControlPorts? androidControl,
   required final AssistantLive _live,
   required final AutoDismissController _autoDismiss,
   required final Timer Function(Duration delay, void Function() onDone)
@@ -92,8 +94,7 @@ final class AssistantController({
     _chat = _createChat()..addListener(_scheduleUpdate);
     _bridge = DeviceBridge(
       requests: _chat.deviceRequests,
-      control: _androidControl,
-      preferences: androidControlPreferences,
+      control: androidControl,
       capture: _platform.capture,
       currentTask: () => _deviceTask,
       screenAccess: () =>
@@ -202,8 +203,10 @@ final class AssistantController({
 
   bool get isOpen => _isOpen;
 
-  /// Where the bubble waits for Android while the sheet closes, or null.
+  /// Where the bubble waits for the platform while the sheet closes, or null.
   OrbPlace? get heldBubble => _heldBubble;
+
+  AssistantSystem get system => _platform.system;
 
   bool get isPaired => _isPaired();
 
@@ -272,7 +275,7 @@ final class AssistantController({
   /// What the sheet's card shows.
   AssistantPlace get place => _place;
 
-  /// Hermes tried to look at the screen, which Android doesn't allow yet.
+  /// Hermes tried to look at the screen, which the system doesn't allow yet.
   bool get offersScreenAccess => _offersScreenAccess;
 
   /// The chat Hermes may look at the screen for, which doesn't have to be the
@@ -401,7 +404,7 @@ final class AssistantController({
     }
     final last = _chat.conversations.where((chat) => chat.id == _lastId);
     if (last.isNotEmpty) return resolveConversationDisplayTitle(last.first);
-    // Without a call or a chat, Android would take the bubble away.
+    // Without a call or a chat, the platform would take the bubble away.
     return _live.isSaving || _rowRanOut ? defaultConversationTitle : null;
   }
 
@@ -411,25 +414,27 @@ final class AssistantController({
     return _request(_platform.state);
   }
 
-  void layout({required bool coversNavigationBar, required OrbPlace? seat}) {
-    _look = (coversNavigationBar: coversNavigationBar, seat: seat);
+  void layout({required bool reachesBottomEdge, required OrbPlace? seat}) {
+    _look = (reachesBottomEdge: reachesBottomEdge, seat: seat);
     _render();
   }
 
   Future<AssistantEntrance?> enter() async {
     try {
-      return await _platform.enter();
+      return await _platform.handover?.enter();
     } on AssistantFailure {
       return null;
     }
   }
 
-  Future<void> takeOver() => _request(_platform.takeOver);
+  Future<void> takeOver() =>
+      _request(() async => await _platform.handover?.takeOver());
 
   Future<void> showFlight(OrbPlace place) =>
-      _request(() => _platform.showFlight(place));
+      _request(() async => await _platform.handover?.showFlight(place));
 
-  Future<void> giveBack() => _request(_platform.giveBack);
+  Future<void> giveBack() =>
+      _request(() async => await _platform.handover?.giveBack());
 
   Future<void> touchBubble() => _request(_platform.touchBubble);
 
@@ -481,8 +486,8 @@ final class AssistantController({
     onSavedAlone: _followSavedCall,
   );
 
-  /// What to tell Hermes with a request. Even if Android blocks the screen: a
-  /// failed look is what offers to fix that.
+  /// What to tell Hermes with a request. Even if the system blocks the screen:
+  /// a failed look is what offers to fix that.
   DeviceAccess get _deviceAccess => _live.isPilotOn
       ? (canShowScreen: false, canControlAndroid: false)
       : (
@@ -512,7 +517,7 @@ final class AssistantController({
       case LiveRemedy.allowBubble:
         await startLive(kind: callKind, allowsBubble: true);
       case LiveRemedy.openSettings:
-        await _request(_platform.openAppSettings);
+        await _request(_platform.openMicrophoneSettings);
       case LiveRemedy.turnOnControl:
         await _openControlSettings();
     }
@@ -520,8 +525,8 @@ final class AssistantController({
 
   Future<void> _openControlSettings() async {
     try {
-      await _androidControl.openAccessibilitySettings();
-    } on AndroidControlFailure {
+      await _platform.openControlSettings();
+    } on AssistantFailure {
       return;
     }
     // The card would cover them.
@@ -712,7 +717,7 @@ final class AssistantController({
     }
   }
 
-  /// Not while the row is in sight, so that no chat moves away under a finger.
+  /// Not while the row is in sight, so that no chat moves away from the user.
   void _dismissIdleChats() {
     _untilIdle?.cancel();
     _untilIdle = null;
@@ -1373,13 +1378,13 @@ final class AssistantController({
     final live = _live.look;
     // A call can start before the card was ever open, and never goes without
     // its bubble.
-    if (live != null) _look ??= (coversNavigationBar: false, seat: null);
+    if (live != null) _look ??= (reachesBottomEdge: false, seat: null);
     final look = _look;
     if (look == null) return;
     final frame = (
       mood: mood,
       appearance: _appearance.mode,
-      coversNavigationBar: look.coversNavigationBar,
+      reachesBottomEdge: look.reachesBottomEdge,
       title: _title,
       keepsBubble: _keepsBubble,
       seat: look.seat,

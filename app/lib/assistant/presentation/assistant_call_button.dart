@@ -2,8 +2,8 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A button of the call in the assistant's row. Android draws the same ones
-/// beside its own bubble.
+/// A button of the call in the assistant's row. The platform draws the same
+/// ones beside its own bubble.
 class const AssistantCallButton({
   required final String label,
   required final IconData icon,

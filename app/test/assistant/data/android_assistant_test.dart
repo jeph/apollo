@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
@@ -7,6 +8,8 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../support/android_control_fakes.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +24,7 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     late AndroidAssistant assistant;
+    late FakeAndroidControl control;
     late List<MethodCall> calls;
     late List<AssistantEvent> events;
 
@@ -53,7 +57,8 @@ void main() {
     setUp(() {
       calls = [];
       events = [];
-      assistant = AndroidAssistant(channel);
+      control = FakeAndroidControl();
+      assistant = AndroidAssistant(channel, control: control);
       final subscription = assistant.events.listen(events.add);
       addTearDown(subscription.cancel);
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -75,6 +80,17 @@ void main() {
         expect(calls, [isMethodCall(method, arguments: null)]);
       });
     }
+
+    test('should open the accessibility settings for Pilot', () async {
+      await assistant.openControlSettings();
+      expect(control.accessibilityOpenings, 1);
+
+      control.failure = const AndroidControlFailure(AndroidControlError.failed);
+      await expectLater(
+        assistant.openControlSettings(),
+        throwsA(AssistantFailure.failed),
+      );
+    });
 
     test('should tell a refusal from one that Android made final', () async {
       final answers = ['granted', 'denied', 'blocked'].iterator;
@@ -106,7 +122,7 @@ void main() {
       await assistant.render((
         mood: AssistantMood.working,
         appearance: AppearanceMode.dark,
-        coversNavigationBar: true,
+        reachesBottomEdge: true,
         title: 'Trip',
         keepsBubble: true,
         seat: (centerX: 540, centerY: 900.5, diameter: 320),
@@ -139,7 +155,7 @@ void main() {
       await assistant.render((
         mood: AssistantMood.resting,
         appearance: AppearanceMode.auto,
-        coversNavigationBar: false,
+        reachesBottomEdge: false,
         title: null,
         keepsBubble: false,
         seat: null,
@@ -196,7 +212,7 @@ void main() {
       await assistant.render((
         mood: AssistantMood.resting,
         appearance: AppearanceMode.auto,
-        coversNavigationBar: false,
+        reachesBottomEdge: false,
         title: null,
         keepsBubble: false,
         seat: null,

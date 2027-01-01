@@ -97,9 +97,12 @@ Future<AssistantController> buildTestAssistant(
   ),
   lastView: await LastAssistantView.load(MemoryAssistantViewRepository()),
   appearance: AppearanceController(repository: MemoryAppearanceRepository()),
-  androidControl: androidControl ?? FakeAndroidControl(),
-  androidControlPreferences:
-      androidControlPreferences ?? MemoryAndroidControlPreferencesRepository(),
+  androidControl: (
+    platform: androidControl ?? FakeAndroidControl(),
+    preferences:
+        androidControlPreferences ??
+        MemoryAndroidControlPreferencesRepository(),
+  ),
   live: live ?? await idleLive(platform, stack.service),
   autoDismiss: await memoryAutoDismiss(),
   startTimer: Timer.new,

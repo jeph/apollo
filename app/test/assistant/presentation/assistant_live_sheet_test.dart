@@ -491,7 +491,7 @@ void main() {
 
       await tap(tester, find.text('Open settings'));
 
-      expect(platform.appSettingsOpenings, 1);
+      expect(platform.microphoneSettingsOpenings, 1);
     });
   });
 

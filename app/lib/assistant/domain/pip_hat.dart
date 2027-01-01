@@ -1,4 +1,4 @@
-/// What Pip can wear. Android's `PipHat` draws them, and has the same names.
+/// What Pip can wear. The `PipHat` that draws them has the same names.
 enum PipHat {
   none,
   beanie,

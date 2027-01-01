@@ -1,14 +1,14 @@
 import 'dart:async';
 
-import 'package:apollo/pilot/domain/pilot_phone.dart';
+import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:flutter/services.dart';
 
-final class MethodChannelPilotPhone(
+final class AndroidPilotDevice(
   final MethodChannel _channel, {
 
   /// The device's side of the call needs it.
   required final Future<void> Function() _prepareWebRtc,
-}) implements PilotPhone {
+}) implements PilotDevice {
   this {
     _channel.setMethodCallHandler(_receive);
   }
@@ -28,7 +28,7 @@ final class MethodChannelPilotPhone(
         'height': final int height,
       } =>
         (sdp: sdp, width: width, height: height),
-      _ => throw PilotPhoneFailure.unavailable,
+      _ => throw PilotDeviceFailure.unavailable,
     };
   }
 
@@ -65,8 +65,8 @@ final class MethodChannelPilotPhone(
     try {
       return await _channel.invokeMethod<Object?>(method, argument);
     } on PlatformException catch (error) {
-      throw PilotPhoneFailure.values.asNameMap()[error.code] ??
-          PilotPhoneFailure.unavailable;
+      throw PilotDeviceFailure.values.asNameMap()[error.code] ??
+          PilotDeviceFailure.unavailable;
     }
   }
 }

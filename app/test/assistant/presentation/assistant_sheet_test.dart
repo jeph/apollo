@@ -902,6 +902,19 @@ void main() {
   });
 
   group('The layout', () {
+    testWidgets('should come in by itself where no bubble is handed over', (
+      tester,
+    ) async {
+      platform.handsBubbleOver = false;
+      await open(tester);
+
+      expect(tester.getRect(sheet).bottom, 844);
+      expect(find.byType(Texture), findsNothing);
+      expect(platform.takeovers, 0);
+      expect(platform.flight, isEmpty);
+      expect(tester.widget<TextField>(composer).focusNode!.hasFocus, isTrue);
+    });
+
     testWidgets('should not move in when animations are off', (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(disableAnimations: true);
@@ -929,7 +942,7 @@ void main() {
       await open(tester);
       final rect = tester.getRect(sheet);
       expect((rect.left, rect.right, rect.bottom), (8, 876, 1104 - 24 - 8));
-      expect(platform.renders.last.coversNavigationBar, isFalse);
+      expect(platform.renders.last.reachesBottomEdge, isFalse);
     });
 
     testWidgets('should fill the edges of a compact screen and keep the text '
@@ -942,7 +955,7 @@ void main() {
         tester.getRect(find.byType(ChatComposer)).bottom,
         lessThanOrEqualTo(844 - 48),
       );
-      expect(platform.renders.last.coversNavigationBar, isTrue);
+      expect(platform.renders.last.reachesBottomEdge, isTrue);
     });
 
     testWidgets('should not leave room for the navigation bar above the '

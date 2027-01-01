@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:apollo/android_control/domain/device_bridge.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/chat/domain/device_task.dart';
 import 'package:apollo/live/domain/call_transcript.dart';
 import 'package:apollo/live/domain/chat_follower.dart';
 import 'package:apollo/live/domain/live_chat.dart';
