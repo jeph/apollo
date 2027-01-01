@@ -1,0 +1,5 @@
+[
+{"at":22.621,"kind":"event","data":{"event_id":"event_1","type":"tool.call","call_id":"call_1","name":"mobile_tap","arguments":{"x":600,"y":561},"input_video_capture_ntp_ms":4008988800000}},
+{"at":22.627,"kind":"sent","data":{"type":"tool.result.submit","event_id":"sent_1","call_id":"call_1","status":"failed","output":"{\"error\": \"This was not done: the user tapped Stop, which ends mobile control until they ask something new. Do not retry or look for another way. Tell the user what is finished and what is left.\", \"reason\": \"stopped\"}"}},
+{"at":22.648,"kind":"event","data":{"event_id":"event_2","type":"input.accepted","client_event_id":"sent_1","delivery":"inference_transport"}}
+]

@@ -1,0 +1,5 @@
+[
+{"at":6.475,"kind":"event","data":{"event_id":"event_1","type":"computer.commands","batch_seq":5,"updates":[{"op":"begin","command_id":"cmd_1","command_type":"computer.ink","input_video_capture_ntp_ms":4008988800000,"preview":{"type":"computer.ink","tool":"text1","points":["40,120"],"color":"blue","text":"D"}}]}},
+{"at":6.574,"kind":"event","data":{"event_id":"event_2","type":"computer.commands","batch_seq":6,"updates":[{"op":"delta","command_id":"cmd_1","field":"text","append":"ONE"},{"op":"ready","command_id":"cmd_1","input_video_capture_ntp_ms":4008988800000,"command":{"type":"computer.ink","tool":"text1","points":["40,120"],"color":"blue","text":"DONE:"}}]}},
+{"at":6.574,"kind":"sent","data":{"type":"computer.command.results","event_id":"sent_1","results":[{"command_id":"cmd_1","status":"succeeded","timestamp":1000.0}],"held_modifiers":[]}}
+]

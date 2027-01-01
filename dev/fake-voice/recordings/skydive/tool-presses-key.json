@@ -1,0 +1,5 @@
+[
+{"at":2.875,"kind":"event","data":{"event_id":"event_1","type":"tool.call","call_id":"call_1","name":"mobile_press_key","arguments":{"key":"quick_settings"},"input_video_capture_ntp_ms":4008988800000}},
+{"at":4.233,"kind":"sent","data":{"type":"tool.result.submit","event_id":"sent_1","call_id":"call_1","status":"succeeded","output":"Done."}},
+{"at":4.253,"kind":"event","data":{"event_id":"event_2","type":"input.accepted","client_event_id":"sent_1","delivery":"inference_transport"}}
+]

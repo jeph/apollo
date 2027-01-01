@@ -1,0 +1,11 @@
+[
+{"at":16.267,"kind":"event","data":{"event_id":"event_1","type":"tool.call","call_id":"call_1","name":"mobile_type","arguments":{"element":10332,"text":"window seat","replace":true},"input_video_capture_ntp_ms":4008988800000}},
+{"at":17.255,"kind":"sent","data":{"type":"tool.result.submit","event_id":"sent_1","call_id":"call_1","status":"succeeded","output":"Done."}},
+{"at":17.277,"kind":"event","data":{"event_id":"event_2","type":"input.accepted","client_event_id":"sent_1","delivery":"inference_transport"}},
+{"at":17.916,"kind":"event","data":{"event_id":"event_3","type":"tool.call","call_id":"call_2","name":"mobile_tap","arguments":{"element":10342},"input_video_capture_ntp_ms":4008988801658}},
+{"at":19.129,"kind":"sent","data":{"type":"tool.result.submit","event_id":"sent_2","call_id":"call_2","status":"succeeded","output":"Done."}},
+{"at":19.15,"kind":"event","data":{"event_id":"event_4","type":"input.accepted","client_event_id":"sent_2","delivery":"inference_transport"}},
+{"at":19.714,"kind":"event","data":{"event_id":"event_5","type":"tool.call","call_id":"call_3","name":"mobile_tap","arguments":{"element":10344},"input_video_capture_ntp_ms":4008988803526}},
+{"at":20.088,"kind":"sent","data":{"type":"tool.result.submit","event_id":"sent_3","call_id":"call_3","status":"failed","output":"{\"error\": \"This was not done: that element is gone or has changed. Choose again from the latest elements, or call mobile_look_at_screen if none are listed here.\", \"detail\": \"This element is gone or has changed. Use the new list.\"}"}},
+{"at":20.127,"kind":"event","data":{"event_id":"event_6","type":"input.accepted","client_event_id":"sent_3","delivery":"inference_transport"}}
+]

@@ -1,0 +1,9 @@
+[
+{"at":31.893,"kind":"event","data":{"event_id":"event_1","type":"computer.commands","batch_seq":5,"updates":[{"op":"ready","command_id":"cmd_1","input_video_capture_ntp_ms":4008988800000,"command":{"type":"computer.press","key":"tab"}}]}},
+{"at":31.896,"kind":"problem","data":"No text field is focused."},
+{"at":31.896,"kind":"sent","data":{"type":"computer.command.results","event_id":"sent_1","results":[{"command_id":"cmd_1","status":"failed","timestamp":1000.0,"code":"failed"}],"held_modifiers":[]}},
+{"at":31.916,"kind":"event","data":{"event_id":"event_2","type":"input.accepted","client_event_id":"sent_1","delivery":"inference_transport"}},
+{"at":34.281,"kind":"event","data":{"event_id":"event_3","type":"computer.commands","batch_seq":6,"updates":[{"op":"begin","command_id":"cmd_2","command_type":"computer.ink","input_video_capture_ntp_ms":4008988802136,"preview":{"type":"computer.ink","tool":"text1","points":["40,120"],"color":"white","text":"D"}}]}},
+{"at":34.322,"kind":"event","data":{"event_id":"event_4","type":"computer.commands","batch_seq":7,"updates":[{"op":"delta","command_id":"cmd_2","field":"text","append":"ONE"},{"op":"delta","command_id":"cmd_2","field":"text","append":":"},{"op":"delta","command_id":"cmd_2","field":"text","append":" Unable"},{"op":"delta","command_id":"cmd_2","field":"text","append":" to"},{"op":"delta","command_id":"cmd_2","field":"text","append":" start"},{"op":"delta","command_id":"cmd_2","field":"text","append":" timer"},{"op":"ready","command_id":"cmd_2","input_video_capture_ntp_ms":4008988802136,"command":{"type":"computer.ink","tool":"text1","points":["40,120"],"color":"white","text":"DONE: Unable to start timer"}}]}},
+{"at":34.322,"kind":"sent","data":{"type":"computer.command.results","event_id":"sent_2","results":[{"command_id":"cmd_2","status":"succeeded","timestamp":1002.426}],"held_modifiers":[]}}
+]

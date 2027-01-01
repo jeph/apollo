@@ -1,0 +1,5 @@
+[
+{"at":8.021,"kind":"event","data":{"event_id":"event_1","type":"computer.commands","batch_seq":8,"updates":[{"op":"begin","command_id":"cmd_1","command_type":"computer.text","input_video_capture_ntp_ms":4008988800000},{"op":"delta","command_id":"cmd_1","field":"text","append":"Reci"},{"op":"delta","command_id":"cmd_1","field":"text","append":"p"}]}},
+{"at":8.076,"kind":"event","data":{"event_id":"event_2","type":"computer.commands","batch_seq":9,"updates":[{"op":"delta","command_id":"cmd_1","field":"text","append":"ient"},{"op":"ready","command_id":"cmd_1","input_video_capture_ntp_ms":4008988800000,"command":{"type":"computer.text","text":"Recipient"}},{"op":"ready","command_id":"cmd_2","input_video_capture_ntp_ms":4008988800000,"command":{"type":"computer.press","key":"escape"}}]}},
+{"at":8.108,"kind":"sent","data":{"type":"computer.command.results","event_id":"sent_1","results":[{"command_id":"cmd_1","status":"succeeded","timestamp":1000.0},{"command_id":"cmd_2","status":"succeeded","timestamp":1000.002}],"held_modifiers":[]}}
+]

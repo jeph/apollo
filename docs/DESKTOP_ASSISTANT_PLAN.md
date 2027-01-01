@@ -238,7 +238,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   `apollo-dev mac press|click|drag|windows`, so that a proof can use shortcuts, drag Pip and list what floats over other apps.
 - [ ] **7. `dev` — Pair the VM with a stack** `[T]`
   The app in the VM pairs with the task's stack on the host, chats, and reaches the fake voice's media ports.
-- [ ] **8. `dev/fake-voice` — Recordings of real Skydive sessions** `[T]`
+- [x] **8. `dev/fake-voice` — Recordings of real Skydive sessions** `[T]`
   Choose sessions from `~/Developer/skydive-experiment-results` that cover every command seen so far, and keep their messages as test data. This repository is public, so remove everything private and check each file by hand. Costs no allowance.
 - [ ] **9. `dev/fake-voice` — Fake Skydive, start and video** `[T]`
   The start route that the plugin calls, a WebRTC session that takes the video and microphone, and a check that pictures arrive with the promised size and with times. Refuses a session as not signed in or used up.

@@ -1,0 +1,6 @@
+[
+{"at":3.144,"kind":"event","data":{"event_id":"event_1","type":"computer.commands","batch_seq":2,"updates":[{"op":"ready","command_id":"cmd_1","input_video_capture_ntp_ms":4008988800000,"command":{"type":"computer.sleep","ms":700.0}},{"op":"ready","command_id":"cmd_2","input_video_capture_ntp_ms":4008988800000,"command":{"type":"computer.move","x":{"absolute":250},"y":{"absolute":870}}}]}},
+{"at":3.15,"kind":"event","data":{"event_id":"event_2","type":"computer.commands","batch_seq":3,"updates":[{"op":"ready","command_id":"cmd_3","input_video_capture_ntp_ms":4008988800000,"command":{"type":"computer.release"}}]}},
+{"at":3.851,"kind":"sent","data":{"type":"computer.command.results","event_id":"sent_1","results":[{"command_id":"cmd_1","status":"succeeded","timestamp":1000.0},{"command_id":"cmd_2","status":"succeeded","timestamp":1000.0}],"held_modifiers":[]}},
+{"at":4.96,"kind":"sent","data":{"type":"computer.command.results","event_id":"sent_2","results":[{"command_id":"cmd_3","status":"succeeded","timestamp":1001.109}],"held_modifiers":[]}}
+]
