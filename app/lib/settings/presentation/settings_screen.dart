@@ -15,6 +15,7 @@ import 'package:apollo/config/presentation/copy_logs_button.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
+import 'package:apollo/settings/presentation/settings_dialog.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -204,6 +205,19 @@ class const _SettingsScaffold({required final List<Widget> children})
 
 class const _AssistantEntry({required final AssistantSettingsPorts ports})
     extends StatelessWidget {
+  void _open(BuildContext context) {
+    final page = AssistantSettingsScreen(ports: ports);
+    if (isDesktop) {
+      showDialog<void>(
+        context: context,
+        builder: (_) => SettingsDialog(page: page),
+      );
+    } else {
+      Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ApolloSettingsEntry(
@@ -213,11 +227,7 @@ class const _AssistantEntry({required final AssistantSettingsPorts ports})
         Icons.chevron_right_rounded,
         color: context.apolloColors.ink2,
       ),
-      onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => AssistantSettingsScreen(ports: ports),
-        ),
-      ),
+      onTap: () => _open(context),
     );
   }
 }

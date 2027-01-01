@@ -340,6 +340,10 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     final needsAccess = _screenNeedsAccess;
     final selected = _state?.selected ?? false;
     final refusal = needsAccess ? _errors[_Request.allowScreen] : null;
+    // Elsewhere, the row of the default assistant tells.
+    final loadError = _system.hasDefaultAssistant
+        ? null
+        : _errors[_Request.loadState];
     return _switchRow(
       icon: Icons.center_focus_weak_rounded,
       title: 'Hermes can see my screen',
@@ -348,10 +352,12 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
         (true, true) => 'Requires ${_system.name}’s permission',
         (true, false) => defaultAssistantRequirement,
       },
-      error: error ?? refusal,
+      error: error ?? loadError ?? refusal,
       value: _maySeeScreen,
       onToggle: _toggleScreen,
-      action: needsAccess && selected
+      action: loadError != null
+          ? (label: 'Try again', onPressed: _refresh)
+          : needsAccess && selected
           ? (
               label: refusal == null ? 'Allow' : 'Try again',
               onPressed: _allowScreen,

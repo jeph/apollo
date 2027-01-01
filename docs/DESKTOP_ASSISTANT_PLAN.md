@@ -403,7 +403,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   If he was on the screen, he stays when Apollo opens, and a tap opens the sheet there. He never covers what you type or **Send**. The setting to keep him and the X work as before. Hermes and Pilot still may not use Apollo. Measure what he costs while Apollo is open.
 - [ ] **74. `assistant` — Pip shows what goes on** `[M]`
   He thinks, waves and opens what waits, and **Keep the bubble** works, by the rules Android has.
-- [ ] **75. `assistant` — Assistant settings** `[M]` `[A]`
+- [x] **75. `assistant` — Assistant settings** `[M]` `[A]`
   Everything that applies on a computer: Pip's hats, sleep and birthday, chats and the bubble. Android's page stays as it is.
 - [ ] **76. `assistant` — Choose the shortcut** `[M]`
   Record another shortcut, refuse one that can't work, and go back to the first.

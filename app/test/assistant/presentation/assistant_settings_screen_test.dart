@@ -9,8 +9,11 @@ import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
+import 'package:apollo/assistant/presentation/pip_hat_page.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -121,6 +124,26 @@ void main() {
       expect(find.text('Default assistant'), findsNothing);
       expect(find.text('Let Hermes control this device'), findsNothing);
       expect(find.textContaining('Android'), findsNothing);
+    });
+
+    testWidgets('should tell when a computer can’t check its settings', (
+      tester,
+    ) async {
+      useWindowSize(const Size(400, 2400));
+      platform
+        ..system = macSystem
+        ..failure = AssistantFailure.failed;
+      await pump(tester, hasAndroidControl: false);
+      await tester.pumpAndSettle();
+      final error = find.text('Couldn’t check macOS’s settings. Try again.');
+
+      expect(error, findsOneWidget);
+      platform.failure = null;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+
+      expect(error, findsNothing);
+      expect(find.text('Try again'), findsNothing);
     });
 
     testWidgets('should open the settings of Live', (tester) async {
@@ -1105,6 +1128,74 @@ void main() {
 
       expect(find.text('Default assistant'), findsOneWidget);
     });
+
+    testWidgets(
+      'should show the assistant and its pages in a dialog on a computer',
+      (tester) async {
+        useWindowSize(const Size(1180, 780));
+        await pump(
+          tester,
+          assistant: (
+            platform: FakeAssistantPlatform()..system = macSystem,
+            preferences: MemoryAssistantPreferencesRepository(),
+            bubble: MemoryAssistantBubbleRepository(),
+            autoDismiss: await memoryAutoDismiss(),
+            live: await memoryLiveSettings(),
+            androidControl: null,
+          ),
+        );
+        final assistantPage = find.byType(AssistantSettingsScreen);
+        final hatPage = find.byType(PipHatPage);
+        Future<void> openAssistant() async {
+          await tester.ensureVisible(find.text('Assistant'));
+          await tester.pump();
+          await tester.tap(find.text('Assistant'));
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> openHats() async {
+          await tester.tap(find.text('Pip’s hat'));
+          await tester.pumpAndSettle();
+        }
+
+        await openAssistant();
+        expect(tester.getSize(assistantPage), const Size(430, 680));
+        await openHats();
+        expect(tester.getSize(hatPage), const Size(430, 680));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(hatPage, findsNothing);
+        expect(assistantPage, findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(assistantPage, findsNothing);
+
+        await openAssistant();
+        await openHats();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(assistantPage, findsNothing);
+
+        await openAssistant();
+        await openHats();
+        final command =
+            debugDefaultTargetPlatformOverride == TargetPlatform.macOS
+            ? LogicalKeyboardKey.meta
+            : LogicalKeyboardKey.control;
+        await tester.sendKeyDownEvent(command);
+        await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+        await tester.sendKeyUpEvent(command);
+        await tester.pumpAndSettle();
+        expect(assistantPage, findsNothing);
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      }),
+    );
 
     testWidgets('should leave out the assistant where it is unsupported', (
       tester,

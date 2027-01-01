@@ -3,6 +3,15 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Goes back to the page before, or closes the dialog that [pages] fill.
+void popSettingsPage(NavigatorState pages) {
+  if (pages.canPop()) {
+    pages.pop();
+  } else {
+    Navigator.of(pages.context, rootNavigator: true).pop();
+  }
+}
+
 class const ApolloSettingsPage({
   required final String title,
   required final List<Widget> children,
@@ -30,7 +39,7 @@ class const ApolloSettingsScaffold({
       leading: Center(
         child: ApolloRoundIconButton(
           tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => popSettingsPage(Navigator.of(context)),
           icon: const Icon(Icons.chevron_left_rounded),
         ),
       ),

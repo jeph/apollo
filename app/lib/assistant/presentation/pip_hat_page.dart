@@ -14,6 +14,7 @@ import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/birthday_dialog.dart';
 import 'package:apollo/chat/domain/message_search.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/wording.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -396,6 +397,8 @@ class _PipHatPageState() extends State<PipHatPage> {
     unawaited(_leaveOut(leftOut, tile: hat));
   }
 
+  String get _press => isDesktop ? 'Click' : 'Tap';
+
   Future<void> _chooseInterval() => Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
       builder: (_) => ApolloChoicePage<Duration?>(
@@ -483,8 +486,8 @@ class _PipHatPageState() extends State<PipHatPage> {
               ? 'No hats to pick from'
               : '$picked of ${counted(allPipHats.length, 'hat')}',
           description: picked == 0
-              ? 'Tap a hat to add it'
-              : 'Tap a hat to add or remove it',
+              ? '$_press a hat to add it'
+              : '$_press a hat to add or remove it',
           error: _unsaved == (tile: null)
               ? 'Couldn’t save your hats. Try again.'
               : null,

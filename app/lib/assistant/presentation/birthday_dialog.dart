@@ -2,6 +2,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/birthday.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _monthNames = [
@@ -58,6 +59,9 @@ class _BirthdayDialogState() extends State<BirthdayDialog> {
     final colors = context.apolloColors;
     final birthday = _birthday;
     return AlertDialog(
+      constraints: isDesktop
+          ? const BoxConstraints(minWidth: 280, maxWidth: 400)
+          : null,
       scrollable: true,
       title: Text('Your birthday', style: ApolloTypography.title(colors)),
       content: SizedBox(
