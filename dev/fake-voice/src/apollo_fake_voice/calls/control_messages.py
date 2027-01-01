@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from apollo_fake_voice import json_fields
-from apollo_fake_voice.calls import desk, scripts
+from apollo_fake_voice.calls import desk, record, scripts
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -172,11 +172,17 @@ def format_calls(calls: Iterable[desk.Call]) -> dict[str, object]:
 
 def _format_call(call: desk.Call) -> dict[str, object]:
     return {
+        **format_record(call),
+        "headers": dict(call.offer.headers),
+        "session": call.offer.session,
+    }
+
+
+def format_record(call: record.CallRecord) -> dict[str, object]:
+    return {
         "id": call.id,
         "state": call.state,
         "ended_by": call.ended_by,
-        "headers": dict(call.offer.headers),
-        "session": call.offer.session,
         "audio": {
             "seconds": round(call.heard.seconds, 2),
             "speech_seconds": round(call.heard.speech_seconds, 2),
@@ -187,5 +193,5 @@ def _format_call(call: desk.Call) -> dict[str, object]:
     }
 
 
-def _format_log(log: Iterable[desk.LoggedMessage]) -> list[dict[str, object]]:
+def _format_log(log: Iterable[record.LoggedMessage]) -> list[dict[str, object]]:
     return [{"at": entry.at, "message": entry.message} for entry in log]

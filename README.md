@@ -439,7 +439,7 @@ uv run --project dev apollo-dev voice allowance my-task --used-percent 100
 uv run --project dev apollo-dev voice reset my-task
 ```
 
-At `100` percent, every call is refused as used up. Add `--resets-at` with a Unix time to choose when the allowance comes back. `reset` hangs up and forgets all scripts, calls, checks and the allowance.
+At `100` percent, every call is refused as used up. Add `--resets-at` with a Unix time to choose when the allowance comes back. `reset` hangs up and forgets all scripts, calls, checks and the allowance. Pilot talks to a fake Skydive in the same server, so both commands apply to it too.
 
 `calls` lists the calls and the audio they received. `inspect` shows every message of one call in both directions, and `audio` saves what the microphone sent as a WAV file. Both use the latest call unless you pass `--call <id>`.
 

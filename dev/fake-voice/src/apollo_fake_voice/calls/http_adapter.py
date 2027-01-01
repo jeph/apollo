@@ -14,11 +14,13 @@ from apollo_fake_voice.calls import (
     sound,
 )
 from apollo_fake_voice.checks import http_adapter as checks_http_adapter
+from apollo_fake_voice.skydive import http_adapter as skydive_http_adapter
 
 if TYPE_CHECKING:
     from aiohttp.typedefs import Handler
 
     from apollo_fake_voice.checks import desk as checks_desk
+    from apollo_fake_voice.skydive import desk as skydive_desk
 
 CALLS_PATH = "/backend-api/codex/realtime/calls"
 
@@ -27,9 +29,11 @@ _SECONDS_PER_UNIT = {"day": 86_400, "hour": 3_600, "minute": 60}
 
 
 def create_app(
-    voice_desk: desk.VoiceDesk, check_desk: checks_desk.CheckDesk
+    voice_desk: desk.VoiceDesk,
+    check_desk: checks_desk.CheckDesk,
+    pilot_desk: skydive_desk.SkydiveDesk,
 ) -> web.Application:
-    handlers = _Handlers(voice_desk, check_desk)
+    handlers = _Handlers(voice_desk, check_desk, pilot_desk)
     app = web.Application(middlewares=[_errors_as_json])
     app.add_routes(
         [
@@ -42,6 +46,7 @@ def create_app(
             web.get("/_control/calls", handlers.calls),
             web.get("/_control/calls/{call_id}/audio", handlers.audio),
             *checks_http_adapter.routes(check_desk),
+            *skydive_http_adapter.routes(pilot_desk),
         ]
     )
     return app
@@ -70,10 +75,14 @@ def _error(status: int, message: str) -> web.Response:
 
 class _Handlers:
     def __init__(
-        self, voice_desk: desk.VoiceDesk, check_desk: checks_desk.CheckDesk
+        self,
+        voice_desk: desk.VoiceDesk,
+        check_desk: checks_desk.CheckDesk,
+        pilot_desk: skydive_desk.SkydiveDesk,
     ) -> None:
         self._desk = voice_desk
         self._check_desk = check_desk
+        self._pilot_desk = pilot_desk
 
     async def health(self, _request: web.Request) -> web.Response:
         return web.json_response({"status": "ok"})
@@ -121,6 +130,7 @@ class _Handlers:
     async def reset(self, _request: web.Request) -> web.Response:
         self._check_desk.reset()
         await self._desk.reset()
+        await self._pilot_desk.reset()
         return web.json_response({"status": "reset"})
 
     async def cue(self, _request: web.Request) -> web.Response:

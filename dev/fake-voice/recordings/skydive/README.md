@@ -57,6 +57,13 @@ This is about the saved sessions. One that was refused or broke off before its e
 
 The client didn't record `telemetry.frame` messages, sound, or the offer and answer. Its `mobile_…` tools were an experiment. Pilot has other ones.
 
+## What the fake assumes
+
+Notes of earlier sessions tell how the real Skydive rejects an event (`invalid_event`) and that it wants no `computer.input.nack`. These details are a guess, so check them in the first sessions:
+
+- It answers a missing `event_id`, an unknown type and a text above 8192 bytes with the same words, and with `client_event_id` `null` if there was none.
+- The fake refuses a wrong platform, screen size or data channel with status 400, so that a test fails early. The real one answers 201 and sends `error` with `invalid_session` once the data channel is open.
+
 ## What was changed
 
 - All ids are made up, but the same one stays the same within a file. Skydive's real ones look like `event_-` and 24 letters and digits, or `rtc_u`, a number and 32 hex digits. The client's are UUIDs.

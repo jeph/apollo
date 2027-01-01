@@ -40,3 +40,15 @@ class TestWithoutCandidates:
         )
 
         assert sdp.without_candidates(offer) == "a=ice-ufrag:abcd\r\n"
+
+
+class TestWithoutIdleSenders:
+    def test_should_name_a_sender_only_for_media_that_is_sent(self) -> None:
+        session = "v=0\r\na=msid-semantic:WMS *\r\n"
+        sound = "m=audio 9 RTP\r\na=sendrecv\r\na=msid:a b\r\na=ssrc:1 cname:c\r\n"
+        video = "m=video 9 RTP\r\na=recvonly\r\na=msid:a d\r\n"
+        senders = "a=ssrc:2 cname:c\r\na=ssrc-group:FID 2 3\r\n"
+
+        actual = sdp.without_idle_senders(session + sound + video + senders)
+
+        assert actual == session + sound + "m=video 9 RTP\r\na=recvonly\r\n"

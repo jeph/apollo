@@ -13,8 +13,10 @@ from aiohttp import web
 from aiortc import mediastreams
 
 from apollo_fake_voice import main
-from apollo_fake_voice.calls import desk, http_adapter, sound, webrtc_adapter
+from apollo_fake_voice.calls import desk, http_adapter, peer, sound, webrtc_adapter
 from apollo_fake_voice.checks import desk as checks_desk
+from apollo_fake_voice.skydive import desk as skydive_desk
+from apollo_fake_voice.skydive import webrtc_adapter as skydive_webrtc_adapter
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -28,13 +30,13 @@ SESSION: Message = {
     "delegation": {"type": "client"},
 }
 START_QUERY = {"intent": "quicksilver", "architecture": "avas"}
-FAST = webrtc_adapter.MediaSettings(tick_seconds=0.02, pause_seconds=0.1)
+FAST = peer.MediaSettings(tick_seconds=0.02, pause_seconds=0.1)
 
 _PATIENCE_SECONDS = 10
 _TONE = array.array("h", ([8_000] * 8 + [-8_000] * 8) * 10).tobytes()
 
 
-class _Microphone(aiortc.AudioStreamTrack):
+class Microphone(aiortc.AudioStreamTrack):
     def __init__(self) -> None:
         super().__init__()
         self.is_speaking = False
@@ -54,7 +56,7 @@ class CallClient:
         self.loudest = 0.0
         self.audio_seconds = 0.0
         self.peer = aiortc.RTCPeerConnection(aiortc.RTCConfiguration(iceServers=[]))
-        self.microphone = _Microphone()
+        self.microphone = Microphone()
         self.peer.addTrack(self.microphone)
         self.channel = self.peer.createDataChannel(webrtc_adapter.CHANNEL)
         self.channel.on("message", self._receive)
@@ -200,12 +202,15 @@ def number(message: object, *path: str | int) -> float:
 
 @contextlib.asynccontextmanager
 async def running_fake(
-    settings: webrtc_adapter.MediaSettings = FAST,
+    settings: peer.MediaSettings = FAST,
 ) -> AsyncGenerator[aiohttp.ClientSession]:
+    clock, ids = main.SystemClock(), main.RandomIdGenerator()
     connector = webrtc_adapter.WebRtcConnector(settings)
-    voice_desk = desk.VoiceDesk(connector, main.SystemClock(), main.RandomIdGenerator())
+    voice_desk = desk.VoiceDesk(connector, clock, ids)
     check_desk = checks_desk.CheckDesk(voice_desk.usage, asyncio.sleep)
-    runner = web.AppRunner(http_adapter.create_app(voice_desk, check_desk))
+    pilot_connector = skydive_webrtc_adapter.WebRtcConnector(settings, clock, ids)
+    pilot_desk = skydive_desk.SkydiveDesk(pilot_connector, clock, ids, voice_desk.usage)
+    runner = web.AppRunner(http_adapter.create_app(voice_desk, check_desk, pilot_desk))
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
     await site.start()
@@ -215,12 +220,13 @@ async def running_fake(
             yield http
     finally:
         await connector.hang_up_all("test_over")
+        await pilot_connector.hang_up_all("test_over")
         await runner.cleanup()
 
 
 @contextlib.asynccontextmanager
 async def client_at_fake(
-    settings: webrtc_adapter.MediaSettings = FAST,
+    settings: peer.MediaSettings = FAST,
 ) -> AsyncGenerator[CallClient]:
     async with running_fake(settings) as http:
         client = CallClient(http)

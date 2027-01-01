@@ -3,9 +3,9 @@ from __future__ import annotations
 import asyncio
 import collections
 import dataclasses
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from apollo_fake_voice.calls import conversation, events, scripts
+from apollo_fake_voice.calls import conversation, events, record, scripts
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -14,8 +14,6 @@ SESSION_SECONDS = 2 * 60 * 60
 USAGE_WINDOW_SECONDS = 7 * 24 * 60 * 60
 DEFAULT_RESET_SECONDS = 2 * 24 * 60 * 60
 USED_UP_PERCENT = 100
-
-type CallState = Literal["connecting", "active", "ended", "refused"]
 
 
 class InvalidOfferError(ValueError):
@@ -34,12 +32,6 @@ class HungUpWhileStartingError(RuntimeError):
     pass
 
 
-class Clock(Protocol):
-    def now_unix_seconds(self) -> int: ...
-
-    def monotonic_seconds(self) -> float: ...
-
-
 @dataclasses.dataclass(frozen=True)
 class Offer:
     sdp: str
@@ -47,64 +39,21 @@ class Offer:
     headers: Mapping[str, object]
 
 
-@dataclasses.dataclass(frozen=True)
-class LoggedMessage:
-    at: float
-    message: Mapping[str, object]
-
-
-@dataclasses.dataclass
-class HeardAudio:
-    seconds: float = 0.0
-    speech_seconds: float = 0.0
-    loudest_level: float = 0.0
-    recording: bytearray = dataclasses.field(default_factory=bytearray)
-
-
-class Call:
+class Call(record.CallRecord):
     def __init__(
         self,
         call_id: str,
         offer: Offer,
         script: scripts.Script,
         ids: events.IdGenerator,
-        clock: Clock,
+        clock: record.Clock,
     ) -> None:
-        self.id = call_id
+        super().__init__(call_id, clock)
         self.offer = offer
-        self.state: CallState = "connecting"
-        self.ended_by: str | None = None
-        self.heard = HeardAudio()
-        self.received: list[LoggedMessage] = []
-        self.sent: list[LoggedMessage] = []
-        self._clock = clock
-        self._started_at = clock.monotonic_seconds()
         expires_at = clock.now_unix_seconds() + SESSION_SECONDS
         self.conversation = conversation.Conversation(
             script, ids, events.SessionStarted(call_id, expires_at)
         )
-
-    def activate(self) -> None:
-        self.state = "active"
-
-    def end(self, ended_by: str) -> None:
-        if self.state == "ended":
-            return
-        self.state = "ended"
-        self.ended_by = ended_by
-
-    def refuse(self, refused_as: str) -> None:
-        self.state = "refused"
-        self.ended_by = refused_as
-
-    def log_received(self, message: Mapping[str, object]) -> None:
-        self.received.append(LoggedMessage(self._seconds(), message))
-
-    def log_sent(self, message: Mapping[str, object]) -> None:
-        self.sent.append(LoggedMessage(self._seconds(), message))
-
-    def _seconds(self) -> float:
-        return round(self._clock.monotonic_seconds() - self._started_at, 2)
 
 
 class Connector(Protocol):
@@ -136,7 +85,7 @@ class VoiceDesk:
     def __init__(
         self,
         connector: Connector,
-        clock: Clock,
+        clock: record.Clock,
         ids: events.IdGenerator,
     ) -> None:
         self._connector = connector
@@ -161,7 +110,7 @@ class VoiceDesk:
 
     def cue(self) -> Call:
         for call in reversed(self.calls):
-            if call.state in {"connecting", "active"}:
+            if call.is_on:
                 call.conversation.cue()
                 return call
         msg = "No call is on that could get the cue."
@@ -178,8 +127,7 @@ class VoiceDesk:
         script = self._next_script()
         call = Call(self._ids.next_id("rtc_u0"), offer, script, self._ids, self._clock)
         if script.refusal is not None:
-            is_used_up = isinstance(script.refusal, scripts.UsedUp)
-            call.refuse("used_up" if is_used_up else "not_signed_in")
+            call.refuse(script.refusal)
             self.calls.append(call)
             return script.refusal
         answer = await self._connector.connect(call)

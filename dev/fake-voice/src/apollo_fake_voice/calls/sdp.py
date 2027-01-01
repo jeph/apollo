@@ -11,6 +11,9 @@ type Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 _CANDIDATE = "a=candidate:"
 _CANDIDATE_ADDRESS = 4
 _CONNECTION = "c="
+_MEDIA = "m="
+_ONLY_RECEIVES = "a=recvonly"
+_SENDER = ("a=ssrc", "a=msid:")
 
 
 def without_candidates(offer: str) -> str:
@@ -19,6 +22,25 @@ def without_candidates(offer: str) -> str:
         for line in offer.splitlines()
         if line != "a=end-of-candidates" and not line.startswith(_CANDIDATE)
     )
+
+
+def without_idle_senders(answer: str) -> str:
+    """Drop the senders that aiortc names for media it only receives.
+
+    Android's WebRTC gets ready for their pictures and crashes without a decoder.
+    """
+    sections: list[list[str]] = [[]]
+    for line in answer.splitlines():
+        if line.startswith(_MEDIA):
+            sections.append([])
+        sections[-1].append(line)
+    return _join(line for section in sections for line in _without_sender(section))
+
+
+def _without_sender(section: Sequence[str]) -> Sequence[str]:
+    if _ONLY_RECEIVES not in section:
+        return section
+    return [line for line in section if not line.startswith(_SENDER)]
 
 
 def advertise(answer: str, addresses: Sequence[Address]) -> str:

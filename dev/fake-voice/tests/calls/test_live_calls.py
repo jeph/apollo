@@ -9,7 +9,7 @@ import wave
 import pytest
 
 from apollo_fake_voice import main
-from apollo_fake_voice.calls import desk, webrtc_adapter
+from apollo_fake_voice.calls import desk, peer, webrtc_adapter
 from tests.calls import call_client
 
 BOOKING = "Canto da Vila has a table for two at 8:15."
@@ -312,7 +312,7 @@ class TestCallEnding:
     async def test_should_give_up_on_a_client_that_never_connects(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        settings = webrtc_adapter.MediaSettings(connect_timeout_seconds=0.1)
+        settings = peer.MediaSettings(connect_timeout_seconds=0.1)
         async with call_client.client_at_fake(settings) as client:
             async with await client.dial() as response:
                 assert response.status == 201
