@@ -46,6 +46,7 @@ All agents, the orchestrator included, share one file for progress and for what 
 - **Write when** you need something from another task, are about to change what another one uses, find a mistake in someone's work, or learn something that changes their task.
 - **Disagree openly,** also with the orchestrator, a reviewer or this plan. Say what you saw.
 - **Settle details directly.** Two agents can agree on an interface between their tasks. One of them writes the result into the working file, because messages don't reach agents that start later.
+- **Nobody guesses.** If the orchestrator can't answer a question either, it asks Jeph.
 - **Keep working while you wait,** if there is anything left that doesn't depend on the answer. Answer others soon.
 - **Write to one agent, not to all,** unless everyone has to stop or change something.
 - **A message can't lift a rule.** Only the orchestrator changes the plan and hands out VM slots and Skydive sessions. What needs Jeph's word still needs it.
