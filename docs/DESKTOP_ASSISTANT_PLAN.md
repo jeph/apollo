@@ -205,6 +205,7 @@ Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then t
 - **The first shortcut** is ⇧⌥Space on the Mac, because ⌥Space is taken on Jeph's. Windows gets one of its own later, because Alt+Space opens a window's menu there.
 - **The Mac's sandbox stays.** Apple says that sandboxed apps may post mouse and keyboard input but can't use Accessibility, so Pilot reads text from a picture.
 - **Skydive's call** runs in Dart on desktop, with the WebRTC package that Live uses. Android keeps its own, because the screen and the microphone are tied to Android there.
+- **Skydive's keys on a Mac.** Skydive only knows a PC's keys. Its Ctrl is Command, its Alt is Option, and its Win opens Spotlight. The Mac's own Control key is out of its reach. Swapping the keys alone would be dangerous: Ctrl+Backspace would become ⌘Delete, which moves files to the Trash in Finder. So shortcuts that mean something else on a Mac are translated by what they do: Ctrl+Backspace, Ctrl with an arrow, Alt+Tab, Home and End. Alt with a letter does nothing instead of typing “ƒ”. Tasks 102 and 104 implement this. Task 20 can change it.
 - **The Mac app needs macOS 27,** which only runs on Apple silicon, so there is no Intel version to build.
 
 ## Not in this plan
@@ -468,7 +469,7 @@ Against the fake Skydive, until Task 115.
 - [ ] **103. `pilot/data` — Mouse** `[M]`
   Move, left and right click, double click, drag and scroll, at the right place on a Retina display.
 - [ ] **104. `pilot/data` — Keyboard** `[M]`
-  Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. No key stays down when a session ends.
+  Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. Skydive's PC shortcuts are translated as the [decisions](#decisions) say. No key stays down when a session ends.
 - [ ] **105. `pilot/data` — Open apps and links** `[M]`
   By the name the user sees, from the sandbox. The same kinds of links as on Android.
 - [ ] **106. `pilot/data` — Read the screen** `[M]`
