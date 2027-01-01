@@ -316,7 +316,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 
 ## Phase 5 — Shaders
 
-- [ ] **42. `pip/shaders` — Generate Flutter's shaders** `[T]`
+- [x] **42. `pip/shaders` — Generate Flutter's shaders** `[T]`
   A tool turns Android's shader files into Flutter's. The Android files stay the only source. It fails with the file and line on anything it can't convert. It packs the values and writes down their layout, so that shared Kotlin can fill them in. Start from Task 15's script.
 - [ ] **43. `build` — Shaders in the build** `[T]` `[M]`
   The app always gets shaders that match their source, and a stale one fails the checks. List them for Mac and Windows only, so that Android's app doesn't grow. All 69 hats load on real Metal, because Flutter's compiler misses some errors.
