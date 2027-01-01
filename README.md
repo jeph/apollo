@@ -336,6 +336,8 @@ Back up the grant key and keep it across restarts. When rotating it, put the new
 
 Run the commands below from the repository root. The local stack needs Docker Compose v2 and [uv](https://docs.astral.sh/uv/). Install Rust for relay work and Flutter for app work.
 
+App work on a Mac or Windows PC also needs Java, because Flutter builds the Kotlin that Apollo shares between platforms. Android Studio's Java is found by itself if it's installed in the usual place. Otherwise put JDK 21 on the `PATH`. `JAVA_HOME` alone isn't enough here, because Flutter doesn't pass it on. The first `flutter test` or desktop build downloads Gradle and the Kotlin compiler, about 800 MB, so it takes several minutes.
+
 ### Protocol generation
 
 **Regenerate manually after changing a protocol or its generator.** Flutter, Cargo and Docker builds use the files committed to the repository. They skip generation, so a successful build can still use an outdated contract. If you’re building an unchanged checkout, skip this step.
@@ -826,7 +828,7 @@ bash dev/check-scripts.sh
 pwsh -NoProfile -File dev/check-powershell.ps1
 (cd plugin && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd relay && cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test)
-(cd app && dart format --output=none --set-exit-if-changed lib test integration_test tool && dart analyze --fatal-infos && flutter test)
+(cd app && dart format --output=none --set-exit-if-changed hook lib test integration_test tool && dart analyze --fatal-infos && flutter test)
 (cd app && flutter build apk --config-only --flavor prod --release && cd android && ./gradlew androidQuality)
 (cd dev && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 (cd dev/fake-llm && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)

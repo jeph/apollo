@@ -3,8 +3,8 @@ require "time"
 BACKOFF = [60, 180].freeze
 MAX_RETRY_AFTER = 600
 DOWNLOAD = Regexp.union(
-  /Could not (?:GET|HEAD|get resource)|(?:Could not|Failed to) download/i,
-  %r{Downloading https?:|trying to (?:find|download) package|https?://pub\.dev/}i
+  /Could not (?:GET|HEAD|get resource)|(?:Could not|Cannot|Failed to) download/i,
+  %r{Downloading (?:dependency )?https?:|trying to (?:find|download) package|https?://pub\.dev/}i
 )
 TRANSIENT = Regexp.union(
   %r{(?:status code|HTTP error|HTTP response code:|HTTP/\S+)\s+(?:429|5\d\d)\b}i,

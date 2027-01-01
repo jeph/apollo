@@ -28,7 +28,7 @@ $info = $exe.VersionInfo
 if ($info.ProductName -ne 'Apollo' -or $info.ProductVersion -ne "$env:VERSION+$env:GITHUB_RUN_NUMBER") {
     throw "Unexpected Windows product $($info.ProductName) $($info.ProductVersion)"
 }
-foreach ($file in 'flutter_windows.dll', 'msvcp140.dll', 'vcruntime140.dll', 'data\app.so', 'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin') {
+foreach ($file in 'flutter_windows.dll', 'apollo_shared.dll', 'msvcp140.dll', 'vcruntime140.dll', 'data\app.so', 'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin') {
     if (!(Test-Path "$($exe.DirectoryName)\$file" -PathType Leaf)) { throw "Missing $file" }
 }
 

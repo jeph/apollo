@@ -158,6 +158,7 @@ jobs:
           path: &gradle-cache-paths |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            ~/.konan
           key: >-
             gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle.properties',
             'app/android/gradle/wrapper/gradle-wrapper.properties', 'app/shared/*.gradle.kts', 'app/pubspec.lock',
@@ -172,7 +173,7 @@ jobs:
         run: ruby ../.github/release/retry-download.rb flutter pub get --enforce-lockfile
       - name: Check Dart formatting
         working-directory: app
-        run: dart format --output=none --set-exit-if-changed lib test integration_test tool
+        run: dart format --output=none --set-exit-if-changed hook lib test integration_test tool
       - name: Analyze Dart
         working-directory: app
         run: dart analyze --fatal-infos
@@ -229,11 +230,37 @@ jobs:
         shell: pwsh
         run: ./dev/check-powershell.ps1
       - *flutter
+      - &java
+        name: Put Java 21 on the PATH for the shared Kotlin
+        shell: bash
+        run: printf '%s\n' "${JAVA_HOME_21_arm64:-$JAVA_HOME_21_X64}/bin" >> "$GITHUB_PATH"
+      - &restore-kotlin
+        id: kotlin-cache
+        name: Restore Gradle and the Kotlin compiler
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &kotlin-cache-paths |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: >-
+            kotlin-${{ runner.os }}-${{ hashFiles('app/shared/*.gradle.kts',
+            'app/shared/gradle/wrapper/gradle-wrapper.properties', 'app/android/settings.gradle.kts') }}
       - name: Build and launch the packaged Windows app
         shell: pwsh
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: .github/release/windows.ps1
+      - name: Stop Gradle, which locks the files to save
+        shell: bash
+        run: app/shared/gradlew --stop
+      - &save-kotlin
+        name: Save Gradle and the Kotlin compiler
+        if: steps.kotlin-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *kotlin-cache-paths
+          key: ${{ steps.kotlin-cache.outputs.cache-primary-key }}
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -256,8 +283,13 @@ jobs:
     steps:
       - *checkout
       - *flutter
+      - *java
+      - *restore-kotlin
       - name: Check formatting and lint Swift sources
         run: bash .github/release/swift.sh
+      - name: Test the shared Kotlin and check its libraries
+        working-directory: app/shared
+        run: ruby ../../.github/release/retry-download.rb ./gradlew allTests checkExports
       - name: Run native tests and compile the production iOS app
         run: bash dev/test-apple.sh
       - name: Build and check the production app
@@ -265,6 +297,7 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: bash ../.github/release/macos.sh
+      - *save-kotlin
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
