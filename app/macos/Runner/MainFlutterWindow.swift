@@ -4,9 +4,27 @@ import Foundation
 
 class MainFlutterWindow: NSWindow {
   private var updates: MacUpdates?
+  private var lifecycle: MainWindowLifecycle?
+  private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     super.performKeyEquivalent(with: event.resolvingPasteCommandKey)
+  }
+
+  override func makeKeyAndOrderFront(_ sender: Any?) {
+    super.makeKeyAndOrderFront(sender)
+    lifecycle?.windowDidOpenOrClose()
+  }
+
+  override func close() {
+    let isFullScreen = styleMask.contains(.fullScreen)
+    super.close()
+    if isFullScreen, let frameBeforeFullScreen { setFrame(frameBeforeFullScreen, display: false) }
+    lifecycle?.windowDidOpenOrClose()
+  }
+
+  @objc private func willEnterFullScreen(_ notification: Notification) {
+    frameBeforeFullScreen = frame
   }
 
   override func awakeFromNib() {
@@ -15,16 +33,26 @@ class MainFlutterWindow: NSWindow {
   }
 
   private func configureWindow() {
-    let flutterViewController = FlutterViewController()
+    let engine = MainWindowEngine(name: "io.flutter", project: nil, allowHeadlessExecution: false)
+    lifecycle = MainWindowLifecycle(window: self, messenger: engine.binaryMessenger)
+    engine.lifecycle = lifecycle
+    isExcludedFromWindowsMenu = true
+    let flutterViewController = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
     contentViewController = flutterViewController
     contentMinSize = NSSize(width: 420, height: 480)
     let visible = screen?.visibleFrame.size ?? frame.size
     setContentSize(NSSize(width: min(1180, visible.width), height: min(780, visible.height - 48)))
     center()
     setFrameAutosaveName("Apollo")
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(willEnterFullScreen),
+      name: NSWindow.willEnterFullScreenNotification,
+      object: self
+    )
 
     RegisterGeneratedPlugins(registry: flutterViewController)
-    let messenger = flutterViewController.engine.binaryMessenger
+    let messenger = engine.binaryMessenger
     VoiceWaveform.register(with: messenger)
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     titlebarAppearsTransparent = true

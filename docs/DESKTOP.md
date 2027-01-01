@@ -62,7 +62,15 @@ With the message field empty, click the microphone to start recording. Click the
 
 Reading a chat clears its unread dot on all devices paired to the same Hermes. Apollo marks a reply as read when it finishes if the chat is in the focused window and scrolled to the bottom. Switching apps, viewing another conversation or scrolling up leaves new replies unread and lets your phone or tablet notify you. If you read offline, the other devices catch up when you reconnect.
 
-Desktop uses in-app notices. There are no desktop push alerts after you quit.
+Desktop uses in-app notices. There are no desktop push alerts while the window is closed or after you quit.
+
+### Close and quit
+
+On a Mac, the red button and ⌘W close only the window. Apollo stays in the Dock and connected, and new messages keep arriving and stay unread. Click the Dock icon, open Apollo again or choose **Apollo** in the **Window** menu to get the window back where it was, with the same chat, scroll position and unsent text. If you close it in full screen, it comes back at its earlier size. Closing the window while you record a voice message discards the recording, as switching to another app does.
+
+⌘Q quits Apollo. Unsent text is lost then. An update that is ready installs when you quit, not when you close the window.
+
+On Windows, closing the window quits Apollo.
 
 [Explore the design mockups](mockups/desktop.html) locally in a browser. These offline samples do not connect to Hermes.
 

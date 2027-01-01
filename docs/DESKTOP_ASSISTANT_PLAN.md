@@ -374,7 +374,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   `main.dart` builds the same controller from Android's or the desktop's parts. The desktop part is off until Task 127, except in debug builds that ask for it.
 - [ ] **59. `shared/keyboard` — One list of shortcuts** `[U]` `[M]`
   Move the shortcuts out of `chat_shell.dart`, so that the app and the sheet use the same list.
-- [ ] **60. `app/macos` — Closing the window doesn't quit on the Mac** `[M]`
+- [x] **60. `app/macos` — Closing the window doesn't quit on the Mac** `[M]`
   The red button and ⌘W close only the window, and ⌘W needs its own menu item. Apollo stays in the Dock, connected, with its chat, scroll position and unsent text. A click on the Dock icon, opening Apollo again or **Apollo** in the Window menu brings the window back where it was. A closed window marks nothing as read. ⌘Q quits and installs a waiting update, and logging out isn't held up. Also try it in full screen, minimised, and during a voice message. This doesn't depend on the assistant and can be released before it. Windows quits as today.
 - [ ] **61. `desktop` — Keep running** `[M]`
   With the assistant on, a menu bar icon opens the assistant, opens Apollo or quits. The assistant works with Apollo's window closed and doesn't bring it back. On Windows, closing the window quits Apollo as long as the assistant is off.
