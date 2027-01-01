@@ -198,7 +198,8 @@ On a computer, Live doesn't pause when another app plays sound, because macOS do
 
 Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then these are assumptions.
 
-- **Pip's code** is Kotlin Multiplatform in `app/shared/`. About 80% of it has no real tie to Android today.
+- **Pip's code** is Kotlin Multiplatform in `app/shared/`. Task 14 built it on this Mac for Android (as `jvm()`), for the Mac and for Windows, and ran Pip's whole movement as a Mac program. Android includes it like any other module. The desktop app builds it alone with its own Gradle wrapper, so it needs Java but not Android's SDK.
+- **The library gets into the desktop app** through a Dart build hook, `app/hook/build.dart`, which is the same for Mac and Windows. A call from Dart takes about 15 nanoseconds and writing a whole frame about a microsecond. Kotlin has no Windows version for ARM, so a PC with an ARM chip runs Apollo in emulation.
 - **Pip's drawing** is simple steps that shared code calls one after another. Android draws each one at once. Desktop collects them for Flutter.
 - **Pip's shaders** stay Android's files. Flutter's are generated from them by a script. Task 15 converted Pip and all 69 hats, and no picture differs from Android's by more than 2 of 255. Three rules make that work: pack a shader's values into one array, because Metal allows only 31 separate ones, draw without `isAntiAlias`, and keep a hat's picture as `rgbaFloat32`.
 - **A hat's first use** costs the computer 0.3 to 0.6 seconds of compiling, once per Mac, and everything in the same engine stands still meanwhile. So hats load one at a time, before they are needed, and never while something moves.
@@ -258,7 +259,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
 
 Small experiments. Their code is thrown away, and what they find goes into [Decisions](#decisions). If one fails, change the plan before building on it.
 
-- [ ] **14. `spike` — Kotlin in a Flutter desktop app** `[M]`
+- [x] **14. `spike` — Kotlin in a Flutter desktop app** `[M]`
   Compile one real piece of Pip for Mac and Windows from this Mac. Call it from Flutter in a sandboxed release build. Measure the size and the time of a call, and settle how the library gets into both apps.
 - [x] **15. `spike` — Pip's shaders in Flutter** `[M]`
   Convert Pip and the jester, space helmet and propeller hats. Compare with Android's pictures and measure on the host how long a hat takes to draw. Check the limits on uniforms and arrays.
@@ -278,13 +279,13 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 ## Phase 3 — The shared Kotlin module (`app/shared/`)
 
 - [ ] **22. `build` — Module for Android, Mac and Windows** `[K]` `[A]`
-  A Kotlin Multiplatform module that the Android app uses like any other. Its tests run on the JVM and the Mac. The Android release build still installs and starts.
+  A Kotlin Multiplatform module that the Android app uses like any other, and that builds alone for the desktop. One place states the Kotlin version. Its tests run on the JVM and the Mac. The Android release build still installs and starts, and builds nothing for Mac or Windows. Start from Task 14's code.
 - [ ] **23. `build` — Nothing platform-specific inside** `[T]`
-  `androidQuality` also formats, lints and tests the module, compiles its Windows library, and fails when shared code imports Android, Apple or Windows. Document the command in `AGENTS.md`.
+  `androidQuality` also formats, lints and tests the module, compiles its Windows library, checks that Mac's and Windows's really export their functions, and fails when shared code imports Android, Apple or Windows. Document the command in `AGENTS.md`.
 - [ ] **24. `build` — The library in the Mac app** `[M]`
-  Building the Mac app builds and bundles the library, in debug and release. Written so that the Windows build uses the same step.
+  Building the Mac app builds and bundles the library through the build hook, in debug and release. The Windows build uses the same hook. The release jobs for both get Java and keep Gradle's and Kotlin's downloads. Android builds and `flutter test` don't get slower.
 - [ ] **25. `shared/native` — How Dart calls it** `[K]` `[M]`
-  Creating and closing objects, text, numbers, errors and threads, in one place. A mistake in Kotlin reaches Dart as an error and doesn't end the app.
+  Creating and closing objects, text, numbers, errors and threads, in one place, by the rules that Task 14 found. A mistake in Kotlin reaches Dart as an error and doesn't end the app.
 - [ ] **26. `build` — Windows compile check** `[W]`
   A workflow builds the Windows app with the library on GitHub's Windows runner and opens it, as the release already does. Once Task 43 is done, it also compiles every hat there and prints the times, because Flutter's Windows engine has known trouble with long shaders. It runs when a branch named `windows-check/…` is pushed, because GitHub only offers a start button for workflows on `main`. It publishes nothing.
 
@@ -292,18 +293,8 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 
 Each task moves code with its tests and changes no behaviour. Android's pictures must stay the same.
 
-- [ ] **27. `pip` — Curves, easing and wobble** `[K]` `[A]`
-  `Curve`, `Easing`, `Wobble`, `OrbLag` and `MoveClock`.
-- [ ] **28. `pip` — Resting and sleeping** `[K]` `[A]`
-  The idle moves, habits, bedtime and sleep.
-- [ ] **29. `pip` — Hands, mouth and wand** `[K]` `[A]`
-  Hands, mouth shapes, waving, popping up and the movement of the wand.
-- [ ] **30. `pip` — How hats sit and sway** `[K]` `[A]`
-  Fit, shape, pose, soft parts and sway.
-- [ ] **31. `pip` — The list of hats and how they change** `[K]` `[A]`
-  `PipHat` without Android's resource numbers, and the three ways to change a hat.
-- [ ] **32. `pip` — Pip's whole movement** `[K]` `[A]`
-  `PipMotion` with moods and looks, which joins the parts above.
+- [ ] **27. `pip` — Pip's whole movement** `[K]` `[A]`
+  Everything that moves him without drawing: curves, wobble, idle moves, sleep, hands, mouth, wand, how hats sit and sway, hat changes, moods and looks. `PipHat` loses Android's resource numbers. Task 14 already moved this as a trial, and its 114 tests passed, so it is one move and not six.
 - [ ] **33. `pip` — Which hat is due** `[K]` `[A]`
   Random changes, holidays and the birthday. The caller passes in the date and time.
 - [ ] **34. `bubble` — How the bubble flies** `[K]` `[A]`
@@ -530,39 +521,33 @@ Against the fake Skydive, until Task 115.
 
 The steps show what can run side by side. A task doesn't wait for its step, only for the tasks it needs.
 
-**The longest chain decides how long the plan takes,** so its tasks go first: 4, 7, 18, 21, 22, 23, 27, 30, 31, 32, 35, 36, 37, 38, 40, 53, 54, 65, 66, 84, 85, 87, 89, 121, 122, 125, 126, 127, 128.
+**The longest chain decides how long the plan takes,** so its tasks go first: 22, 23, 35, 36, 37, 38, 40, 53, 54, 65, 66, 84, 85, 86, 89, 116, 123, 124, 126, 127, 128.
 
 | Step | Tasks |
 | --- | --- |
 | 1 | 1, 2, 4, 8, 9, 57, 60, 100 |
 | 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 101 |
-| 3 | 11, 18, 19, 42, 59, 75, 77, 80 |
-| 4 | 12, 20, 21, 78, 79, 108 |
-| 5 | 22, 49, 102 |
-| 6 | 23, 24, 43, 50, 61, 103, 104, 105, 106 |
-| 7 | 25, 26, 27, 34, 51, 52, 62, 63, 64, 92, 107 |
-| 8 | 28, 29, 30, 76, 81, 93, 94 |
-| 9 | 31, 95 |
-| 10 | 32, 33, 44, 96 |
-| 11 | 35, 99 |
-| 12 | 36, 45, 109, 111, 113 |
-| 13 | 37, 46, 97 |
-| 14 | 38, 39, 98, 110 |
-| 15 | 40, 47 |
-| 16 | 41, 53 |
-| 17 | 48, 54 |
-| 18 | 55, 56, 65 |
-| 19 | 66, 69, 71, 74, 82, 112 |
-| 20 | 67, 68, 70, 83, 84 |
-| 21 | 72, 85, 88, 90, 114 |
-| 22 | 73, 86, 87, 91, 115 |
-| 23 | 89, 117 |
-| 24 | 116, 121 |
-| 25 | 118, 119, 120, 122, 123 |
-| 26 | 124, 125 |
-| 27 | 126 |
-| 28 | 127 |
-| 29 | 128 |
+| 3 | 11, 18, 19, 22, 42, 59, 75, 77, 80 |
+| 4 | 12, 20, 21, 23, 24, 43, 78, 79, 108 |
+| 5 | 25, 26, 27, 34, 35, 49, 92, 102 |
+| 6 | 33, 36, 44, 45, 50, 61, 81, 93, 94, 103, 104, 105, 106 |
+| 7 | 37, 46, 51, 52, 62, 63, 64, 95, 97, 107 |
+| 8 | 38, 39, 76, 96 |
+| 9 | 40, 47, 98, 99 |
+| 10 | 41, 53, 109, 110, 111, 113 |
+| 11 | 48, 54 |
+| 12 | 55, 56, 65 |
+| 13 | 66, 69, 71, 74, 82, 112 |
+| 14 | 67, 68, 70, 83, 84 |
+| 15 | 72, 85, 88, 90, 114 |
+| 16 | 73, 86, 87, 91, 115 |
+| 17 | 89, 117 |
+| 18 | 116, 121 |
+| 19 | 118, 119, 120, 122, 123 |
+| 20 | 124, 125 |
+| 21 | 126 |
+| 22 | 127 |
+| 23 | 128 |
 
 ### What each task needs
 
@@ -587,29 +572,24 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 19: 5, 6
 - 20: 11, 13
 - 21: 14, 15, 16, 17, 18, 19
-- 22: 21
+- 22: 14
 - 23: 22
 - 24: 22
 - 25: 24
 - 26: 24
-- 27: 3, 23
-- 28: 27
-- 29: 27
-- 30: 27
-- 31: 30
-- 32: 28, 29, 31
-- 33: 31
-- 34: 3, 23
-- 35: 32
+- 27: 1, 23
+- 33: 27
+- 34: 1, 23
+- 35: 23
 - 36: 35
-- 37: 36
+- 37: 27, 36
 - 38: 37
 - 39: 37
 - 40: 38, 39
-- 41: 33, 34, 40
+- 41: 2, 3, 33, 34, 40
 - 42: 15
 - 43: 22, 42
-- 44: 31, 43
+- 44: 27, 43
 - 45: 25, 35
 - 46: 43, 45
 - 47: 38, 46
@@ -705,3 +685,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Task 15: Pip's shaders can be generated for Flutter. Task 42 starts early, because it needs nothing else.
 - **2027-01-01.** Task 16: Pip's window works on the Mac as two windows, without permissions. His processor time still has to be measured on a quiet Mac.
 - **2027-01-01.** Old and new Pip are measured in turns instead of against old numbers, because the Mac is rarely quiet.
+- **2027-01-01.** Task 14: one Kotlin module works for Android, Mac and Windows. Tasks 28 to 32 became part of 27, and the module no longer waits for the other experiments, because their results can't change it.
