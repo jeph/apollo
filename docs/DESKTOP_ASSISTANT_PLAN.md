@@ -113,6 +113,7 @@ Windows isn't built or tried by hand in this plan, but nothing may stand in its 
 | Mouse and keyboard | Posted events | `SendInput` |
 | Noticing the user | Event monitors | Low-level input hooks |
 | Reading the screen | Text recognition | UI Automation or text recognition |
+| Time zone | `TimeZone` | `Windows.Globalization.Calendar`, which gives the IANA name |
 | Shared Kotlin | `.dylib` | `.dll` |
 
 Nobody has tried the Windows column. Task 21 corrects it from Flutter's source and Microsoft's documentation, and Task 122 turns it into a list of what is left.
@@ -417,7 +418,7 @@ Test with the fake voice as much as you like. It costs nothing.
   The Mac uses the same call as Android, and the fake voice's recording must be silent while muted. Windows needs its own way later, so the port must leave room for it.
 - [ ] **79. `live/data` — Loudness** `[M]`
   Of the user and the voice, for Pip's light and mouth, every 30 ms and with the same values as on Android. A little Swift at the same two points, behind the port that Android fills.
-- [ ] **80. `live/data` — Language and time zone** `[U]`
+- [x] **80. `live/data` — Language and time zone** `[U]`
   The computer's own, in the format that Android sends.
 - [ ] **81. `live` — What appears beside Pip** `[K]` `[A]`
   The rules, wording and order of the three buttons and the approval card move into shared Kotlin. Android's views show them as before.

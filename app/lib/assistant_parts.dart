@@ -7,7 +7,6 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/live/data/android_headset_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/desktop_live_microphone.dart';
-import 'package:apollo/live/data/desktop_time_zone.dart';
 import 'package:apollo/live/data/desktop_voice_line.dart';
 import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/data/web_rtc_library.dart';
@@ -29,7 +28,6 @@ typedef AssistantParts = ({
   AndroidHeadsetButton? headset,
   LiveMicrophone microphone,
   Future<VoiceLine> Function() openVoiceLine,
-  Future<String?> Function() timeZone,
   PilotDevice pilotDevice,
 });
 
@@ -55,7 +53,6 @@ AssistantParts? assistantParts({
     headset: null,
     microphone: DesktopLiveMicrophone(),
     openVoiceLine: openDesktopVoiceLine,
-    timeZone: desktopTimeZone,
     pilotDevice: DesktopPilotDevice(),
   ),
   _ => null,
@@ -88,8 +85,6 @@ AssistantParts _androidParts(
       microphoneLoudness: const EventChannel('apollo/live-microphone-loudness'),
       voiceLoudness: const EventChannel('apollo/live-voice-loudness'),
     ),
-    timeZone: () =>
-        const MethodChannel('apollo/time-zone').invokeMethod<String>('name'),
     pilotDevice: AndroidPilotDevice(
       const MethodChannel('apollo/pilot'),
       prepareWebRtc: prepareWebRtc,

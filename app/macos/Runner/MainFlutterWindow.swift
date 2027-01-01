@@ -32,6 +32,17 @@ class MainFlutterWindow: NSWindow {
     super.awakeFromNib()
   }
 
+  private func answerTimeZone(through messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "apollo/time-zone", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "name" else {
+        ApolloMethodNotImplemented(result)
+        return
+      }
+      result(TimeZone.autoupdatingCurrent.identifier)
+    }
+  }
+
   private func configureWindow() {
     let engine = MainWindowEngine(name: "io.flutter", project: nil, allowHeadlessExecution: false)
     let states = WindowStateReporter(messenger: engine.binaryMessenger)
@@ -58,6 +69,7 @@ class MainFlutterWindow: NSWindow {
     let messenger = engine.binaryMessenger
     VoiceWaveform.register(with: messenger)
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
+    answerTimeZone(through: messenger)
     titlebarAppearsTransparent = true
     titlebarSeparatorStyle = .none
     let channel = FlutterMethodChannel(name: "apollo/window", binaryMessenger: messenger)

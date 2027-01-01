@@ -379,6 +379,8 @@ Future<void> main() async {
       SharedPreferencesLivePreferences(openAssistantFile()),
     );
     String language() => PlatformDispatcher.instance.locale.toLanguageTag();
+    Future<String?> timeZone() =>
+        const MethodChannel('apollo/time-zone').invokeMethod<String>('name');
     final autoDismiss = await AutoDismissController.load(
       SharedPreferencesAutoDismiss(preferences),
     );
@@ -425,7 +427,7 @@ Future<void> main() async {
             starter: RpcCallStarter(
               () => gatewayClient.rpcClient,
               language: language,
-              timeZone: parts.timeZone,
+              timeZone: timeZone,
               agentName: () => agent.name,
               conversationId: conversationId,
             ),
@@ -439,7 +441,7 @@ Future<void> main() async {
               () => gatewayClient.rpcClient,
               platform: devicePilotPlatform(),
               language: language,
-              timeZone: parts.timeZone,
+              timeZone: timeZone,
               agentName: () => agent.name,
               conversationId: conversationId,
             ),
