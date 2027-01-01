@@ -606,6 +606,30 @@ uv run --project dev apollo-dev device down my-task
 
 The emulator keeps running in the background after `up` returns. All commands print JSON, including the `serial` to pass to `adb -s` for anything else. `tap` returns as soon as it has tapped, so give the app a moment before `shot`, or `record` the change instead. If `tap` finds nothing, the error lists the labels on screen. It reads only the window in front, so it can't see bubbles or panels that float over another app.
 
+### Run the Mac app in a VM
+
+`apollo-dev mac` runs one throwaway macOS VM per task ID, so that nothing touches your own desktop. It needs an Apple silicon Mac and [Tart](https://tart.run). The first `up` downloads the base image, about 40 GB.
+
+```bash
+(cd app && flutter build macos --debug --flavor dev)
+uv run --project dev apollo-dev mac up my-task
+uv run --project dev apollo-dev mac install my-task
+uv run --project dev apollo-dev mac run my-task
+uv run --project dev apollo-dev mac shot my-task /tmp/apollo.png
+uv run --project dev apollo-dev mac record my-task /tmp/apollo.mp4 --seconds 5
+uv run --project dev apollo-dev mac down my-task
+```
+
+| Command | What it does |
+| --- | --- |
+| `up` | Creates a fresh VM, boots it without a window and returns when its desktop is ready. macOS runs two Mac VMs at a time, for all projects together, so it may have to wait for up to an hour. It says so. If it fails or you stop it, it deletes the VM again |
+| `install` | Copies this checkout's debug dev build, or the `.app` you name, into the VM's Applications folder. It replaces an earlier copy |
+| `run` | Opens the app, after quitting an earlier run of it. Add `--app "Apollo.app"` for another installed app, `--env NAME=VALUE` for an environment variable, and `-- --flag value` at the end for arguments |
+| `shot`, `record` | Save a PNG, or an MP4 of up to 180 seconds |
+| `down` | Stops the VM and deletes it, even if `up` is still starting it. You can repeat it |
+
+The VM keeps running in the background after `up` returns, and takes one of the two places until you run `down`. All commands print JSON. For anything else, run `tart exec apollo-my-task <command>`. The app's output is in `/tmp/apollo-dev-app.log` in the VM. `run` returns when the app has started, so give its window a moment before `shot`. The VM has no notifications, widgets or Spotlight search, because they would cover or slow down the app.
+
 ### Play Live calls on the emulator
 
 `apollo-dev live run` plays Live calls on a task's emulator by itself and checks what the device shows, what the voice says and what Hermes gets. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. A release doesn't need a run of all of them, which takes over an hour.

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Literal
 
 from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import domain as live_scenes_domain
+from apollo_dev.mac import domain as mac_domain
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.stack import domain as stack_domain
 from apollo_dev.voice import domain as voice_domain
@@ -270,6 +271,47 @@ class DeviceDownCommand:
 
 
 @dataclasses.dataclass(frozen=True)
+class MacUpCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+
+
+@dataclasses.dataclass(frozen=True)
+class MacInstallCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    app: pathlib.Path | None
+
+
+@dataclasses.dataclass(frozen=True)
+class MacRunCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    start: mac_domain.AppStart
+
+
+@dataclasses.dataclass(frozen=True)
+class MacShotCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    output: pathlib.Path
+
+
+@dataclasses.dataclass(frozen=True)
+class MacRecordCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    output: pathlib.Path
+    seconds: int
+
+
+@dataclasses.dataclass(frozen=True)
+class MacDownCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+
+
+@dataclasses.dataclass(frozen=True)
 class LiveListCommand:
     compose_file: pathlib.Path | None
 
@@ -317,10 +359,19 @@ DeviceCommand = (
     | DeviceRecordCommand
     | DeviceDownCommand
 )
+MacCommand = (
+    MacUpCommand
+    | MacInstallCommand
+    | MacRunCommand
+    | MacShotCommand
+    | MacRecordCommand
+    | MacDownCommand
+)
 LiveCommand = LiveListCommand | LiveRunCommand
 ParsedCommand = (
     StackCommand
     | DeviceCommand
+    | MacCommand
     | LiveCommand
     | LlmCommand
     | VoiceCommand
@@ -467,6 +518,66 @@ def _build_device_subcommands(
     )
 
     add_action("down", "Stop the task's emulator and delete it.")
+
+
+def _build_mac_subcommands(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    mac_parser = subparsers.add_parser(
+        "mac",
+        help="Run one throwaway macOS VM per task and try the Mac app in it.",
+    )
+    mac_sub = mac_parser.add_subparsers(dest="mac_action", required=True)
+
+    def add_action(name: str, summary: str) -> argparse.ArgumentParser:
+        action_parser = mac_sub.add_parser(name, help=summary)
+        action_parser.add_argument("task_id")
+        return action_parser
+
+    add_action("up", "Create and boot the task's VM, once macOS allows another one.")
+
+    install_parser = add_action("install", "Copy a .app into the VM.")
+    install_parser.add_argument(
+        "app",
+        nargs="?",
+        type=pathlib.Path,
+        default=None,
+        help=".app to install (default: this checkout's debug dev build).",
+    )
+
+    run_parser = add_action("run", "Open an installed app, after quitting it.")
+    run_parser.add_argument(
+        "--app",
+        type=_app_name,
+        default=mac_domain.DEFAULT_APP,
+        help=f"Name of the installed app (default: {mac_domain.DEFAULT_APP}).",
+    )
+    run_parser.add_argument(
+        "--env",
+        dest="environment",
+        metavar="NAME=VALUE",
+        type=_environment_variable,
+        action="append",
+        default=[],
+        help="Environment variable for the app. Repeat it for more.",
+    )
+    run_parser.add_argument(
+        "arguments", nargs="*", help="Arguments for the app, after --."
+    )
+
+    shot_parser = add_action("shot", "Save a screenshot as PNG.")
+    shot_parser.add_argument("output", type=pathlib.Path)
+
+    record_parser = add_action("record", "Record the screen as MP4.")
+    record_parser.add_argument("output", type=pathlib.Path)
+    record_parser.add_argument(
+        "--seconds",
+        type=_positive_int,
+        default=mac_domain.DEFAULT_RECORD_SECONDS,
+        help=f"How long to record, up to {mac_domain.MAX_RECORD_SECONDS}.",
+    )
+
+    add_action("down", "Stop the task's VM and delete it.")
 
 
 def _build_llm_subcommands(
@@ -713,6 +824,22 @@ def _positive_int(raw: str) -> int:
     return value
 
 
+def _environment_variable(raw: str) -> tuple[str, str]:
+    name, separator, value = raw.partition("=")
+    if not name or not separator:
+        msg = f"{raw!r} is not NAME=VALUE"
+        raise argparse.ArgumentTypeError(msg)
+    return name, value
+
+
+def _app_name(raw: str) -> str:
+    name = raw.rstrip("/")
+    if "/" in name or not name.endswith(".app"):
+        msg = f"{raw!r} is not the name of an installed app, such as 'Apollo Dev.app'"
+        raise argparse.ArgumentTypeError(msg)
+    return name
+
+
 def _android_version(raw: str) -> str:
     if not _ANDROID_VERSION.fullmatch(raw):
         msg = f"{raw!r} is not an API level such as 36 or 37.0"
@@ -732,8 +859,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="apollo-dev",
         description=(
-            "Control Apollo's local Docker stack, Android emulators, fake-llm and "
-            "fake-voice."
+            "Control Apollo's local Docker stack, Android emulators, Mac VMs, fake-llm "
+            "and fake-voice."
         ),
     )
     parser.add_argument(
@@ -745,6 +872,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="group", required=True)
     _build_stack_subcommands(subparsers)
     _build_device_subcommands(subparsers)
+    _build_mac_subcommands(subparsers)
     _build_llm_subcommands(subparsers)
     _build_voice_subcommands(subparsers)
     _build_live_subcommands(subparsers)
@@ -862,6 +990,35 @@ def _parse_device_command(namespace: argparse.Namespace) -> DeviceCommand:
             command = DeviceDownCommand(compose_file, task_id)
         case action:
             msg = f"Unknown device action: {action!r}."
+            raise UsageError(msg)
+    return command
+
+
+def _parse_mac_command(namespace: argparse.Namespace) -> MacCommand:
+    compose_file = namespace.compose_file
+    task_id = namespace.task_id
+    match namespace.mac_action:
+        case "up":
+            command = MacUpCommand(compose_file, task_id)
+        case "install":
+            command = MacInstallCommand(compose_file, task_id, namespace.app)
+        case "run":
+            start = mac_domain.AppStart(
+                namespace.app,
+                dict(namespace.environment),
+                tuple(namespace.arguments),
+            )
+            command = MacRunCommand(compose_file, task_id, start)
+        case "shot":
+            command = MacShotCommand(compose_file, task_id, namespace.output)
+        case "record":
+            command = MacRecordCommand(
+                compose_file, task_id, namespace.output, namespace.seconds
+            )
+        case "down":
+            command = MacDownCommand(compose_file, task_id)
+        case action:
+            msg = f"Unknown mac action: {action!r}."
             raise UsageError(msg)
     return command
 
@@ -1017,6 +1174,8 @@ def parse_args(argv: Sequence[str] | None = None) -> ParsedCommand:
         return _parse_stack_command(namespace)
     if namespace.group == "device":
         return _parse_device_command(namespace)
+    if namespace.group == "mac":
+        return _parse_mac_command(namespace)
     if namespace.group == "live":
         return _parse_live_command(namespace)
     if namespace.group == "voice":

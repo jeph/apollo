@@ -231,7 +231,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   One command measures a release build at rest, asleep, in a silent call, while talking, in Battery Saver and with animations off: frames drawn per minute, processor time per frame and memory allocated per frame. It repeats each run and reports the spread.
 - [ ] **3. `dev` — Record today's Pip** `[A]`
   Run both on `dev` before any Pip code moves. Write the numbers and the commit under [Android baseline](#android-baseline).
-- [ ] **4. `dev` — Mac VM command** `[T]`
+- [x] **4. `dev` — Mac VM command** `[T]`
   `apollo-dev mac up|install|run|shot|record|down <task-id>`, like `apollo-dev device`. `up` waits while two macOS VMs run, from any project. `something/dev/mac.sh` already solves most of this, so start from what it does.
 - [ ] **5. `dev` — Permissions that survive a rebuild** `[T]`
   macOS ties permissions to an app's signature, so test builds need the same test identity every time. Find out which permissions can be given in the VM without clicking, and script the clicks for the rest: microphone, screen recording and control of the computer. Never uses the release certificate.

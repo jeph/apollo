@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import pydantic
 
+from apollo_dev import commands
 from apollo_dev.device import domain, processes
 from apollo_dev.stack import domain as stack_domain
 
@@ -143,7 +144,7 @@ class LocalEmulators:
             },
         )
         if completed.returncode != 0:
-            msg = f"avdmanager {args[0]} failed: {processes.failure_text(completed)}"
+            msg = f"avdmanager {args[0]} failed: {commands.failure_text(completed)}"
             raise domain.DeviceError(msg)
 
     def _spawn(self, avd: str, port: int) -> int:

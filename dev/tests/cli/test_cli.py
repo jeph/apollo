@@ -10,6 +10,7 @@ import pytest
 from apollo_dev.cli import app, parser
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
+from apollo_dev.mac import domain as mac_domain
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.voice import domain as voice_domain
 from apollo_dev.voice_cases import domain as voice_cases_domain
@@ -131,6 +132,7 @@ def _run_voice(
         controllers=app.Controllers(
             stack=_stack_controller(compose),
             create_device=_no_device,
+            create_mac=_no_mac,
             create_llm=lambda _: FakeLlmClient(),
             create_voice=voice_factory,
         ),
@@ -143,6 +145,11 @@ def _run_voice(
 
 def _no_device() -> device_domain.DeviceController:
     msg = "This test has no device."
+    raise AssertionError(msg)
+
+
+def _no_mac() -> mac_domain.MacController:
+    msg = "This test has no Mac VM."
     raise AssertionError(msg)
 
 
@@ -193,6 +200,7 @@ def _build_harness(
         controllers=app.Controllers(
             stack=_stack_controller(compose),
             create_device=_no_device,
+            create_mac=_no_mac,
             create_llm=llm_factory,
             create_voice=lambda _: FakeVoiceClient(),
         ),
@@ -699,5 +707,70 @@ class TestDeviceArguments:
     ) -> None:
         with pytest.raises(SystemExit) as raised:
             parser.parse_args(["device", "up", "demo", f"--android={version}"])
+
+        assert raised.value.code == 2
+
+
+class TestMacArguments:
+    @pytest.mark.parametrize(
+        ("arguments", "expected"),
+        [
+            (["up", "demo"], parser.MacUpCommand(None, "demo")),
+            (["install", "demo"], parser.MacInstallCommand(None, "demo", None)),
+            (
+                ["install", "demo", "out/Other.app"],
+                parser.MacInstallCommand(None, "demo", pathlib.Path("out/Other.app")),
+            ),
+            (
+                ["run", "demo"],
+                parser.MacRunCommand(
+                    None, "demo", mac_domain.AppStart("Apollo Dev.app", {}, ())
+                ),
+            ),
+            (
+                [
+                    *("run", "demo", "--app", "Other.app", "--env", "URL=a=b c"),
+                    *("--env", "EMPTY=", "--", "--first", "two words"),
+                ],
+                parser.MacRunCommand(
+                    None,
+                    "demo",
+                    mac_domain.AppStart(
+                        "Other.app",
+                        {"URL": "a=b c", "EMPTY": ""},
+                        ("--first", "two words"),
+                    ),
+                ),
+            ),
+            (
+                ["shot", "demo", "home.png"],
+                parser.MacShotCommand(None, "demo", pathlib.Path("home.png")),
+            ),
+            (
+                ["record", "demo", "pip.mp4", "--seconds", "5"],
+                parser.MacRecordCommand(None, "demo", pathlib.Path("pip.mp4"), 5),
+            ),
+            (["down", "demo"], parser.MacDownCommand(None, "demo")),
+        ],
+    )
+    def test_should_parse_mac_commands(
+        self, arguments: list[str], expected: parser.MacCommand
+    ) -> None:
+        assert parser.parse_args(["mac", *arguments]) == expected
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            ["--env", "NO_VALUE"],
+            ["--env", "=value"],
+            ["--app", "build/Other.app"],
+            ["--app", "Other"],
+        ],
+    )
+    def test_should_refuse_to_run_with_unusable_options(
+        self, arguments: list[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as raised:
+            parser.parse_args(["mac", "run", "demo", *arguments])
 
         assert raised.value.code == 2

@@ -29,6 +29,8 @@ from apollo_dev.live_scenes import hermes_adapter, stage
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
+from apollo_dev.mac import domain as mac_domain
+from apollo_dev.mac import tart_guest_adapter, tart_machines_adapter, vm_files
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
 from apollo_dev.real_voice import schemas as real_voice_schemas
@@ -44,6 +46,7 @@ from apollo_dev.voice import http_adapter as voice_http_adapter
 from apollo_dev.voice import schemas as voice_schemas
 
 _DEFAULT_HTTP_TIMEOUT_SECONDS = 15.0
+_TART = "tart"
 _EXIT_OK = 0
 _EXIT_RUNTIME_ERROR = 1
 _EXIT_VALIDATION_ERROR = 2
@@ -51,6 +54,7 @@ _EXIT_VALIDATION_ERROR = 2
 LlmClientFactory = Callable[[str], llm_domain.FakeLlmClient]
 VoiceClientFactory = Callable[[str], voice_domain.FakeVoiceClient]
 DeviceControllerFactory = Callable[[], device_domain.DeviceController]
+MacControllerFactory = Callable[[], mac_domain.MacController]
 RealVoiceServer = Callable[[parser.VoiceRealCommand, Callable[[int], None]], None]
 VoiceCasesRunner = Callable[
     [parser.VoiceCasesCommand, Callable[[parser.ServiceTarget], str]], int
@@ -70,6 +74,11 @@ def default_compose_file() -> pathlib.Path:
 def default_apk() -> pathlib.Path:
     outputs = pathlib.Path(__file__).resolve().parents[4] / "app/build/app/outputs"
     return outputs / "flutter-apk/app-dev-debug.apk"
+
+
+def default_mac_app() -> pathlib.Path:
+    products = pathlib.Path(__file__).resolve().parents[4] / "app/build/macos/Build"
+    return products / "Products/Debug-dev" / mac_domain.DEFAULT_APP
 
 
 def format_env_endpoints(endpoints: stack_domain.StackEndpoints) -> str:
@@ -182,6 +191,7 @@ class Streams:
 class Controllers:
     stack: stack_domain.StackController
     create_device: DeviceControllerFactory
+    create_mac: MacControllerFactory
     create_llm: LlmClientFactory
     create_voice: VoiceClientFactory
 
@@ -195,6 +205,7 @@ class CliApp:
     ) -> None:
         self._stack = controllers.stack
         self._create_device = controllers.create_device
+        self._create_mac = controllers.create_mac
         self._llm_factory = controllers.create_llm
         self._voice_factory = controllers.create_voice
         self._voice_runners = voice_runners
@@ -205,6 +216,8 @@ class CliApp:
             code = self._execute_stack(command)
         elif isinstance(command, parser.DeviceCommand):
             code = self._execute_device(command)
+        elif isinstance(command, parser.MacCommand):
+            code = self._execute_mac(command)
         elif isinstance(command, parser.LiveCommand):
             code = self._execute_live(command)
         elif isinstance(command, parser.VoiceRealCommand):
@@ -275,6 +288,26 @@ class CliApp:
                 result = devices.record(task_id, output, seconds)
             case parser.DeviceDownCommand():
                 result = devices.down(task_id)
+        return self._write_json(result)
+
+    def _execute_mac(self, command: parser.MacCommand) -> int:
+        macs = self._create_mac()
+        task_id = command.task_id
+        match command:
+            case parser.MacUpCommand():
+                result = macs.up(task_id)
+            case parser.MacInstallCommand(app=app):
+                result = macs.install(
+                    task_id, default_mac_app() if app is None else app
+                )
+            case parser.MacRunCommand(start=start):
+                result = macs.run(task_id, start)
+            case parser.MacShotCommand(output=output):
+                result = macs.shot(task_id, output)
+            case parser.MacRecordCommand(output=output, seconds=seconds):
+                result = macs.record(task_id, output, seconds)
+            case parser.MacDownCommand():
+                result = macs.down(task_id)
         return self._write_json(result)
 
     def _execute_llm(self, command: parser.LlmCommand) -> int:
@@ -407,6 +440,18 @@ def _device_controller(
     )
 
 
+def _mac_controller(err: TextIO) -> mac_domain.MacController:
+    files = vm_files.VmFiles(pathlib.Path.home() / "Library/Caches/apollo-dev/mac")
+    return mac_domain.MacController(
+        mac_domain.MacPorts(
+            machines=tart_machines_adapter.TartMachines(_TART, files),
+            guest=tart_guest_adapter.TartGuest(_TART, files),
+            clock=clock_adapter.SystemClock(),
+            report=lambda line: print(line, file=err, flush=True),
+        )
+    )
+
+
 def _voice_runners(out: TextIO, err: TextIO) -> VoiceRunners:
     def real_calls(
         login_host: real_voice_domain.LoginHost, limits: real_voice_domain.Limits
@@ -490,6 +535,7 @@ def run_cli(
             controllers=Controllers(
                 stack=stack_controller,
                 create_device=lambda: _device_controller(stack_controller),
+                create_mac=lambda: _mac_controller(err_stream),
                 create_llm=create_llm_client,
                 create_voice=create_voice_client,
             ),
@@ -512,6 +558,7 @@ def run_cli(
             stack_domain.EndpointResolutionError,
             stack_domain.HealthCheckError,
             device_domain.DeviceError,
+            mac_domain.MacError,
             fakes_domain.TransportError,
             voice_domain.UnknownCallError,
         ) as error:

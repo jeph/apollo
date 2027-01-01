@@ -117,11 +117,10 @@
 ## Desktop testing
 
 - **Windows from macOS.** Skip native Windows builds and runtime tests for now. Flutter on macOS cannot build the Windows runner. Run the relevant Dart checks and shared widget tests locally and say when the Windows binary was unverified.
-- **macOS.** Use the Tart CLI for native Mac testing. As a general rule, test macOS-only features in a fresh Tart VM. Shared cross-platform changes do not require a Mac VM on every run.
-- Build the `.app` on the host. Check `tart list` first. If two macOS VMs are already running, wait for a slot. Leave other tasks’ VMs and the base image alone.
-- Set `vm` to a unique task name, `products` to the build output directory and `app` to the bundle name. Clone with `tart clone ghcr.io/cirruslabs/macos-golden-gate-base:latest "$vm"`. Start `tart run --no-graphics --no-clipboard "$vm"` in the background. Wait for `tart exec "$vm" pgrep -x Finder` to succeed before interacting with the desktop.
-- Copy the bundle with `COPYFILE_DISABLE=1 tar -C "$products" -cf - "$app" | tart exec -i "$vm" tar -C /Applications -xf -`. Launch it with `tart exec "$vm" open "/Applications/$app"`. Exercise the changed flow in the guest, capture screenshots there with `screencapture -x`, and collect relevant logs on failure. Keep pairing codes and credentials out of artifacts.
-- Always stop and delete the task's clone with `tart stop "$vm"` and `tart delete "$vm"`, including after failures.
+- **macOS.** Use `apollo-dev mac` for native Mac testing (see `README.md`): `up`, `install`, `run`, `shot`, `record` and `down`, each with the task ID. Don't write your own scripts for what it covers. As a general rule, test macOS-only features in a fresh VM. Shared cross-platform changes do not require a Mac VM on every run.
+- Build the `.app` on the host before `up`. If two macOS VMs are already running, `up` waits for a free one, so run it in the background. Leave other tasks’ VMs and the base image alone.
+- Exercise the changed flow in the guest, with `tart exec apollo-<task-id> <command>` for what `apollo-dev mac` can't do, and collect relevant logs on failure. Keep pairing codes and credentials out of artifacts.
+- Always run `apollo-dev mac down <task-id>` right after the proof, including after failures.
 
 # Review Workflow
 

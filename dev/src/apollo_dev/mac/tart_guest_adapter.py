@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import os
+import pathlib
+import subprocess
+import uuid
+from typing import IO, TYPE_CHECKING
+
+from apollo_dev import commands, output_files
+from apollo_dev.mac import domain, vm_files
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+_SCRIPTS = pathlib.Path(__file__).parent / "guest"
+_APP_LOG = "/tmp/apollo-dev-app.log"  # noqa: S108 -- a path inside the throwaway VM
+_MACOS_TAR = "/usr/bin/tar"
+_PROBE_SECONDS = 30.0
+_QUICK_SECONDS = 120.0
+_LONG_SECONDS = 600.0
+
+
+def _open_arguments(start: domain.AppStart) -> Iterator[str]:
+    for name, value in start.environment.items():
+        yield from ("--env", f"{name}={value}")
+    if start.arguments:
+        yield from ("--args", *start.arguments)
+
+
+class TartGuest:
+    def __init__(self, tart: str, files: vm_files.VmFiles) -> None:
+        self._tart = tart
+        self._files = files
+
+    def has_desktop(self, vm: str) -> bool:
+        try:
+            completed = commands.run(
+                [self._tart, "exec", vm, "pgrep", "-x", "Finder"],
+                timeout_seconds=_PROBE_SECONDS,
+            )
+        except commands.CommandError:
+            return False
+        return completed.returncode == 0
+
+    def prepare_desktop(self, vm: str) -> None:
+        self._run_script(vm, "prepare_desktop.sh", timeout_seconds=_LONG_SECONDS)
+
+    def install(self, vm: str, app: pathlib.Path) -> None:
+        source = app.resolve()
+        # The VM may keep seeing the old content of a file whose name comes back.
+        archive = self._files.inbox(vm) / f"{uuid.uuid4().hex}.tar"
+        try:
+            self._pack(source, archive)
+            self._run_script(
+                vm,
+                "install_app.sh",
+                source.name,
+                str(vm_files.GUEST_INBOX / archive.name),
+                timeout_seconds=_LONG_SECONDS,
+            )
+        finally:
+            archive.unlink(missing_ok=True)
+
+    def open_app(self, vm: str, start: domain.AppStart) -> domain.StartedApp:
+        completed = self._run_script(
+            vm, "open_app.sh", start.app, _APP_LOG, *_open_arguments(start)
+        )
+        return domain.StartedApp(int(completed.stdout), _APP_LOG)
+
+    def take_picture(self, vm: str, output: pathlib.Path) -> None:
+        self._save(vm, output, "take_picture.sh")
+
+    def record_video(self, vm: str, output: pathlib.Path, seconds: int) -> None:
+        self._save(
+            vm,
+            output,
+            "record_video.sh",
+            str(seconds),
+            timeout_seconds=seconds + _QUICK_SECONDS,
+        )
+
+    def _pack(self, source: pathlib.Path, archive: pathlib.Path) -> None:
+        argv = [_MACOS_TAR, "-C", str(source.parent), "-cf", str(archive), source.name]
+        # Extended attributes would turn into ._ files, which break the signature.
+        env = {**os.environ, "COPYFILE_DISABLE": "1"}
+        try:
+            completed = commands.run(argv, timeout_seconds=_LONG_SECONDS, env=env)
+        except commands.CommandError as error:
+            raise domain.MacError(str(error)) from error
+        if completed.returncode != 0:
+            msg = f"Could not pack {source.name!r}: {commands.failure_text(completed)}"
+            raise domain.MacError(msg)
+
+    def _save(
+        self,
+        vm: str,
+        output: pathlib.Path,
+        script: str,
+        *args: str,
+        timeout_seconds: float = _QUICK_SECONDS,
+    ) -> None:
+        output_files.require_folder(output)
+        partial = output.with_name(f".{output.name}.{os.getpid()}.partial")
+        try:
+            with partial.open("wb") as file:
+                self._run_script(
+                    vm, script, *args, stdout=file, timeout_seconds=timeout_seconds
+                )
+            partial.replace(output)
+        except OSError as error:
+            msg = f"Could not write {str(output)!r}: {error}"
+            raise domain.MacError(msg) from error
+        finally:
+            partial.unlink(missing_ok=True)
+
+    def _run_script(
+        self,
+        vm: str,
+        script: str,
+        *args: str,
+        stdout: IO[bytes] | None = None,
+        timeout_seconds: float = _QUICK_SECONDS,
+    ) -> subprocess.CompletedProcess[bytes]:
+        source = (_SCRIPTS / script).read_text(encoding="utf-8")
+        try:
+            completed = commands.run(
+                [self._tart, "exec", vm, "bash", "-c", source, script, *args],
+                timeout_seconds=timeout_seconds,
+                stdout=subprocess.PIPE if stdout is None else stdout,
+            )
+        except commands.CommandError as error:
+            msg = f"{script} got no answer from {vm!r} in {timeout_seconds:.0f} s."
+            raise domain.MacError(msg) from error
+        if completed.returncode != 0:
+            msg = f"{script} failed in {vm!r}: {commands.failure_text(completed)}"
+            raise domain.MacError(msg)
+        return completed

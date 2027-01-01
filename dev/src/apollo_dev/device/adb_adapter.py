@@ -4,6 +4,7 @@ import contextlib
 import uuid
 from typing import TYPE_CHECKING
 
+from apollo_dev import commands, output_files
 from apollo_dev.device import domain, processes, screen_xml
 from apollo_dev.stack import domain as stack_domain
 
@@ -16,12 +17,6 @@ APP_ACTIVITY = f"{APP_PACKAGE}/io.jeph.apollo.MainActivity"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _QUICK_SECONDS = 60.0
 _INSTALL_SECONDS = 600.0
-
-
-def _require_folder(output: pathlib.Path) -> None:
-    if not output.parent.is_dir():
-        msg = f"No folder at {str(output.parent)!r} to save into."
-        raise stack_domain.InvalidArgumentError(msg)
 
 
 class AdbDriver:
@@ -54,7 +49,7 @@ class AdbDriver:
         )
         if completed.returncode != 0:
             msg = (
-                f"{APP_PACKAGE} did not start: {processes.failure_text(completed)}. "
+                f"{APP_PACKAGE} did not start: {commands.failure_text(completed)}. "
                 "Install a dev build with 'device install' first."
             )
             raise domain.DeviceError(msg)
@@ -85,16 +80,16 @@ class AdbDriver:
         self._check(serial, "shell", "input", "tap", str(point.x), str(point.y))
 
     def screenshot(self, serial: str, output: pathlib.Path) -> None:
-        _require_folder(output)
+        output_files.require_folder(output)
         completed = self._check(serial, "exec-out", "screencap", "-p")
         start = completed.stdout.find(_PNG_SIGNATURE)
         if start < 0:
-            msg = f"screencap returned no image: {processes.failure_text(completed)}"
+            msg = f"screencap returned no image: {commands.failure_text(completed)}"
             raise domain.DeviceError(msg)
         output.write_bytes(completed.stdout[start:])
 
     def record(self, serial: str, output: pathlib.Path, seconds: int) -> None:
-        _require_folder(output)
+        output_files.require_folder(output)
         remote = f"/sdcard/apollo-dev-{uuid.uuid4().hex}.mp4"
         try:
             self._check(
@@ -124,7 +119,7 @@ class AdbDriver:
         completed = self._run(serial, *args, timeout_seconds=timeout_seconds)
         if completed.returncode != 0:
             msg = (
-                f"adb {args[0]} failed on {serial}: {processes.failure_text(completed)}"
+                f"adb {args[0]} failed on {serial}: {commands.failure_text(completed)}"
             )
             raise domain.DeviceError(msg)
         return completed
