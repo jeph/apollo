@@ -32,6 +32,7 @@ _OFFER = domain.PilotOffer(
     language="en-US",
     agent_name="Jarvis",
 )
+_COMPUTERS = (domain.PilotPlatform.MACOS, domain.PilotPlatform.WINDOWS)
 
 
 class _Exchange:
@@ -156,13 +157,49 @@ class TestTheSession:
             "transport": {"type": "webrtc", "dcid": 0, "sdp": _OFFER_SDP},
         }
 
+    @pytest.mark.parametrize("platform", _COMPUTERS)
+    def test_should_let_a_computer_use_more_keys_but_call_it_windows(
+        self, platform: domain.PilotPlatform
+    ) -> None:
+        offer = dataclasses.replace(_OFFER, platform=platform)
+
+        _, request = _start(_answer(), offer)
+
+        computer = request["session"]["computer"]
+        assert computer["platform"] == "windows"
+        assert computer["keyboard"]["keys"] == [
+            "alt",
+            "backspace",
+            "ctrl",
+            "delete",
+            "down",
+            "end",
+            "enter",
+            "escape",
+            "home",
+            "left",
+            "pagedown",
+            "pageup",
+            "right",
+            "shift",
+            "space",
+            "tab",
+            "up",
+            "win",
+        ]
+
     def test_should_name_a_model_only_when_one_is_chosen(self) -> None:
         _, request = _start(_answer(), model="skydive-next")
 
         assert request["session"]["model"] == "skydive-next"
 
-    def test_should_offer_tools_that_skydive_accepts(self) -> None:
-        _, request = _start(_answer())
+    @pytest.mark.parametrize("platform", domain.PilotPlatform)
+    def test_should_offer_tools_that_skydive_accepts(
+        self, platform: domain.PilotPlatform
+    ) -> None:
+        offer = dataclasses.replace(_OFFER, platform=platform)
+
+        _, request = _start(_answer(), offer)
 
         tools = request["session"]["tools"]
         assert {tool["name"]: tool["parameters"]["required"] for tool in tools} == {
@@ -179,6 +216,19 @@ class TestTheSession:
             )
             assert not _REFUSED_KEYWORDS & set(_keys(tool["parameters"]))
 
+    @pytest.mark.parametrize("platform", _COMPUTERS)
+    def test_should_never_speak_of_a_phone_on_a_computer(
+        self, platform: domain.PilotPlatform
+    ) -> None:
+        offer = dataclasses.replace(_OFFER, platform=platform, time_zone="Asia/Tokyo")
+
+        _, request = _start(_answer(), offer)
+
+        text = json.dumps(request["session"]).lower()
+        assert not [
+            word for word in ("phone", "android", "finger", "dialer") if word in text
+        ]
+
 
 class TestTheContext:
     def test_should_start_with_the_picture_size_as_codex_writes_it(self) -> None:
@@ -186,10 +236,31 @@ class TestTheContext:
 
         assert first_line == "Screen: 720x1600. Coordinates are pixels in the image."
 
-    def test_should_stay_small_with_the_longest_name(self) -> None:
+    @pytest.mark.parametrize(
+        ("platform", "named", "shortcut"),
+        [
+            (domain.PilotPlatform.MACOS, "the user's Mac", "the Mac's Command key"),
+            (domain.PilotPlatform.WINDOWS, "the user's Windows PC", "Win opens Start"),
+        ],
+    )
+    def test_should_explain_the_keys_of_each_computer(
+        self, platform: domain.PilotPlatform, named: str, shortcut: str
+    ) -> None:
+        others = {"the Mac's Command key", "Win opens Start"} - {shortcut}
+
+        context = _context(platform=platform)
+
+        assert named in context
+        assert shortcut in context
+        assert not [other for other in others if other in context]
+
+    @pytest.mark.parametrize("platform", domain.PilotPlatform)
+    def test_should_stay_small_with_the_longest_name(
+        self, platform: domain.PilotPlatform
+    ) -> None:
         name = "執" * domain.MAX_AGENT_NAME_LENGTH
 
-        context = _context(agent_name=name, time_zone="Asia/Tokyo")
+        context = _context(agent_name=name, time_zone="Asia/Tokyo", platform=platform)
 
         assert f"{name} is the user's agent Hermes" in context
         assert len(context.encode()) < 4096

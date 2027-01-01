@@ -457,7 +457,7 @@ Each task moves code with its tests. Android keeps its behaviour.
   Commands in, orders for the hands and drawing steps out, without blocking the app.
 - [x] **100. `plugin` — Say which computer it is** `[U]`
   `start_pilot` takes `android`, `macos` or `windows`. Regenerate the protocol files. App and plugin are updated together, as always.
-- [ ] **101. `plugin` — Instructions per platform** `[U]`
+- [x] **101. `plugin` — Instructions per platform** `[U]`
   A computer gets its own text about the mouse, keys, windows and tools. It says `windows` to Skydive until Task 20 has an answer. Android's request to OpenAI stays the same, byte for byte.
 
 ## Phase 10 — Pilot on the Mac
