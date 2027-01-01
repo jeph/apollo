@@ -29,10 +29,12 @@ def _hold_lock(path: pathlib.Path) -> bool:
     return True
 
 
-def _run(home: pathlib.Path, vm: pathlib.Path) -> None:
+def _run(home: pathlib.Path, vm: pathlib.Path, options: list[str]) -> None:
     if not any(_hold_lock(home / slot) for slot in ("slot-1", "slot-2")):
         _fail("The number of VMs exceeds the system limit")
     (vm / "starting").touch()
+    if "--no-audio" not in options:
+        (vm / "shares-the-microphone").touch()
     time.sleep(0.3)
     (vm / "starting").unlink()
     (vm / "pid").write_text(str(os.getpid()))
@@ -61,7 +63,7 @@ def main() -> None:
         _fail(f'the specified VM "{name}" does not exist')
     match action:
         case "run":
-            _run(home, vm)
+            _run(home, vm, names[:-1])
         case "set":
             pass
         case "get":

@@ -140,6 +140,7 @@ class TartMachines:
             "run",
             "--no-graphics",
             "--no-clipboard",
+            "--no-audio",
             self._files.share_option(vm),
             vm,
         ]

@@ -93,6 +93,15 @@ class TestTartMachines:
         )
         _wait_until(lambda: launch.state() is domain.LaunchState.STOPPED)
 
+    def test_should_keep_the_microphone_and_speakers_of_the_host_out_of_a_vm(
+        self, machines: tart_machines_adapter.TartMachines, tmp_path: pathlib.Path
+    ) -> None:
+        machines.clone("apollo-one")
+        _settled(machines, "apollo-one", machines.launch("apollo-one"))
+
+        assert machines.state("apollo-one") is domain.VmState.RUNNING
+        assert not (tmp_path / "vms/apollo-one/shares-the-microphone").exists()
+
     def test_should_tell_a_refused_vm_from_one_that_failed(
         self, machines: tart_machines_adapter.TartMachines
     ) -> None:
