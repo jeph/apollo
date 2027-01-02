@@ -421,7 +421,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Apollo's window stays open behind the sheet, without the focus, and shows every new message, also of the chat in the sheet. Opening the sheet never brings it to the front. A chat counts as read only in the window you are using, and unsent text isn't lost or doubled.
 - [x] **68. `assistant` — Shortcuts in the sheet** `[M]` `[A]`
   New chat, the nine recent chats, Inbox, next and previous, all chats, search, Settings and Esc, as in [the guide](DESKTOP.md#keyboard-shortcuts). They also work on Android with a keyboard.
-- [ ] **69. `assistant` — Chats with a mouse** `[M]`
+- [x] **69. `assistant` — Chats with a mouse** `[M]`
   The row, all chats and the Inbox with hover, scrolling and dragging a chat or Pip onto the X.
 - [x] **70. `assistant` — Files and screenshots** `[M]`
   Choose, drop and paste files. They land in the window they were dropped on, and dialogs open at the sheet. **Screenshot** takes a picture without Apollo in it. Videos also play while Apollo's own window is closed. In Task 17, all of this went to Apollo's window.
@@ -555,7 +555,7 @@ Against the fake Skydive, until Task 115.
   Everything in [What you get](#what-you-get) from start to end in a release build where possible, in light and dark, with screenshots and a recording.
 - [ ] **117. `app` — Every flow on Android** `[A]`
   Tasks 1 and 2 again, the Live and Pilot scenes, the sheet, the settings, hats, both edges and a restart, in a release build where possible.
-- [ ] **118. `app` — Accessibility** `[M]` `[A]`
+- [x] **118. `app` — Accessibility** `[M]` `[A]`
   VoiceOver and TalkBack reach every button beside Pip, in the sheet, the banner and the cards. Large text and reduced motion work.
 - [ ] **119. `app` — What it costs on a Mac** `[M]`
   Processor time and memory with Pip at rest, asleep, in a call and with the assistant off. Pip at rest must not keep the computer awake.
@@ -580,6 +580,7 @@ Against the fake Skydive, until Task 115.
 - [ ] **128. `app` — On Jeph's own Mac and phone** `[H]`
   Only with Jeph: echo over speakers, headphones, a real microphone, several displays, how smooth it feels, and battery use on both. Before a release.
   Put the Mac to sleep during a Live call and check that the call ends. The VM refuses sleep.
+  Listen to VoiceOver and TalkBack in the sheet, beside Pip and during a Pilot confirmation. The VM and emulator checks covered the accessibility trees, not the spoken announcements. Check that a chat's name disappears when the pointer leaves the sheet quickly: a jump straight into Finder could leave it visible in the VM.
   With the signed release and the macOS firewall on: does the first Live call ask about incoming connections or the local network? Live needs `com.apple.security.network.server`, and the VM can't answer this, because its app isn't signed with a Developer ID.
 
 ---
