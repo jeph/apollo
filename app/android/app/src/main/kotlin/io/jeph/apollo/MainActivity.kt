@@ -10,6 +10,7 @@ import androidx.fragment.app.FragmentActivity
 import io.flutter.embedding.android.FlutterEngineConfigurator
 import io.flutter.embedding.android.FlutterEngineProvider
 import io.flutter.embedding.android.FlutterFragment
+import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.systemchannels.PlatformChannel
 import io.flutter.plugin.platform.PlatformPlugin
@@ -120,6 +121,8 @@ class MainActivity :
     private fun attachChat() {
         val chat = FlutterFragment.NewEngineFragmentBuilder(ApolloFragment::class.java)
             .shouldDelayFirstAndroidViewDraw(true)
+            // Otherwise Flutter covers the other views of this activity, as Pip in flight.
+            .transparencyMode(TransparencyMode.opaque)
             .shouldAutomaticallyHandleOnBackPressed(true)
             .build<ApolloFragment>()
         supportFragmentManager.beginTransaction().add(chat, CHAT_FRAGMENT).commitNow()
