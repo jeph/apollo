@@ -1,0 +1,44 @@
+import AppKit
+
+/// Dart counts from the top left corner of a display, and AppKit from the bottom left corner of
+/// the main one.
+struct DisplayPlace {
+  let display: String
+  let point: CGPoint
+
+  init(display: String, point: CGPoint) {
+    self.display = display
+    self.point = point
+  }
+
+  init?(_ value: Any?) {
+    guard let value = value as? [String: Any],
+      let display = value["display"] as? String,
+      let left = value["x"] as? Double,
+      let top = value["y"] as? Double
+    else { return nil }
+    self.init(display: display, point: CGPoint(x: left, y: top))
+  }
+
+  func origin(ofWindow size: CGSize, onDisplay frame: CGRect) -> CGPoint {
+    CGPoint(
+      x: frame.minX + point.x - size.width / 2,
+      y: frame.maxY - point.y - size.height / 2
+    )
+  }
+}
+
+extension NSScreen {
+  /// Stays the same when the display is unplugged and comes back.
+  var displayID: String? {
+    let key = NSDeviceDescriptionKey("NSScreenNumber")
+    guard let number = deviceDescription[key] as? CGDirectDisplayID,
+      let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue()
+    else { return nil }
+    return CFUUIDCreateString(nil, uuid) as String
+  }
+
+  static func named(_ display: String) -> NSScreen? {
+    screens.first { $0.displayID == display }
+  }
+}

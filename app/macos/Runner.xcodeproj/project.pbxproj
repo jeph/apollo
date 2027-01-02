@@ -22,7 +22,14 @@
 
 /* Begin PBXBuildFile section */
 		A44000000000000000000002 /* PasteShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000003 /* PasteShortcut.swift */; };
+		DA0500000000000000040002 /* FloatingWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000040003 /* FloatingWindows.swift */; };
+		DA0500000000000000030002 /* FloatingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000030003 /* FloatingPanel.swift */; };
+		DA0500000000000000020002 /* ClickCatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000020003 /* ClickCatcher.swift */; };
+		DA0500000000000000010002 /* ClickableShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000010003 /* ClickableShape.swift */; };
+		DA0500000000000000000002 /* DisplayPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000000003 /* DisplayPlace.swift */; };
 		A44000000000000000000004 /* PasteShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000003 /* PasteShortcut.swift */; };
+		DA0500000000000000000004 /* DisplayPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000000003 /* DisplayPlace.swift */; };
+		DA0500000000000000010004 /* ClickableShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000010003 /* ClickableShape.swift */; };
 		A44000000000000000000005 /* PasteShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000006 /* PasteShortcutTests.swift */; };
 		A60000000000000000000002 /* WindowStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000001 /* WindowStates.swift */; };
 		A60000000000000000000003 /* WindowStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000001 /* WindowStates.swift */; };
@@ -31,6 +38,8 @@
 		A60000000000000000000009 /* WindowStateReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000008 /* WindowStateReporter.swift */; };
 		A49A00000000000000000002 /* AppViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49A00000000000000000001 /* AppViews.swift */; };
 		A49A00000000000000000004 /* FlutterWindowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49A00000000000000000003 /* FlutterWindowSupport.swift */; };
+		DA0500000000000000090005 /* DisplayPlaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000090006 /* DisplayPlaceTests.swift */; };
+		DA0500000000000000080005 /* ClickableShapeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000080006 /* ClickableShapeTests.swift */; };
 		A55000000000000000000014 /* VoiceWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55000000000000000000004 /* VoiceWaveform.swift */; };
 		D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55449E0359241519B591582 /* MacUpdates.swift */; };
 		77407B1578E6426D85924581 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B3952473ED5D4003BBF52B8D /* Sparkle */; };
@@ -67,6 +76,11 @@
 
 /* Begin PBXFileReference section */
 		A44000000000000000000003 /* PasteShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteShortcut.swift; sourceTree = "<group>"; };
+		DA0500000000000000040003 /* FloatingWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingWindows.swift; sourceTree = "<group>"; };
+		DA0500000000000000030003 /* FloatingPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingPanel.swift; sourceTree = "<group>"; };
+		DA0500000000000000020003 /* ClickCatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickCatcher.swift; sourceTree = "<group>"; };
+		DA0500000000000000010003 /* ClickableShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickableShape.swift; sourceTree = "<group>"; };
+		DA0500000000000000000003 /* DisplayPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayPlace.swift; sourceTree = "<group>"; };
 		A44000000000000000000006 /* PasteShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/PasteShortcutTests.swift; sourceTree = "<group>"; };
 		A60000000000000000000001 /* WindowStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowStates.swift; sourceTree = "<group>"; };
 		A60000000000000000000004 /* WindowStatesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/WindowStatesTests.swift; sourceTree = "<group>"; };
@@ -74,6 +88,8 @@
 		A60000000000000000000008 /* WindowStateReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowStateReporter.swift; sourceTree = "<group>"; };
 		A49A00000000000000000001 /* AppViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViews.swift; sourceTree = "<group>"; };
 		A49A00000000000000000003 /* FlutterWindowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlutterWindowSupport.swift; sourceTree = "<group>"; };
+		DA0500000000000000090006 /* DisplayPlaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/DisplayPlaceTests.swift; sourceTree = "<group>"; };
+		DA0500000000000000080006 /* ClickableShapeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/ClickableShapeTests.swift; sourceTree = "<group>"; };
 		A44000000000000000000007 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A55000000000000000000004 /* VoiceWaveform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VoiceWaveform.swift; path = ../ios/Runner/Voice/VoiceWaveform.swift; sourceTree = SOURCE_ROOT; };
 		A55449E0359241519B591582 /* MacUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUpdates.swift; sourceTree = "<group>"; };
@@ -126,6 +142,9 @@
 				33FAB671232836740065AC1E /* Runner */,
 				A44000000000000000000006 /* PasteShortcutTests.swift */,
 				A60000000000000000000004 /* WindowStatesTests.swift */,
+				A60000000000000000000004 /* WindowPresenceTests.swift */,
+				DA0500000000000000090006 /* DisplayPlaceTests.swift */,
+				DA0500000000000000080006 /* ClickableShapeTests.swift */,
 				33CEB47122A05771004F2AC0 /* Flutter */,
 				33CC10EE2044A3C60003C045 /* Products */,
 				D73912EC22F37F3D000D13A0 /* Frameworks */,
@@ -176,6 +195,12 @@
 				A49A00000000000000000001 /* AppViews.swift */,
 				A49A00000000000000000003 /* FlutterWindowSupport.swift */,
 				A60000000000000000000001 /* WindowStates.swift */,
+				A60000000000000000000001 /* WindowPresence.swift */,
+				DA0500000000000000040003 /* FloatingWindows.swift */,
+				DA0500000000000000030003 /* FloatingPanel.swift */,
+				DA0500000000000000020003 /* ClickCatcher.swift */,
+				DA0500000000000000010003 /* ClickableShape.swift */,
+				DA0500000000000000000003 /* DisplayPlace.swift */,
 				A55000000000000000000004 /* VoiceWaveform.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
@@ -343,9 +368,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				A44000000000000000000004 /* PasteShortcut.swift in Sources */,
+				DA0500000000000000000004 /* DisplayPlace.swift in Sources */,
+				DA0500000000000000010004 /* ClickableShape.swift in Sources */,
 				A44000000000000000000005 /* PasteShortcutTests.swift in Sources */,
 				A60000000000000000000003 /* WindowStates.swift in Sources */,
 				A60000000000000000000005 /* WindowStatesTests.swift in Sources */,
+				A60000000000000000000003 /* WindowPresence.swift in Sources */,
+				A60000000000000000000005 /* WindowPresenceTests.swift in Sources */,
+				DA0500000000000000090005 /* DisplayPlaceTests.swift in Sources */,
+				DA0500000000000000080005 /* ClickableShapeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -360,6 +391,12 @@
 				A49A00000000000000000002 /* AppViews.swift in Sources */,
 				A49A00000000000000000004 /* FlutterWindowSupport.swift in Sources */,
 				A60000000000000000000002 /* WindowStates.swift in Sources */,
+				A60000000000000000000002 /* WindowPresence.swift in Sources */,
+				DA0500000000000000040002 /* FloatingWindows.swift in Sources */,
+				DA0500000000000000030002 /* FloatingPanel.swift in Sources */,
+				DA0500000000000000020002 /* ClickCatcher.swift in Sources */,
+				DA0500000000000000010002 /* ClickableShape.swift in Sources */,
+				DA0500000000000000000002 /* DisplayPlace.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */,
 				A55000000000000000000014 /* VoiceWaveform.swift in Sources */,

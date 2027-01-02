@@ -5,6 +5,7 @@ import Foundation
 class MainFlutterWindow: NSWindow {
   private var updates: MacUpdates?
   private var states: WindowStateReporter?
+  private var floatingWindows: FloatingWindows?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -43,6 +44,13 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
+  private func connectServices(messenger: FlutterBinaryMessenger, views: AppViews) {
+    VoiceWaveform.register(with: messenger)
+    floatingWindows = FloatingWindows(messenger: messenger, views: views)
+    updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
+    answerTimeZone(through: messenger)
+  }
+
   private func configureWindow() {
     let engine = MainWindowEngine(name: "io.flutter", project: nil, allowHeadlessExecution: false)
     let states = WindowStateReporter(messenger: engine.binaryMessenger)
@@ -67,9 +75,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     let messenger = engine.binaryMessenger
-    VoiceWaveform.register(with: messenger)
-    updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
-    answerTimeZone(through: messenger)
+    connectServices(messenger: messenger, views: views)
     titlebarAppearsTransparent = true
     titlebarSeparatorStyle = .none
     let channel = FlutterMethodChannel(name: "apollo/window", binaryMessenger: messenger)

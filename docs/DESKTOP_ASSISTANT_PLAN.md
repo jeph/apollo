@@ -346,9 +346,9 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   The plugin streams to one visible chat for each device, so a second window would only show “Thinking” until the answer is complete. App and plugin learn to name all chats that are on the screen.
 - [ ] **49d. `desktop` — Draw only what changed** `[M]`
   A moving Pip doesn't redraw Apollo's window or the sheet, also while you type there. Start from Task 17's code.
-- [ ] **50. `desktop/data` — Floating window on the Mac** `[M]`
+- [x] **50. `desktop/data` — Floating window on the Mac** `[M]`
   Transparent, above other apps, and never takes the focus unless it is asked to. Start from Task 16's code, which also found the right level: above the Dock, the menu bar and full-screen apps.
-- [ ] **51. `desktop/data` — Clicks beside Pip** `[M]`
+- [x] **51. `desktop/data` — Clicks beside Pip** `[M]`
   Everything outside Pip reaches the app below, also while he moves, with a tall hat and while buttons are open. Use the second window, not mouse tracking, which was wrong in up to 39 of 100 clicks. Prove the buttons while Pip moves, and hiding both windows from pictures.
 - [ ] **52. `desktop/data` — Displays, Spaces and full screen** `[M]`
   Pip shows over full-screen apps and in every Space. He finds a place when a display is added, removed or changes its size. Test what one VM display allows and cover the rest with unit tests.

@@ -1,0 +1,147 @@
+import AppKit
+
+/// Takes the clicks for a floating window, which lets all of them through itself.
+///
+/// A Flutter view takes every click in its window, also where nothing is drawn. macOS only finds
+/// the shape of what AppKit draws, so this window draws it below the other one, too faint to see.
+final class ClickCatcher: NSPanel {
+  private let catcher: ClickCatcherView
+
+  init(shape: ClickableShape, order: Int) {
+    catcher = ClickCatcherView(shape: shape)
+    super.init(
+      contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
+      defer: false)
+    contentView = catcher
+    floatTransparently(order: order)
+  }
+
+  override var canBecomeKey: Bool { false }
+
+  func serve(_ panel: FloatingPanel) {
+    catcher.panel = panel
+  }
+
+  func setShape(_ shape: ClickableShape) {
+    catcher.shape = shape
+  }
+
+  func cancelPress() {
+    catcher.cancelPress()
+  }
+
+  override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+    frameRect
+  }
+}
+
+private final class ClickCatcherView: NSView {
+  private static let opacity = 0.01
+
+  var shape: ClickableShape {
+    didSet { needsDisplay = true }
+  }
+  weak var panel: FloatingPanel?
+  private var press: (event: NSEvent, mouse: CGPoint)?
+  private var target: NSViewController? { panel?.contentViewController }
+
+  init(shape: ClickableShape) {
+    self.shape = shape
+    super.init(frame: .zero)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  override var isFlipped: Bool { true }
+
+  override func draw(_ dirtyRect: NSRect) {
+    NSColor.black.withAlphaComponent(Self.opacity).setFill()
+    shape.fill()
+  }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(
+      NSTrackingArea(
+        rect: .zero,
+        options: [.activeAlways, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited],
+        owner: self
+      ))
+  }
+
+  /// Flutter would wait for the button to come up before it takes another press.
+  func cancelPress() {
+    guard let press else { return }
+    self.press = nil
+    // A press that ends far away clicks nothing.
+    let away = CGPoint(x: -10_000, y: -10_000)
+    press.event.moved(to: away, type: .leftMouseUp).map { target?.mouseUp(with: $0) }
+  }
+
+  /// The window can move during a press. To Flutter that would look like a mouse that moves away
+  /// from what it pressed, so only the way of the mouse on the screen counts.
+  private func sincePress(_ event: NSEvent) -> NSEvent? {
+    guard let press, let mouse = event.cgEvent?.unflippedLocation else { return nil }
+    let location = CGPoint(
+      x: press.event.locationInWindow.x + mouse.x - press.mouse.x,
+      y: press.event.locationInWindow.y + mouse.y - press.mouse.y
+    )
+    return event.moved(to: location, type: event.type)
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    let press = inShape(event)
+    self.press = event.cgEvent.map { (press, $0.unflippedLocation) }
+    panel?.becomeKeyIfAllowed()
+    target?.mouseDown(with: press)
+  }
+
+  /// macOS found the shape where it was on the screen. When the window moves, it is already a bit
+  /// further here, and the mouse would be beside it.
+  private func inShape(_ event: NSEvent) -> NSEvent {
+    let here = convert(event.locationInWindow, from: nil)
+    let point = convert(shape.nearest(to: here), to: nil)
+    return event.moved(to: point, type: event.type) ?? event
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    sincePress(event).map { target?.mouseDragged(with: $0) }
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    sincePress(event).map { target?.mouseUp(with: $0) }
+    press = nil
+  }
+
+  override func rightMouseDown(with event: NSEvent) {
+    panel?.becomeKeyIfAllowed()
+    target?.rightMouseDown(with: event)
+  }
+
+  override func rightMouseDragged(with event: NSEvent) { target?.rightMouseDragged(with: event) }
+  override func rightMouseUp(with event: NSEvent) { target?.rightMouseUp(with: event) }
+  override func mouseEntered(with event: NSEvent) { target?.mouseEntered(with: event) }
+  override func mouseMoved(with event: NSEvent) { target?.mouseMoved(with: event) }
+  override func mouseExited(with event: NSEvent) { target?.mouseExited(with: event) }
+  override func scrollWheel(with event: NSEvent) { target?.scrollWheel(with: event) }
+}
+
+extension NSEvent {
+  fileprivate func moved(to location: CGPoint, type: NSEvent.EventType) -> NSEvent? {
+    NSEvent.mouseEvent(
+      with: type,
+      location: location,
+      modifierFlags: modifierFlags,
+      timestamp: timestamp,
+      windowNumber: windowNumber,
+      context: nil,
+      eventNumber: eventNumber,
+      clickCount: clickCount,
+      pressure: pressure
+    )
+  }
+}
