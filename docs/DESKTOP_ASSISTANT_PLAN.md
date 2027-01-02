@@ -535,15 +535,15 @@ Against the fake Skydive, until Task 115.
   Which display, and at most 16,384 blocks of 16 by 16 pixels. Explains both of macOS's questions before they appear. Says so when macOS refuses or the user stops sharing from the menu bar. Apollo's own windows are left out, except what Skydive has to see.
 - [x] **109. `pilot/data` — The call to Skydive** `[M]`
   Sends the screen and the microphone, and matches the time of each picture to Skydive's commands.
-- [ ] **110. `pilot` — Ink over the screen** `[M]`
+- [x] **110. `pilot` — Ink over the screen** `[M]`
   Above every app, and clicks go through it.
 - [ ] **111. `pilot` — Banner and confirmation** `[M]`
   **Pilot is on** with **Stop**, which can be moved, and the card that asks before something is sent. Their wording and rules come from shared code.
-- [ ] **112. `pilot` — Pip waves his wand** `[M]`
+- [x] **112. `pilot` — Pip waves his wand** `[M]`
   The same wand as on Android, whenever Skydive acts.
 - [x] **113. `pilot` — What Skydive can't touch** `[M]`
   Apollo itself and the locked screen. Password fields were refused too, until Task 113a.
-- [ ] **113a. `pilot` — Skydive may type passwords on the Mac** `[M]`
+- [x] **113a. `pilot` — Skydive may type passwords on the Mac** `[M]`
   As on Android. The user's own keys still stop it, and nothing typed gets into a log. If macOS itself prevents it, leave it at that.
 - [ ] **114. `pilot` — A whole Pilot session** `[M]`
   Start it from the sheet with its introduction and notices. Every scene of Task 12 that fits a computer runs against the fake, and every way to end it leaves nothing on the screen.
