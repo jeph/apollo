@@ -503,8 +503,9 @@ Each task moves code with its tests. Android keeps its behaviour.
   `open_app`, `open_link` and `read_screen`, and what Skydive may not touch.
 - [x] **97. `pilot` — Draw ink with the drawing steps** `[K]` `[A]`
   Including written text. Android uses it too.
-- [ ] **98. `pilot` — Android's Pilot is as good as before** `[A]`
+- [x] **98. `pilot` — Android's Pilot is as good as before** `[A]`
   All scenes of Task 12, in debug and release, and the time from a command to the touch.
+  All 20 passed in both builds. In 12 pairs of release runs, 40 taps each, alternating which build went first (`eb9caafb` before the move, `8647d1cd` after), the median change from sending a command to getting the result was **+15 ms**. The difference followed how long the emulator waited for a processor. In the two quietest pairs both builds took 70 ms, including the 60 ms tap. Measuring just from receiving the command to asking Android to tap in two more pairs gave 2.62 → 2.78 ms and 1.60 → 1.45 ms. Android reported the new build unresponsive three times in earlier runs under severe processor pressure, neither build in any of these pairs. Check on a real phone in Task 128.
 - [x] **99. `pilot` — Pilot in the desktop library** `[K]`
   Commands in, orders for the hands and drawing steps out, without blocking the app. It also hands out the times of Kotlin's `SendTimes`, which replace `_times` in `mac_screen_share.dart`.
 - [x] **100. `plugin` — Say which computer it is** `[U]`
