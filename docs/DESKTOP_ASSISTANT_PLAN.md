@@ -366,7 +366,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Dart knows for each window whether it is open and has the focus, instead of taking it from the whole app's state. Replies are read only where they are seen, recordings stop, and nothing freezes or loses typed text while another window is open. This replaces what Task 60 did for one window. Shared places: `chat_visibility`, `notice_host`, `voice_button`, `voice_memo`, `video_preview`, `inbox_screen` and `app.dart`. Nothing changes on a phone.
 - [x] **49c. `chat` — Several chats on the screen** `[U]` `[A]`
   The plugin streams to one visible chat for each device, so a second window would only show “Thinking” until the answer is complete. App and plugin learn to name all chats that are on the screen.
-- [ ] **49d. `desktop` — Draw only what changed** `[M]`
+- [x] **49d. `desktop` — Draw only what changed** `[M]`
   A moving Pip doesn't redraw Apollo's window or the sheet, also while you type there. Start from Task 17's code.
 - [x] **50. `desktop/data` — Floating window on the Mac** `[M]`
   Transparent, above other apps, and never takes the focus unless it is asked to. Start from Task 16's code, which also found the right level: above the Dock, the menu bar and full-screen apps.
