@@ -1,24 +1,27 @@
 package io.jeph.apollo.drawing
 
 import android.graphics.Bitmap
+import android.graphics.BlendMode
 import android.graphics.Canvas
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.RenderNode
+import android.graphics.RuntimeShader
 import android.graphics.Shader
 import androidx.core.graphics.applyCanvas
 import androidx.core.graphics.createBitmap
 
-/** Draws each step at once on its canvas, which has to be set before the first one. */
+/** Draws each step at once on the canvas that it is [on]. */
 internal class CanvasPen(private val place: CanvasPlace = CanvasPlace()) :
     Pen,
     Place by place {
-    var canvas by place::canvas
+    private val canvas get() = place.canvas
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val spreading = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL_AND_STROKE
-        strokeJoin = Paint.Join.ROUND
-    }
+    private val shape = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeJoin = Paint.Join.ROUND }
+
+    fun on(canvas: Canvas) = apply { place.canvas = canvas }
 
     override fun rectangle(left: Float, top: Float, right: Float, bottom: Float, color: Int) =
         canvas.drawRect(left, top, right, bottom, fill.with(color))
@@ -38,16 +41,21 @@ internal class CanvasPen(private val place: CanvasPlace = CanvasPlace()) :
         canvas.drawCircle(0f, 0f, radius, fill.with(gradient))
 
     override fun shape(path: Path, color: Int, spread: Float) =
-        canvas.drawPath(path.real, paint(spread).with(color))
+        canvas.drawPath(path.real, shape.spread(spread).with(color))
 
     override fun shape(path: Path, gradient: Gradient, spread: Float) =
-        canvas.drawPath(path.real, paint(spread).with(gradient))
+        canvas.drawPath(path.real, shape.spread(spread).with(gradient))
 
     override fun icon(icon: Icon, side: Int, color: Int) =
         (icon as CanvasIcon).draw(canvas, side, color)
 
-    private fun paint(spread: Float) =
-        if (spread == 0f) fill else spreading.apply { strokeWidth = spread }
+    override fun shade(program: Program, left: Float, top: Float, right: Float, bottom: Float) =
+        canvas.drawRect(left, top, right, bottom, (program as CanvasProgram).paint)
+
+    override fun redraw(picture: Picture, width: Int, height: Int) =
+        (picture as CanvasPicture).redraw(width, height)
+
+    override fun picture(picture: Picture) = canvas.drawRenderNode((picture as CanvasPicture).node)
 }
 
 internal class CanvasPlace : Place {
@@ -66,7 +74,13 @@ internal class CanvasPlace : Place {
     override fun rotate(degrees: Float) = canvas.rotate(degrees)
 }
 
-internal object CanvasStudio : Studio {
+/** Gets the source of a shader by its name from [source]. */
+internal class CanvasStudio(private val source: (name: String) -> String) : Studio {
+    override fun program(name: String): Program = CanvasProgram(RuntimeShader(source(name)))
+
+    override fun picture(program: Program, blend: Blend): Picture =
+        CanvasPicture((program as CanvasProgram).paint, blend)
+
     override fun path(build: PathBuilder.() -> Unit): Path = CanvasPath().apply(build)
 
     override fun icon(side: Float, lineWidth: Float, build: PathBuilder.() -> Unit): Icon =
@@ -114,6 +128,50 @@ private class CanvasIcon(
     }
 }
 
+private class CanvasProgram(private val shader: RuntimeShader) : Program {
+    val paint = Paint().also { it.shader = shader }
+
+    override fun set(uniform: Uniform, value: Float) = shader.setFloatUniform(uniform.key, value)
+
+    override fun set(uniform: Uniform, x: Float, y: Float) =
+        shader.setFloatUniform(uniform.key, x, y)
+
+    override fun set(uniform: Uniform, x: Float, y: Float, z: Float) =
+        shader.setFloatUniform(uniform.key, x, y, z)
+
+    override fun set(uniform: Uniform, values: FloatArray) =
+        shader.setFloatUniform(uniform.key, values)
+}
+
+/** A texture that Android keeps on the graphics chip for as long as it is on the screen. */
+private class CanvasPicture(private val drawing: Paint, blend: Blend) : Picture {
+    val node = RenderNode("picture")
+    private val showing = Paint().apply {
+        blendMode = when (blend) {
+            Blend.OVER -> BlendMode.SRC_OVER
+            Blend.MULTIPLIED -> BlendMode.MODULATE
+        }
+    }
+
+    init {
+        node.setUseCompositingLayer(true, showing)
+    }
+
+    /** Android drops it with the window that it was in. */
+    override val isLost get() = !node.hasDisplayList()
+
+    override fun recolor(matrix: FloatArray?) {
+        showing.colorFilter = matrix?.let(::ColorMatrixColorFilter)
+        node.setUseCompositingLayer(true, showing)
+    }
+
+    fun redraw(width: Int, height: Int) {
+        node.setPosition(0, 0, width, height)
+        node.beginRecording().drawRect(0f, 0f, width.toFloat(), height.toFloat(), drawing)
+        node.endRecording()
+    }
+}
+
 private class CanvasGradient(val shader: Shader) : Gradient
 
 private class CanvasPath :
@@ -131,6 +189,11 @@ private class CanvasPath :
         real.conicTo(x1, y1, x, y, weight)
 
     override fun close() = real.close()
+}
+
+private fun Paint.spread(by: Float) = apply {
+    style = if (by == 0f) Paint.Style.FILL else Paint.Style.FILL_AND_STROKE
+    strokeWidth = by
 }
 
 private fun Paint.with(color: Int) = apply {

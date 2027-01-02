@@ -1,33 +1,30 @@
 package io.jeph.apollo.assistant.orb.pip
 
-import android.content.res.Resources
-import android.graphics.Canvas
-import androidx.core.graphics.withTranslation
 import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.MuteBadge
 import io.jeph.apollo.assistant.orb.ORB_BODY_RATIO
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.assistant.orb.reach
-import io.jeph.apollo.drawing.CanvasPen
-import io.jeph.apollo.drawing.CanvasStudio
+import io.jeph.apollo.drawing.Pen
+import io.jeph.apollo.drawing.Studio
+import io.jeph.apollo.drawing.saved
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 
 /**
  * A small character with a face and two hands. At an edge of the screen it is turned to the middle,
  * and in the open assistant to the user. It can wear a hat.
  */
-internal class PipFigure(
-    private val resources: Resources,
+class PipFigure(
+    private val studio: Studio,
     hat: PipHat?,
     private val motion: PipMotion = PipMotion(hat = hat?.fit)
 ) {
-    private val pen = CanvasPen()
-    private val muteBadge by lazy { MuteBadge(CanvasStudio) }
+    private val muteBadge by lazy { MuteBadge(studio) }
     private var hat = hat
-    private var painter = PipPainter(resources, hat)
-    private val stars by lazy { HatStars(CanvasStudio) }
-    private val wandPainter by lazy { WandPainter(CanvasStudio) }
+    private var painter = PipPainter(studio, hat)
+    private val stars by lazy { HatStars(studio) }
+    private val wandPainter by lazy { WandPainter(studio) }
     val wand by motion::wand
 
     var mood by motion::mood
@@ -62,7 +59,7 @@ internal class PipFigure(
 
     fun wear(hat: PipHat?) {
         this.hat = hat
-        painter = PipPainter(resources, hat)
+        painter = PipPainter(studio, hat)
         motion.hat = hat?.fit?.let(::WornHat)
     }
 
@@ -72,7 +69,7 @@ internal class PipFigure(
      */
     fun showHatChange(from: PipHat?): Boolean {
         if (!motion.changeHats(from?.fit)) return false
-        painter = PipPainter(resources, hat, from)
+        painter = PipPainter(studio, hat, from)
         return true
     }
 
@@ -96,19 +93,16 @@ internal class PipFigure(
     fun jumpToMood() = motion.jumpToMood()
 
     /** The wand reaches out of the square that the rest of Pip is in. */
-    fun drawWand(canvas: Canvas, place: OrbPlace) {
-        pen.canvas = canvas
-        wandPainter.draw(pen, place, motion)
-    }
+    fun drawWand(pen: Pen, place: OrbPlace) = wandPainter.draw(pen, place, motion)
 
     /** [seat] is where it is at its usual size. */
-    fun draw(canvas: Canvas, seat: OrbPlace) {
-        pen.canvas = canvas
+    fun draw(pen: Pen, seat: OrbPlace) {
         val place =
             if (pop.isPlaying) seat.copy(diameter = seat.diameter * pop.size) else seat
         val side = place.diameter / ORB_BODY_RATIO
         motion.idle.hatChange.stars?.let { stars.draw(pen, place, it) }
-        canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
+        pen.saved {
+            translate(place.centerX - side / 2, place.centerY - side / 2)
             painter.draw(this, side, motion, live.reach)
         }
         if (motion.mute > 0f) {

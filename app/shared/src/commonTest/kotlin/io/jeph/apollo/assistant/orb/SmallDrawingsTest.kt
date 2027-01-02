@@ -3,8 +3,8 @@ package io.jeph.apollo.assistant.orb
 import io.jeph.apollo.assistant.orb.pip.HatStars
 import io.jeph.apollo.assistant.orb.pip.PipMotion
 import io.jeph.apollo.assistant.orb.pip.WandPainter
-import io.jeph.apollo.drawing.EmptyStudio
 import io.jeph.apollo.drawing.NotedPen
+import io.jeph.apollo.drawing.NotedStudio
 import io.jeph.apollo.drawing.degrees
 import io.jeph.apollo.drawing.faded
 import kotlin.math.PI
@@ -28,17 +28,17 @@ class SmallDrawingsTest {
 
     @Test
     fun `the stars of a new hat fade away together`() {
-        assertEquals(setOf(255), opacities { HatStars(EmptyStudio).draw(it, place, way = 0.2f) })
-        val late = opacities { HatStars(EmptyStudio).draw(it, place, way = 0.8f) }
+        assertEquals(setOf(255), opacities { HatStars(NotedStudio()).draw(it, place, way = 0.2f) })
+        val late = opacities { HatStars(NotedStudio()).draw(it, place, way = 0.8f) }
         assertTrue(late.single() in 1..254, "$late")
-        assertEquals(setOf(0), opacities { HatStars(EmptyStudio).draw(it, place, way = 1f) })
+        assertEquals(setOf(0), opacities { HatStars(NotedStudio()).draw(it, place, way = 1f) })
     }
 
     @Test
     fun `the whole mute badge is as strong as it is told`() {
         assertEquals(
             setOf(127),
-            opacities { MuteBadge(EmptyStudio).draw(it, place, strength = 0.5f) }
+            opacities { MuteBadge(NotedStudio()).draw(it, place, strength = 0.5f) }
         )
     }
 
@@ -64,7 +64,7 @@ class SmallDrawingsTest {
     /** How many colours and gradients it takes. */
     private fun drawWand(motion: PipMotion): Pair<Int, Int> {
         val pen = NotedPen()
-        WandPainter(EmptyStudio).draw(pen, place, motion)
+        WandPainter(NotedStudio()).draw(pen, place, motion)
         assertEquals(0, pen.open)
         return pen.colors.size to pen.gradients.size
     }

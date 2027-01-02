@@ -12,7 +12,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /** Small stars that fly off a new hat. */
-class HatStars(studio: Studio) {
+internal class HatStars(studio: Studio) {
     private val star = studio.path {
         for (corner in 0 until CORNERS) {
             val angle = corner * 2 * PI.toFloat() / CORNERS

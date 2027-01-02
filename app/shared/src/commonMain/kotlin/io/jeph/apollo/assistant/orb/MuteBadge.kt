@@ -6,7 +6,7 @@ import io.jeph.apollo.drawing.faded
 import io.jeph.apollo.drawing.saved
 
 /** A small sign that the user is muted. */
-class MuteBadge(studio: Studio) {
+internal class MuteBadge(studio: Studio) {
     /** The same as Android's `ic_microphone_off`. */
     private val icon = studio.icon(side = 24f, lineWidth = 1.8f) {
         moveTo(9f, 9f)

@@ -11,7 +11,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Draws Pip's wand from the edge of his hand, and the stars that fly off it. */
-class WandPainter(studio: Studio) {
+internal class WandPainter(studio: Studio) {
     private val star = studio.star(tips = 5, size = STAR, dent = STAR_DENT)
     private val spark = studio.spark()
     private val stick =

@@ -306,7 +306,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Drag, flick, glide, docking at an edge and the side that buttons open on.
 - [x] **35. `pip/drawing` — Drawing steps** `[K]` `[A]`
   The few things a platform has to be able to draw: a path, a circle, a gradient, an icon, and moving and scaling. No step knows about Pip. Android draws each step as it is called, straight onto its canvas and without a list. The first to use them are Pip's wand, his stars and the mute badge, whose paths, colours and timing are now in shared code.
-- [ ] **37. `pip/drawing` — Draw Pip and his hats** `[K]` `[A]`
+- [x] **37. `pip/drawing` — Draw Pip and his hats** `[K]` `[A]`
   Two more steps, a shader and a kept picture. With them, shared code draws Pip's layers, hands and hats: everything passed to the shaders, the hat's shadow, the gray look and when its kept picture has to be drawn again. Prove that no step allocates memory per frame on Android, those of Task 35 included.
 - [ ] **40. `pip/drawing` — When to draw again** `[K]` `[A]`
   The rules for frame rates and for standing still. Android only reports Battery Saver, the screen and the animation setting.

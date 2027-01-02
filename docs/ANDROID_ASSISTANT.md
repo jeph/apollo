@@ -425,7 +425,7 @@ To add a way to change hats, add an entry to `HatMove` in the same folder. `HatC
 ### Add a hat
 
 1. Write its shape and colours in `app/android/app/src/main/res/raw/hat_<name>.agsl`. `hat` returns the distance to it from a point in the space of the head and the number of its material, and `dye` returns the colour. `hat_shapes.agsl` has shapes to build it from.
-2. Add it to `PipHat` in `app/shared/src/commonMain/kotlin/io/jeph/apollo/assistant/orb/pip/hat/`, with how it sits, and its shader to `HatShader.kt` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/`. What sways is a `SoftPart`, and a hat with a soft brim or top `isLimp`. A hat whose pieces don't touch each other isn't `isOnePiece`, so Pip doesn't toss it.
+2. Add it to `PipHat` in `app/shared/src/commonMain/kotlin/io/jeph/apollo/assistant/orb/pip/hat/`, with how it sits, and its shader to `PipStudio.kt` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/`. What sways is a `SoftPart`, and a hat with a soft brim or top `isLimp`. A hat whose pieces don't touch each other isn't `isOnePiece`, so Pip doesn't toss it.
 3. Run `dart run tool/generate_pip_shaders.dart` in `app/`, and commit what it writes: the shaders for the Mac and Windows, and the hat in Dart's `PipHat`. See [Pip's shaders](../README.md#pips-shaders).
 4. Give it a name, search words and a group in `app/lib/assistant/presentation/pip_hat_page.dart`.
 5. Add its picture as `app/assets/bubbles/hats/<name>.webp`. The analyzer and `flutter test` fail while any of this is missing.

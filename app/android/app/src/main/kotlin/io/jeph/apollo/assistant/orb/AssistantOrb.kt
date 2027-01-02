@@ -4,6 +4,8 @@ import android.content.res.Resources
 import android.graphics.Canvas
 import io.jeph.apollo.assistant.orb.pip.PipFigure
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
+import io.jeph.apollo.assistant.orb.pip.pipStudio
+import io.jeph.apollo.drawing.CanvasPen
 import io.jeph.apollo.overlay.FrameLoop
 
 /** The assistant's bubble, which is Pip in the [hat] that the user chose. */
@@ -12,7 +14,8 @@ internal class AssistantOrb(
     hat: PipHat? = null,
     bedtime: Bedtime = Bedtime()
 ) {
-    private val pip = PipFigure(resources, hat).apply { sleepAt(bedtime) }
+    private val pen = CanvasPen()
+    private val pip = PipFigure(pipStudio(resources), hat).apply { sleepAt(bedtime) }
     var bedtime = bedtime
         set(value) {
             field = value
@@ -58,7 +61,7 @@ internal class AssistantOrb(
         if (maxOf(user, voice) > 0f && pip.settled) wake()
     }
 
-    fun drawWand(canvas: Canvas, place: OrbPlace) = pip.drawWand(canvas, place)
+    fun drawWand(canvas: Canvas, place: OrbPlace) = pip.drawWand(pen.on(canvas), place)
 
     /** [spot] is where the bubble is on the screen, or null while something else moves it. */
     fun draw(
@@ -75,7 +78,7 @@ internal class AssistantOrb(
         } else {
             pip.jumpToMood()
         }
-        pip.draw(canvas, place)
+        pip.draw(pen.on(canvas), place)
         if (animate) pip.frameRate?.let(frames::next)
     }
 }

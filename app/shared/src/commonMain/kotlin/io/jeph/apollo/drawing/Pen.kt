@@ -39,6 +39,15 @@ interface Pen : Place {
 
     /** Around 0 and [side] wide and high. */
     fun icon(icon: Icon, side: Int, color: Int)
+
+    /** Fills a rectangle with what the [program] draws with its values of now. */
+    fun shade(program: Program, left: Float, top: Float, right: Float, bottom: Float)
+
+    /** Draws a [picture] again, with the values of its program of now. */
+    fun redraw(picture: Picture, width: Int, height: Int)
+
+    /** Shows a [picture] with its corner at 0. */
+    fun picture(picture: Picture)
 }
 
 inline fun Pen.saved(crossinline steps: Pen.() -> Unit) {
@@ -50,6 +59,11 @@ inline fun Pen.saved(crossinline steps: Pen.() -> Unit) {
 /** What a [Pen] can use again in every frame. Make it once, because that takes longer. */
 interface Studio {
     fun path(build: PathBuilder.() -> Unit): Path
+
+    /** The shader of this [name]. */
+    fun program(name: String): Program
+
+    fun picture(program: Program, blend: Blend): Picture
 
     /** A drawing in a square of [side], along a path with round ends and corners. */
     fun icon(side: Float, lineWidth: Float, build: PathBuilder.() -> Unit): Icon
@@ -70,6 +84,32 @@ interface Path
 interface Gradient
 
 interface Icon
+
+/** A shader, which keeps its values until they are set again. */
+interface Program {
+    fun set(uniform: Uniform, value: Float)
+
+    fun set(uniform: Uniform, x: Float, y: Float)
+
+    fun set(uniform: Uniform, x: Float, y: Float, z: Float)
+
+    fun set(uniform: Uniform, values: FloatArray)
+}
+
+/** What a [Program] drew, for shaders that take too long to draw in every frame. */
+interface Picture {
+    /** It has to be drawn again before it can be shown. */
+    val isLost: Boolean
+
+    /**
+     * From now on, shows it with its colours changed by a [matrix] of 4 rows with 5 numbers each,
+     * as Android's `ColorMatrix` and Flutter's `ColorFilter.matrix` take it, or unchanged.
+     */
+    fun recolor(matrix: FloatArray?)
+}
+
+/** How a [Picture] goes with what is below it. */
+enum class Blend { OVER, MULTIPLIED }
 
 interface PathBuilder {
     fun moveTo(x: Float, y: Float)

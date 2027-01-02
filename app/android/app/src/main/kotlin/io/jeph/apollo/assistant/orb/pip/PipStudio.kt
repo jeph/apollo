@@ -1,12 +1,41 @@
 package io.jeph.apollo.assistant.orb.pip
 
+import android.content.res.Resources
 import androidx.annotation.RawRes
 import io.jeph.apollo.R
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
+import io.jeph.apollo.drawing.CanvasStudio
+
+/** Has the shaders of Pip and his hats, by the names that Flutter's have as well. */
+internal fun pipStudio(resources: Resources) = CanvasStudio { name ->
+    when (name) {
+        "pip_back" -> resources.pip(R.raw.pip_back)
+        "pip_front" -> resources.pip(R.raw.pip_front)
+        "pip_whole" -> resources.pip(R.raw.pip_whole)
+        else -> resources.hat(name)
+    }
+}
+
+private fun Resources.pip(layer: Int) = read(R.raw.shader_tools, R.raw.assistant_pip, layer)
+
+/** From `hat_<name>_draw` or `hat_<name>_shade`. */
+private fun Resources.hat(program: String): String {
+    val hat = PipHat.valueOf(program.substringAfter('_').substringBeforeLast('_').uppercase())
+    val main = when (val picture = program.substringAfterLast('_')) {
+        "draw" -> R.raw.hat_draw
+        "shade" -> R.raw.hat_shade
+        else -> error("No hat has a shader for $picture.")
+    }
+    return read(R.raw.shader_tools, R.raw.hat_shapes, hat.shape, R.raw.hat_light, main)
+}
+
+private fun Resources.read(vararg sources: Int) = sources.joinToString("\n") { source ->
+    openRawResource(source).bufferedReader().use { it.readText() }
+}
 
 /** The shape of a hat and its colours. */
 @get:RawRes
-internal val PipHat.shader
+private val PipHat.shape
     get() = when (this) {
         PipHat.BEANIE -> R.raw.hat_beanie
         PipHat.CAP -> R.raw.hat_cap

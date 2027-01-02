@@ -5,12 +5,12 @@ import io.jeph.apollo.assistant.orb.easing
 import io.jeph.apollo.assistant.orb.followVoice
 import kotlin.math.exp
 
-enum class MouthShape(val uniform: String) {
-    HUM("mouthHum"),
-    OH("mouthOh"),
-    TALK("mouthTalk"),
-    GRIN("mouthGrin"),
-    TIGHT("mouthTight")
+enum class MouthShape(internal val uniform: PipUniform) {
+    HUM(PipUniform.MOUTH_HUM),
+    OH(PipUniform.MOUTH_OH),
+    TALK(PipUniform.MOUTH_TALK),
+    GRIN(PipUniform.MOUTH_GRIN),
+    TIGHT(PipUniform.MOUTH_TIGHT)
 }
 
 /**

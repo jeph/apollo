@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import io.jeph.apollo.assistant.orb.pip.PipFigure
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
+import io.jeph.apollo.assistant.orb.pip.pipStudio
+import io.jeph.apollo.drawing.CanvasPen
 
 /**
  * Draws Pip in a [hat] once where nobody sees it. Android compiles its shaders for that, which can take
@@ -25,9 +27,9 @@ internal fun Resources.drawPipUnseen(hat: PipHat?) {
     )
     val picture = RenderNode("unseen").apply { setPosition(0, 0, SIDE, SIDE) }
     val middle = SIDE / 2f
-    PipFigure(this, hat).apply {
+    PipFigure(pipStudio(this), hat).apply {
         jumpToMood()
-        draw(picture.beginRecording(), OrbPlace(middle, middle, DIAMETER))
+        draw(CanvasPen().on(picture.beginRecording()), OrbPlace(middle, middle, DIAMETER))
         picture.endRecording()
     }
     val renderer = HardwareRenderer().apply {

@@ -12,6 +12,8 @@ import io.jeph.apollo.assistant.orb.pictures.scenes.PipScene
 import io.jeph.apollo.assistant.orb.pictures.scenes.STEP_MILLIS
 import io.jeph.apollo.assistant.orb.pip.PipFigure
 import io.jeph.apollo.assistant.orb.pip.hat.HAT_CHANGE_HEADROOM
+import io.jeph.apollo.assistant.orb.pip.pipStudio
+import io.jeph.apollo.drawing.CanvasPen
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import java.io.File
 import org.json.JSONObject
@@ -46,11 +48,12 @@ class PipPictures : Instrumentation() {
 
     private fun Resources.draw(scene: PipScene, camera: PipCamera, folder: File) {
         val play = PipPlay(scene)
-        val figure = PipFigure(this, scene.hat, play.pip)
+        val figure = PipFigure(pipStudio(this), scene.hat, play.pip)
+        val pen = CanvasPen()
         play.perform(figure::showHatChange) { times ->
             camera.look { canvas ->
-                figure.draw(canvas, SEAT)
-                figure.drawWand(canvas, SEAT)
+                figure.draw(pen.on(canvas), SEAT)
+                figure.drawWand(pen.on(canvas), SEAT)
             }
             if (times.isEmpty()) return@perform
             val picture = camera.take()
