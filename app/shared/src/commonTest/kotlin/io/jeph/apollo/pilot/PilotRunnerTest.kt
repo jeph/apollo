@@ -307,6 +307,7 @@ class PilotRunnerTest {
     }
 
     private class Hands : PilotHands {
+        override val isHolding get() = held.isNotEmpty()
         val log = mutableListOf<String>()
         var miss: Miss? = null
         var takesMs = 0L

@@ -9,6 +9,8 @@ const val UNSAFE_LINK =
     "Apollo only opens valid https, http, geo, tel, sms, smsto and mailto links, " +
         "without user info or dial codes."
 
+const val NO_LINK_HANDLER = "No app on this device opens such links."
+
 enum class LinkScheme { HTTPS, HTTP, GEO, TEL, SMS, SMSTO, MAILTO }
 
 data class SafeLink(val scheme: LinkScheme, val uri: String) {

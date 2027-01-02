@@ -1,10 +1,10 @@
 package io.jeph.apollo.pilot
 
-private const val SHORTEST_GAP_MS = 60L
-private const val REPEAT_MS = 200L
+internal const val SHORTEST_GAP_MS = 60L
+internal const val REPEAT_MS = 200L
 
 /** Until then, an app has usually reacted to what was done to it. */
-private const val REACTION_MS = 50L
+internal const val REACTION_MS = 50L
 
 /** When the next picture is due, in milliseconds. */
 class SendTimes {

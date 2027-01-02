@@ -3,7 +3,6 @@ package io.jeph.apollo.pilot
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
-import android.util.Log
 import android.view.WindowManager
 import io.jeph.apollo.control.ControlledPhone
 import io.jeph.apollo.control.Pace
@@ -11,15 +10,14 @@ import io.jeph.apollo.control.toScreenArea
 import io.jeph.apollo.overlay.ActionReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
-private const val TAG = "Pilot"
 private const val NS_PER_SECOND = 1_000_000_000.0
-private const val WIPED = "The user touched the screen, which cleared your ink."
-private const val TURNED = "The screen turned, which cleared your ink."
-private const val TAKEN_OVER =
-    "The user touched the screen, so what you were about to do was dropped and your ink " +
-        "was cleared. Don't do it again on your own. Wait for the user."
+private val NOTES = PilotNotes(
+    takenOver = "The user touched the screen, so what you were about to do was dropped and your " +
+        "ink was cleared. Don't do it again on your own. Wait for the user.",
+    wiped = "The user touched the screen, which cleared your ink.",
+    turned = "The screen turned, which cleared your ink."
+)
 
 internal interface PilotSessionListener {
     fun offered(sdp: String, picture: PictureFrame)
@@ -69,8 +67,14 @@ internal class PilotSession(
         overlay::point,
         SystemClock::uptimeMillis
     )
-    private val runner =
-        PilotRunner(scope, finger, overlay, Reports(), SystemClock::uptimeMillis)
+    private val conversation = PilotConversation(
+        scope,
+        PilotParts(finger, overlay, tools),
+        NOTES,
+        Answers(),
+        SystemClock::uptimeMillis,
+        seconds = { SystemClock.elapsedRealtimeNanos() / NS_PER_SECOND }
+    )
     private val line = PilotLine(context, picture, Skydive())
     private var isConnected = false
     private var isWorking = false
@@ -96,7 +100,7 @@ internal class PilotSession(
         line.watchClock()
         phone.control.pictures.watchForControl(true)
         if (!overlay.open()) return listener.ended("closed")
-        runner.start()
+        conversation.start()
     }
 
     fun accept(answer: String) = line.accept(answer)
@@ -110,7 +114,7 @@ internal class PilotSession(
 
     fun close() {
         screenOff.unregister()
-        runner.stop()
+        conversation.stop()
         scope.cancel()
         overlay.close()
         line.close()
@@ -121,29 +125,23 @@ internal class PilotSession(
 
     override fun onUserTouched() {
         phone.tools.seen.touched()
-        val wasBusy = runner.isBusy
-        if (wasBusy) runner.interrupt()
-        val hadInk = runner.contentMoved()
-        when {
-            wasBusy -> send(noteEvent(TAKEN_OVER))
-            hadInk -> send(noteEvent(WIPED))
-        }
+        conversation.userTouched()
     }
 
-    override fun onTurned() {
-        if (runner.contentMoved()) send(noteEvent(TURNED))
-    }
+    override fun onTurned() = conversation.displayTurned()
 
-    private inner class Reports : PilotReports {
-        override fun report(results: List<OrderResult>, held: Set<String>) {
-            val seconds = SystemClock.elapsedRealtimeNanos() / NS_PER_SECOND
-            send(resultsEvent(results, held, seconds))
-            line.pictures.await()
-        }
+    private inner class Answers : PilotListener {
+        override fun send(message: String) = this@PilotSession.send(message)
 
-        override fun acts() = overlay.castMagic()
+        override fun acted() = listener.tell("acted")
+
+        override fun castMagic() = overlay.castMagic()
 
         override fun wrote(text: String) = listener.tell("said", text)
+
+        override fun awaitPicture() = line.pictures.await()
+
+        override fun passOn(message: String) = listener.tell("message", message)
 
         override fun hungUp() = listener.ended("stopped")
     }
@@ -165,28 +163,7 @@ internal class PilotSession(
 
         override fun received(message: String) {
             val now = SystemClock.uptimeMillis()
-            when (val event = readSkydiveEvent(message) { line.clock.uptimeOf(it, now) }) {
-                null -> Log.w(TAG, "Skydive sent something else than an event")
-                is SkydiveEvent.Commands -> obey(event.orders)
-                is SkydiveEvent.ToolCall if event.name in PilotTools.NAMES -> use(event)
-                else -> listener.tell("message", message)
-            }
-        }
-
-        private fun obey(orders: List<Order>) {
-            if (orders.isEmpty()) return
-            listener.tell("acted")
-            runner.take(orders)
-        }
-
-        private fun use(call: SkydiveEvent.ToolCall) {
-            listener.tell("acted")
-            if (call.name in PilotTools.CHANGING) overlay.castMagic()
-            val _ = scope.launch {
-                val answer = tools.use(call.name, call.argument)
-                send(toolResultEvent(call.callId, answer))
-                line.pictures.await()
-            }
+            conversation.receive(message) { line.clock.uptimeOf(it, now) }
         }
     }
 }

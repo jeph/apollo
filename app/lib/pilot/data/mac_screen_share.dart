@@ -1,10 +1,8 @@
 import 'dart:async';
 
+import 'package:apollo/pilot/data/pilot_rules.dart';
 import 'package:apollo/pilot/domain/screen_share.dart';
 import 'package:flutter/services.dart';
-
-/// In milliseconds, as in Kotlin's `SendTimes`.
-const _times = {'shortestGap': 60, 'repeatAfter': 200, 'reaction': 50};
 
 final class MacScreenShare(
   final MethodChannel _channel, {
@@ -39,11 +37,14 @@ final class MacScreenShare(
     final stops = _stops;
     await _prepareWebRtc();
     if (stops != _stops) throw ScreenShareFailure.failed;
+    final (:shortestGap, :repeatAfter, :reaction) = readSendTimes();
     final track = await _invoke('start', {
       'display': display,
       'width': size.width,
       'height': size.height,
-      ..._times,
+      'shortestGap': shortestGap,
+      'repeatAfter': repeatAfter,
+      'reaction': reaction,
     });
     return track! as String;
   }

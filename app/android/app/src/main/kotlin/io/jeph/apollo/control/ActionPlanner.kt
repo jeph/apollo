@@ -1,6 +1,5 @@
 package io.jeph.apollo.control
 
-internal const val NO_LINK_HANDLER = "No app on this device opens such links."
 private const val NO_FIELD = "No text field is focused. Tap one, or name its element."
 
 private const val HIDDEN_FIELD =

@@ -482,7 +482,7 @@ Each task moves code with its tests. Android keeps its behaviour.
   Including written text. Android uses it too.
 - [ ] **98. `pilot` — Android's Pilot is as good as before** `[A]`
   All scenes of Task 12, in debug and release, and the time from a command to the touch.
-- [ ] **99. `pilot` — Pilot in the desktop library** `[K]`
+- [x] **99. `pilot` — Pilot in the desktop library** `[K]`
   Commands in, orders for the hands and drawing steps out, without blocking the app. It also hands out the times of Kotlin's `SendTimes`, which replace `_times` in `mac_screen_share.dart`.
 - [x] **100. `plugin` — Say which computer it is** `[U]`
   `start_pilot` takes `android`, `macos` or `windows`. Regenerate the protocol files. App and plugin are updated together, as always.

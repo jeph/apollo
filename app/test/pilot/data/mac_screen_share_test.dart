@@ -1,3 +1,6 @@
+@TestOn('mac-os || windows')
+library;
+
 import 'dart:async';
 
 import 'package:apollo/pilot/data/mac_screen_share.dart';
