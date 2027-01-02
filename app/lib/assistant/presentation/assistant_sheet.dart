@@ -21,12 +21,14 @@ import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
+import 'package:apollo/chat/presentation/chat_shortcuts.dart';
 import 'package:apollo/chat/presentation/chat_workspace.dart';
 import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/keyboard.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,6 +70,7 @@ class _AssistantSheetState()
   final GlobalKey _moving = GlobalKey();
   final GlobalKey _seat = GlobalKey();
   final GlobalKey _bubble = GlobalKey();
+  final FocusNode _searchFocus = FocusNode();
   FocusNode _focus = FocusNode();
   late final _position = AnimationController(vsync: this);
   late final _flight = AnimationController(vsync: this, duration: _flightTime)
@@ -120,6 +123,7 @@ class _AssistantSheetState()
     _controller.removeListener(_followController);
     _waitingForKeyboard?.cancel();
     _focus.dispose();
+    _searchFocus.dispose();
     _position.dispose();
     _flight.dispose();
     super.dispose();
@@ -137,8 +141,10 @@ class _AssistantSheetState()
   bool get _bringsKeyboard => !_hasKeyboard && _keyboard == 0;
 
   /// With a keyboard of its own, typing covers nothing, so any chat is ready
-  /// for it.
-  bool get _hasKeyboard => isDesktop;
+  /// for it. A phone's volume buttons count as keys too.
+  bool get _hasKeyboard =>
+      isDesktop ||
+      (isUsingKeyboard && PhysicalKeyboardScope.isConnected(context));
 
   Future<void> _enter() async {
     final entrance = await _controller.enter();
@@ -328,6 +334,48 @@ class _AssistantSheetState()
 
   void _close() => unawaited(_controller.close());
 
+  Map<ShortcutActivator, VoidCallback> _shortcuts() => chatShortcuts(
+    search: _search,
+    toggleList: () => _controller.showPlace(
+      _controller.place == AssistantPlace.allChats
+          ? AssistantPlace.chat
+          : AssistantPlace.allChats,
+    ),
+    startChat: _controller.startNewChat,
+    openInbox: _openInbox,
+    openRecentChat: _openRecentChat,
+    move: (step) => moveThroughChats(
+      _controller.chat,
+      step,
+      isSearching: _controller.place == AssistantPlace.allChats,
+      isInInbox: _controller.place == AssistantPlace.inbox,
+      search: _search,
+      openInbox: _openInbox,
+      openRecentChat: _openRecentChat,
+    ),
+    openSettings: () => unawaited(_controller.openSettings()),
+    goBack: () => _controller.place == AssistantPlace.chat
+        ? _close()
+        : _controller.showPlace(AssistantPlace.chat),
+  );
+
+  void _search() {
+    _controller.showPlace(AssistantPlace.allChats);
+    // The list may only come with the next frame.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) focusSearchField(_searchFocus);
+      })
+      ..ensureVisualUpdate();
+  }
+
+  void _openInbox() => _controller.showPlace(AssistantPlace.inbox);
+
+  void _openRecentChat(int index) {
+    final chat = _controller.chat.conversations.elementAtOrNull(index);
+    if (chat != null) _controller.openConversation(chat.id);
+  }
+
   void _dismiss() => unawaited(_controller.dismiss());
 
   void _reconnect() => unawaited(_controller.chat.reconnectNow());
@@ -368,59 +416,62 @@ class _AssistantSheetState()
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (_, _) => _close(),
-      child: Listener(
-        onPointerDown: (_) => _controller.noteActivity(),
-        onPointerUp: (_) => _controller.noteActivity(),
-        child: ScaffoldMessenger(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: _close,
-              ),
-              Positioned(
-                left: safe.left + gap,
-                right: safe.right + gap,
-                bottom: bottom - behindSystemBar,
-                child: AnimatedBuilder(
-                  animation: _position,
-                  builder: (_, child) => Transform.translate(
-                    offset: Offset(0, spaceBelow * (1 - _position.value)),
-                    child: FractionalTranslation(
-                      translation: Offset(0, 1 - _position.value),
-                      child: child,
+      child: KeyboardShortcuts(
+        bindings: widget.isLeaving ? const {} : _shortcuts(),
+        child: Listener(
+          onPointerDown: (_) => _controller.noteActivity(),
+          onPointerUp: (_) => _controller.noteActivity(),
+          child: ScaffoldMessenger(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: _close,
+                ),
+                Positioned(
+                  left: safe.left + gap,
+                  right: safe.right + gap,
+                  bottom: bottom - behindSystemBar,
+                  child: AnimatedBuilder(
+                    animation: _position,
+                    builder: (_, child) => Transform.translate(
+                      offset: Offset(0, spaceBelow * (1 - _position.value)),
+                      child: FractionalTranslation(
+                        translation: Offset(0, 1 - _position.value),
+                        child: child,
+                      ),
                     ),
-                  ),
-                  child: MediaQuery(
-                    data: media.copyWith(
-                      size: size,
-                      padding: EdgeInsets.zero,
-                      viewInsets: EdgeInsets.zero,
-                      viewPadding: EdgeInsets.zero,
-                    ),
-                    child: ListenableBuilder(
-                      listenable: _controller,
-                      builder: (_, _) => _buildSheet(
-                        size,
-                        behindSystemBar: behindSystemBar,
-                        keyboardOpen: keyboard > 0,
+                    child: MediaQuery(
+                      data: media.copyWith(
+                        size: size,
+                        padding: EdgeInsets.zero,
+                        viewInsets: EdgeInsets.zero,
+                        viewPadding: EdgeInsets.zero,
+                      ),
+                      child: ListenableBuilder(
+                        listenable: _controller,
+                        builder: (_, _) => _buildSheet(
+                          size,
+                          behindSystemBar: behindSystemBar,
+                          keyboardOpen: keyboard > 0,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: safe.left,
-                right: safe.right,
-                top: safe.top,
-                bottom: bottom + AssistantSheetControls.height,
-                child: const _Notices(),
-              ),
-              if (_heldBubble case final place? when !_hasGivenBack)
-                HeldBubble(texture: _entrance?.bubble, place: place),
-            ],
+                Positioned(
+                  left: safe.left,
+                  right: safe.right,
+                  top: safe.top,
+                  bottom: bottom + AssistantSheetControls.height,
+                  child: const _Notices(),
+                ),
+                if (_heldBubble case final place? when !_hasGivenBack)
+                  HeldBubble(texture: _entrance?.bubble, place: place),
+              ],
+            ),
           ),
         ),
       ),
@@ -612,9 +663,9 @@ class _AssistantSheetState()
                               place: place,
                               onOpenChat: _controller.openConversation,
                               onOpenCard: _controller.openInboxCard,
-                              onOpenInbox: () =>
-                                  _controller.showPlace(AssistantPlace.inbox),
+                              onOpenInbox: _openInbox,
                               onNewChat: _controller.startNewChat,
+                              searchFocus: _searchFocus,
                             ),
                     ),
                   ],

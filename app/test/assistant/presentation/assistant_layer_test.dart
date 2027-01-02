@@ -15,6 +15,8 @@ import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
+import 'package:apollo/settings/presentation/settings_screen.dart';
+import 'package:apollo/shared/keyboard.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +39,7 @@ void main() {
   late FakeAndroidControl androidControl;
   late BubbleController bubbles;
   late bool expanded;
+  late ValueNotifier<bool> keyboard;
 
   final sheet = find.byType(AssistantSheet);
   final input = find.byKey(const ValueKey('chat-composer-input'));
@@ -44,6 +47,8 @@ void main() {
   setUp(usePhoneSize);
   setUp(() async {
     expanded = false;
+    keyboard = ValueNotifier(false);
+    addTearDown(keyboard.dispose);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           return {'enabled': true, 'expanded': expanded};
@@ -86,27 +91,30 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: ApolloTheme.dark(),
-        home: ChatShell(
-          appearanceController: appearance,
-          chatController: stack.controller,
-          gateway: buildTestPairedGateway(),
-          onCheckConnection: () {},
-          onPairDifferentGateway: () {},
-          onUnpair: () {},
-          bubbles: bubbles,
-          assistant: (
-            platform: platform,
-            preferences: MemoryAssistantPreferencesRepository(),
-            bubble: edge,
-            autoDismiss: autoDismiss,
-            desktop: null,
-            live: liveSettings,
-            androidControl: (
-              platform: FakeAndroidControl(),
-              preferences: MemoryAndroidControlPreferencesRepository(),
+        home: PhysicalKeyboardScope(
+          connected: keyboard,
+          child: ChatShell(
+            appearanceController: appearance,
+            chatController: stack.controller,
+            gateway: buildTestPairedGateway(),
+            onCheckConnection: () {},
+            onPairDifferentGateway: () {},
+            onUnpair: () {},
+            bubbles: bubbles,
+            assistant: (
+              platform: platform,
+              preferences: MemoryAssistantPreferencesRepository(),
+              bubble: edge,
+              autoDismiss: autoDismiss,
+              desktop: null,
+              live: liveSettings,
+              androidControl: (
+                platform: FakeAndroidControl(),
+                preferences: MemoryAndroidControlPreferencesRepository(),
+              ),
             ),
+            assistantController: assistant,
           ),
-          assistantController: assistant,
         ),
       ),
     );
@@ -615,6 +623,202 @@ void main() {
       await settle(tester);
       expect(edge.reports.last.needsAnswer, isFalse);
       await disconnect(tester);
+    });
+  });
+
+  group('The keyboard in the sheet', () {
+    const keyboards = TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    });
+    final search = find.descendant(of: sheet, matching: find.byType(TextField));
+
+    Future<void> press(
+      WidgetTester tester,
+      LogicalKeyboardKey key, {
+      bool shift = false,
+    }) async {
+      final modifier = usesCommandKey
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(modifier);
+      if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(modifier);
+      await settle(tester);
+    }
+
+    Future<void> move(WidgetTester tester, {bool back = false}) =>
+        usesCommandKey
+        ? press(
+            tester,
+            back
+                ? LogicalKeyboardKey.bracketLeft
+                : LogicalKeyboardKey.bracketRight,
+            shift: true,
+          )
+        : press(tester, LogicalKeyboardKey.tab, shift: back);
+
+    bool hasFocus(WidgetTester tester, Finder field) =>
+        tester.widget<TextField>(field).focusNode!.hasFocus;
+
+    String place(WidgetTester tester) => switch (assistant.place) {
+      AssistantPlace.inbox => 'inbox',
+      AssistantPlace.allChats =>
+        hasFocus(tester, search) ? 'search' : 'all chats',
+      AssistantPlace.chat =>
+        '${assistant.chat.activeConversationId ?? 'new'}'
+            '${hasFocus(tester, input) ? '' : ' without focus'}',
+    };
+
+    Future<void> launchWithChats(WidgetTester tester, int count) async {
+      keyboard.value = true;
+      final now = stack.clock.now();
+      stack.gatewayClient.syncedConversations = [
+        for (var rank = 1; rank <= count; rank++)
+          Conversation(
+            id: 'chat-$rank',
+            title: 'Chat $rank',
+            updatedAt: now.subtract(Duration(minutes: rank)),
+          ),
+      ];
+      await launch(tester);
+      await openSheet(tester);
+    }
+
+    testWidgets('should go through search, Inbox and chats in a circle', (
+      tester,
+    ) async {
+      await launchWithChats(tester, 2);
+
+      final down = <String>[];
+      for (var i = 0; i < 4; i++) {
+        await move(tester);
+        down.add(place(tester));
+      }
+      final up = <String>[];
+      for (var i = 0; i < 4; i++) {
+        await move(tester, back: true);
+        up.add(place(tester));
+      }
+
+      expect(down, ['chat-1', 'chat-2', 'search', 'inbox']);
+      expect(up, ['search', 'chat-2', 'chat-1', 'inbox']);
+    }, variant: keyboards);
+
+    testWidgets('should open a recent chat, the Inbox and a new chat', (
+      tester,
+    ) async {
+      await launchWithChats(tester, 10);
+
+      await press(tester, LogicalKeyboardKey.digit9);
+      final ninth = place(tester);
+      await press(tester, LogicalKeyboardKey.digit0);
+      final inbox = place(tester);
+      await press(tester, LogicalKeyboardKey.keyT);
+
+      expect((ninth, inbox, place(tester)), ('chat-9', 'inbox', 'new'));
+      expect(stack.controller.activeConversationId, isNull);
+      expect(stack.controller.showingInbox, isFalse);
+    }, variant: keyboards);
+
+    testWidgets('should stay where it is when a number has no chat', (
+      tester,
+    ) async {
+      await launchWithChats(tester, 2);
+      await press(tester, LogicalKeyboardKey.digit2);
+
+      await press(tester, LogicalKeyboardKey.digit3);
+
+      expect(place(tester), 'chat-2');
+    }, variant: keyboards);
+
+    testWidgets('should show and hide all chats', (tester) async {
+      await launchWithChats(tester, 2);
+
+      await press(tester, LogicalKeyboardKey.keyK);
+      final shown = assistant.place;
+      await press(tester, LogicalKeyboardKey.keyK);
+
+      expect((shown, place(tester)), (AssistantPlace.allChats, 'new'));
+    }, variant: keyboards);
+
+    testWidgets('should clear the search, return to the chat and close', (
+      tester,
+    ) async {
+      await launchWithChats(tester, 2);
+      await press(tester, LogicalKeyboardKey.keyL);
+      await tester.enterText(search, 'Olá 東京');
+      await settle(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(place(tester), 'search');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect((place(tester), platform.closes), ('new', 0));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(platform.closes, 1);
+    }, variant: keyboards);
+
+    testWidgets("should open Apollo's settings once the sheet is gone", (
+      tester,
+    ) async {
+      await launchWithChats(tester, 2);
+
+      await press(tester, LogicalKeyboardKey.comma);
+      expect(platform.appOpenings, 1);
+      expect(find.byType(SettingsScreen), findsNothing);
+      await closeSheet(tester);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.comma);
+      await openSheet(tester);
+      await closeSheet(tester);
+      expect(find.byType(SettingsScreen), findsNothing);
+    }, variant: keyboards);
+
+    testWidgets('should not open the settings later when Apollo stays away', (
+      tester,
+    ) async {
+      await launchWithChats(tester, 2);
+      platform.failure = AssistantFailure.failed;
+      await press(tester, LogicalKeyboardKey.comma);
+      platform.failure = null;
+
+      await closeSheet(tester);
+
+      expect(find.byType(SettingsScreen), findsNothing);
+    }, variant: keyboards);
+
+    testWidgets('should not mistake a volume button for a keyboard', (
+      tester,
+    ) async {
+      await launchWithChats(tester, 2);
+      keyboard.value = false;
+      await tester.sendKeyEvent(LogicalKeyboardKey.audioVolumeUp);
+
+      assistant.openConversation('chat-2');
+      await settle(tester);
+
+      expect(place(tester), 'chat-2 without focus');
+    });
+
+    testWidgets('should leave a chat without focus when it is touched', (
+      tester,
+    ) async {
+      await launchWithChats(tester, 2);
+      await press(tester, LogicalKeyboardKey.keyK);
+
+      await tester.tap(find.text('Chat 2'));
+      await settle(tester);
+
+      expect(place(tester), 'chat-2 without focus');
     });
   });
 

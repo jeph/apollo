@@ -151,7 +151,8 @@ class _ChatShellState()
     widget.bubbles?.removeListener(_syncBubbleNavigation);
     widget.assistantController
       ?..removeListener(_updateForeground)
-      ..removeListener(_askAboutLive);
+      ..removeListener(_askAboutLive)
+      ..removeListener(_showWantedSettings);
     unawaited(_assistantRequests?.cancel());
     unawaited(_sharedContentSub?.cancel());
     unawaited(_bubbleShares.close());
@@ -193,7 +194,8 @@ class _ChatShellState()
   void _listenToAssistant() {
     final assistant = widget.assistantController
       ?..addListener(_updateForeground)
-      ..addListener(_askAboutLive);
+      ..addListener(_askAboutLive)
+      ..addListener(_showWantedSettings);
     _assistantRequests = assistant?.appRequests.listen((request) {
       if (!mounted) return;
       final (:conversationId, :newConversationId, :notice) = request;
@@ -208,6 +210,16 @@ class _ChatShellState()
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(notice)));
     });
+  }
+
+  void _showWantedSettings() {
+    if (!widget.assistantController!.takeSettingsRequest()) return;
+    // The closing sheet takes away every page that is open now.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) _popToRootThen(context, () => _openSettings(context));
+      })
+      ..ensureVisualUpdate();
   }
 
   void _askAboutLive() {
@@ -413,13 +425,7 @@ class _ChatShellState()
 
   void _focusSearch() {
     if (!_listOpen) return _openConversations(context);
-    _searchFocus.requestFocus();
-    if (_searchFocus.context case final field?) {
-      Actions.maybeInvoke(
-        field,
-        const SelectAllTextIntent(SelectionChangedCause.keyboard),
-      );
-    }
+    focusSearchField(_searchFocus);
   }
 
   void _selectPage(VoidCallback open) {
@@ -440,32 +446,16 @@ class _ChatShellState()
   }
 
   void _cycle(int step) {
-    const search = 0;
-    const inbox = 1;
-    const firstChat = 2;
     final controller = widget.chatController;
-    final chats = controller.conversations;
-    final activeId = controller.activeConversationId;
-    final active = chats.indexWhere((chat) => chat.id == activeId);
-    final int current;
-    if (_searchFocus.hasFocus) {
-      current = search;
-    } else if (controller.showingInbox) {
-      current = inbox;
-    } else if (active >= 0) {
-      current = firstChat + active;
-    } else {
-      // An unlisted chat sits between the inbox and the most recent chat.
-      current = step > 0 ? inbox : firstChat;
-    }
-    switch ((current + step) % (firstChat + chats.length)) {
-      case search:
-        _focusSearch();
-      case inbox:
-        _selectPage(controller.openInbox);
-      case final next:
-        _openRecentChat(next - firstChat);
-    }
+    moveThroughChats(
+      controller,
+      step,
+      isSearching: _searchFocus.hasFocus,
+      isInInbox: controller.showingInbox,
+      search: _focusSearch,
+      openInbox: () => _selectPage(controller.openInbox),
+      openRecentChat: _openRecentChat,
+    );
   }
 
   Map<ShortcutActivator, VoidCallback> _shortcuts() {

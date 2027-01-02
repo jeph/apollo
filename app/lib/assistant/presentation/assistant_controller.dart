@@ -112,6 +112,7 @@ final class AssistantController({
     _autoDismiss.addListener(_dismissIdleChats);
   }
 
+  bool _wantsSettings = false;
   final _appRequests = StreamController<AssistantAppRequest>.broadcast(
     sync: true,
   );
@@ -674,8 +675,21 @@ final class AssistantController({
   }
 
   Future<void> openApp() async {
-    await _request(_platform.openApp);
+    if (!await _request(_platform.openApp)) _wantsSettings = false;
     _live.leaveChat();
+  }
+
+  /// Goes over to Apollo, which shows its settings once the sheet is closed.
+  Future<void> openSettings() async {
+    _wantsSettings = true;
+    await openApp();
+  }
+
+  /// Whether Apollo has to show its settings now. True only once.
+  bool takeSettingsRequest() {
+    if (_isOpen || !_wantsSettings) return false;
+    _wantsSettings = false;
+    return true;
   }
 
   Future<bool> openLink(Uri uri) async {
@@ -843,6 +857,7 @@ final class AssistantController({
         :final conversationId,
       ):
         _heldBubble = null;
+        _wantsSettings = false;
         final keepsCall = isChatOn && resume;
         if (keepsCall) {
           _showLiveChat();
@@ -1002,11 +1017,12 @@ final class AssistantController({
     ));
   }
 
-  Future<void> _request(Future<void> Function() action) async {
+  Future<bool> _request(Future<void> Function() action) async {
     try {
       await action();
+      return true;
     } on AssistantFailure {
-      return;
+      return false;
     }
   }
 

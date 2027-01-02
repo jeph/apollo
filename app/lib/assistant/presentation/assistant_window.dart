@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -11,7 +9,6 @@ import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart
 import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
-import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/shared/window_cover.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,28 +112,25 @@ class _AssistantWindowState() extends State<AssistantWindow> {
     final chat = widget.surface.chat;
     _wasOpen = _wasOpen || chat != null;
     if (!_wasOpen) return const SizedBox.shrink();
-    return KeyboardShortcuts(
-      bindings: {backShortcut: () => unawaited(controller.close())},
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (chat != null)
-            NoticeHost(
-              key: ObjectKey(chat),
-              controller: chat,
-              showBanners: false,
-              child: const SizedBox.shrink(),
-            ),
-          AssistantSheet(
-            key: ValueKey(controller.openings),
-            controller: controller,
-            onOpenApp: widget.surface.openApp,
-            onMoved: _follow,
-            isLeaving: chat == null,
-            onLeft: widget.onLeft,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (chat != null)
+          NoticeHost(
+            key: ObjectKey(chat),
+            controller: chat,
+            showBanners: false,
+            child: const SizedBox.shrink(),
           ),
-        ],
-      ),
+        AssistantSheet(
+          key: ValueKey(controller.openings),
+          controller: controller,
+          onOpenApp: widget.surface.openApp,
+          onMoved: _follow,
+          isLeaving: chat == null,
+          onLeft: widget.onLeft,
+        ),
+      ],
     );
   }
 }

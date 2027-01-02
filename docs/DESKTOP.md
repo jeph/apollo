@@ -25,6 +25,8 @@ On Windows, enable Developer Mode for plugin symlinks. The first build needs int
 
 These also work on phones and tablets with a keyboard attached. The iPhone and iPad use the Mac shortcuts. Android uses the Windows ones.
 
+In the Android assistant, they work on the assistant's own chats. Ctrl+, opens Apollo's Settings, and Esc in the chat closes the assistant.
+
 | Mac, iPhone and iPad | Windows and Android | Action |
 | --- | --- | --- |
 | ⌘L | Ctrl+F or Ctrl+L | Search conversations |

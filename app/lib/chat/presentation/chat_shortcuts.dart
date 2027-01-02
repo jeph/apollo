@@ -1,3 +1,4 @@
+import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/shared/keyboard.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -50,4 +51,52 @@ Map<ShortcutActivator, VoidCallback> chatShortcuts({
     settingsShortcut: openSettings,
     backShortcut: goBack,
   };
+}
+
+/// Goes down or up through the search, the Inbox and the chats, and on from the
+/// other end.
+void moveThroughChats(
+  ChatController controller,
+  int step, {
+  required bool isSearching,
+  required bool isInInbox,
+  required VoidCallback search,
+  required VoidCallback openInbox,
+  required ValueChanged<int> openRecentChat,
+}) {
+  const searchStop = 0;
+  const inboxStop = 1;
+  const firstChat = 2;
+  final chats = controller.conversations;
+  final activeId = controller.activeConversationId;
+  final active = chats.indexWhere((chat) => chat.id == activeId);
+  final int current;
+  if (isSearching) {
+    current = searchStop;
+  } else if (isInInbox) {
+    current = inboxStop;
+  } else if (active >= 0) {
+    current = firstChat + active;
+  } else {
+    // An unlisted chat sits between the inbox and the most recent chat.
+    current = step > 0 ? inboxStop : firstChat;
+  }
+  switch ((current + step) % (firstChat + chats.length)) {
+    case searchStop:
+      search();
+    case inboxStop:
+      openInbox();
+    case final next:
+      openRecentChat(next - firstChat);
+  }
+}
+
+void focusSearchField(FocusNode focus) {
+  focus.requestFocus();
+  if (focus.context case final field?) {
+    Actions.maybeInvoke(
+      field,
+      const SelectAllTextIntent(SelectionChangedCause.keyboard),
+    );
+  }
 }

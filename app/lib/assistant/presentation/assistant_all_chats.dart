@@ -17,6 +17,7 @@ class const AssistantAllChats({
   required final ValueChanged<InboxCard> onOpenCard,
   required final VoidCallback onOpenInbox,
   required final VoidCallback onNewChat,
+  required final FocusNode searchFocus,
   super.key,
 }) extends StatelessWidget {
   @override
@@ -36,6 +37,7 @@ class const AssistantAllChats({
       surface: ChatSurface.assistant,
       layout: ConversationListLayout.card,
       chatController: chat,
+      searchFocus: searchFocus,
       onSelectConversation: onOpenChat,
       onOpenInbox: onOpenInbox,
       onStartNewConversation: onNewChat,

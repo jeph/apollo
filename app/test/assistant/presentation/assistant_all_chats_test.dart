@@ -13,6 +13,7 @@ import '../../support/chat_widget_helpers.dart';
 void main() {
   late TestChatStack stack;
   late List<Object> opened;
+  late FocusNode searchFocus;
 
   final list = find.byType(AssistantAllChats);
 
@@ -23,6 +24,8 @@ void main() {
     );
     stack = await TestChatStack.open();
     opened = [];
+    searchFocus = FocusNode();
+    addTearDown(searchFocus.dispose);
   });
 
   Future<void> connect(
@@ -71,6 +74,7 @@ void main() {
                     onOpenCard: (card) => opened.add(card.cardId),
                     onOpenInbox: () => opened.add('inbox'),
                     onNewChat: () => opened.add('new'),
+                    searchFocus: searchFocus,
                   ),
                 ),
               ),
