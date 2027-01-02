@@ -420,8 +420,8 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   The power button opens the sheet over the page that is open in Apollo, as on the desktop. Android's Flutter can show its view in only one window, so here the sheet is drawn inside Apollo's own view. Try it with the keyboard, Back, rotation, split screen, a foldable, a locked device, and a call that starts there. Over other apps, nothing changes.
 - [ ] **73. `assistant` — Pip stays over Apollo on Android** `[A]`
   If he was on the screen, he stays when Apollo opens, and a tap opens the sheet there. He never covers what you type or **Send**. The setting to keep him and the X work as before. Hermes and Pilot still may not use Apollo. Measure what he costs while Apollo is open.
-- [ ] **74. `assistant` — Pip shows what goes on** `[M]`
-  He thinks, waves and opens what waits, and **Keep the bubble** works, by the rules Android has.
+- [ ] **74. `assistant` — Pip shows what goes on** `[K]` `[M]` `[A]`
+  He thinks, waves and opens what waits, and **Keep the bubble** works, by the rules Android has. Android's `BubbleMemory` moves to shared Kotlin, and the Mac uses it instead of the first version in Dart from Task 53.
 - [x] **75. `assistant` — Assistant settings** `[M]` `[A]`
   Everything that applies on a computer: Pip's hats, sleep and birthday, chats and the bubble. Android's page stays as it is.
 - [ ] **76. `assistant` — Choose the shortcut** `[M]`
