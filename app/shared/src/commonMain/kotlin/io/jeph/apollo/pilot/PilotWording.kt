@@ -12,4 +12,4 @@ fun confirmTitle(what: String) =
 fun goesOnIn(seconds: Long) =
     "Pilot goes on in $seconds ${if (seconds == 1L) "second" else "seconds"}."
 
-const val WONT_GO_ON = "Pilot won't do this, because not all of it fits here."
+const val WONT_GO_ON = "Pilot won’t do this, because not all of it fits here."
