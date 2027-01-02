@@ -1,4 +1,5 @@
 // Runs inside the VM.
+//   work-area                   Prints the part of the screen free of the menu bar and Dock
 //   fill <bundle identifier>    Makes the front window of an app as large as it can be
 //   cover                       Hides everything behind a window that lets clicks through
 //   resize                      Gives the display another size
@@ -56,8 +57,16 @@ func undo() throws {
 }
 
 @MainActor
+func workArea() -> CGRect {
+  guard let screen = NSScreen.screens.first else { fail("No display") }
+  var free = screen.visibleFrame
+  free.origin.y = screen.frame.maxY - free.maxY
+  return free
+}
+
+@MainActor
 func fill(_ bundleIdentifier: String) {
-  guard let app = app(bundleIdentifier), let screen = NSScreen.screens.first else {
+  guard let app = app(bundleIdentifier) else {
     fail("\(bundleIdentifier) is not open")
   }
   let root = AXUIElementCreateApplication(app.processIdentifier)
@@ -66,8 +75,8 @@ func fill(_ bundleIdentifier: String) {
   guard let window = (windows as? [AXUIElement])?.first else {
     fail("\(bundleIdentifier) has no window")
   }
-  let free = screen.visibleFrame
-  var origin = CGPoint(x: free.minX, y: screen.frame.maxY - free.maxY)
+  let free = workArea()
+  var origin = free.origin
   var size = free.size
   for (name, value) in [
     (kAXPositionAttribute, AXValueCreate(.cgPoint, &origin)),
@@ -143,6 +152,10 @@ guard isVm == 1 else { fail("This only runs inside a VM.") }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 switch arguments.first {
+case "work-area":
+  let area = workArea()
+  let frame = Frame(left: area.minX, top: area.minY, width: area.width, height: area.height)
+  print(String(decoding: try JSONEncoder().encode(frame), as: UTF8.self))
 case "fill": fill(arguments[1])
 case "cover", "resize", "watch": try stayOn(arguments)
 case "watched": print(try String(contentsOf: notes, encoding: .utf8), terminator: "")

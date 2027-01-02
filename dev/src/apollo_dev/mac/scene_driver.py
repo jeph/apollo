@@ -45,6 +45,7 @@ class _Shown(pydantic.BaseModel):
 _NAMES = pydantic.TypeAdapter(frozenset[str])
 _HELD = pydantic.TypeAdapter(tuple[str, ...])
 _CHANGE = pydantic.TypeAdapter(scenes_domain.WindowChange)
+_FRAME = pydantic.TypeAdapter(scenes_domain.Frame)
 
 
 class VmSceneDriver:
@@ -73,6 +74,9 @@ class VmSceneDriver:
         shown = self._read_screen(_APOLLO)
         return shown.width, shown.height
 
+    def work_area(self) -> scenes_domain.Frame:
+        return _FRAME.validate_json(self._run("use_screen.swift", "work-area"))
+
     def press(self, shortcut: str) -> None:
         self._guest.press(self._vm, keys.parse_chord(shortcut))
 
@@ -98,6 +102,18 @@ class VmSceneDriver:
                 domain.Point(end.x, end.y),
                 _DRAG_SECONDS,
             ),
+        )
+
+    def drag_until_snapped(
+        self, start: device_domain.Point, target: device_domain.Point
+    ) -> None:
+        points = (start.x, start.y, target.x, target.y)
+        self._run(
+            "use_pointer.js",
+            "snap",
+            *map(str, points),
+            str(_DRAG_SECONDS),
+            self._app.removesuffix(".app"),
         )
 
     def drag_and_hold(

@@ -26,7 +26,7 @@ _KEYBOARD = "com.apple.keylayout.US"
 _ASSISTANT_ON = "apollo.assistant.on"
 _OPEN_CARD = "shift+alt+space"
 _CLOSE_WINDOW = "cmd+w"
-_X_HEIGHT = 0.907
+_X_FROM_BOTTOM = 100
 _LET_GO_SECONDS = 10.0
 # Too narrow for the list of chats, whose text a scene could mistake for the chat's.
 _WINDOW_FRAME = "150 120 620 600 0 0 1024 738 "
@@ -289,9 +289,12 @@ class MacStage(shared_stage.SharedStage):
         self._driver.take_permission(permission)
 
     def drag_to_the_x(self, bubble: device_domain.Element) -> None:
-        width, height = self._driver.screen_size()
-        x = device_domain.Point(width // 2, round(height * _X_HEIGHT))
-        self._driver.drag(bubble.center, x)
+        area = self._driver.work_area()
+        target = device_domain.Point(
+            round(area.left + area.width / 2),
+            round(area.top + area.height - _X_FROM_BOTTOM),
+        )
+        self._driver.drag_until_snapped(bubble.center, target)
 
     def open_menu_bar_menu(self, state: str) -> None:
         """Click the app's icon in the menu bar once it shows this."""

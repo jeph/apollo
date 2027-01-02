@@ -80,6 +80,7 @@ class FakeMac:
     browser: FakeBrowser | None = None
     taken: domain.Permission | None = None
     has_other_password: bool = False
+    drop: tuple[device_domain.Point, device_domain.Point] | None = None
 
     def read_elements(self) -> tuple[device_domain.Element, ...]:
         return (_WINDOW,) if self.is_running else ()
@@ -105,6 +106,11 @@ class FakeMac:
     def drag(self, start: device_domain.Point, end: device_domain.Point) -> None:
         pass
 
+    def drag_until_snapped(
+        self, start: device_domain.Point, target: device_domain.Point
+    ) -> None:
+        self.drop = start, target
+
     def drag_and_hold(
         self,
         start: device_domain.Point,
@@ -115,6 +121,9 @@ class FakeMac:
 
     def screen_size(self) -> tuple[int, int]:
         return 1024, 768
+
+    def work_area(self) -> domain.Frame:
+        return domain.Frame(0, 30, 1024, 669)
 
     def start_app(self) -> None:
         self.is_running = True
@@ -332,6 +341,15 @@ def test_should_tidy_up_the_rest_of_the_vm_if_one_part_of_it_fails(
         _play(mac, tmp_path, change_the_vm)
 
     assert (mac.is_offline, mac.taken) == (False, None)
+
+
+def test_should_drop_pip_on_the_x_above_the_dock(tmp_path: pathlib.Path) -> None:
+    mac = FakeMac()
+    pip = device_domain.Element(("Apollo",), device_domain.Point(997, 400))
+
+    _play(mac, tmp_path, lambda play: play.drag_to_the_x(pip))
+
+    assert mac.drop == (pip.center, device_domain.Point(512, 599))
 
 
 def test_should_count_only_news_from_during_the_scene(tmp_path: pathlib.Path) -> None:

@@ -2,6 +2,8 @@
 //   move <x> <y> <to x> <to y>
 //   click <x> <y> <left|right> <times>
 //   drag <x> <y> <to x> <to y> <seconds> [seconds of rest before it lets go]
+//   snap <x> <y> <to x> <to y> <seconds> <app whose window snaps into place>
+ObjC.import('AppKit');
 ObjC.import('CoreGraphics');
 ObjC.bindFunction('CGPreflightPostEventAccess', ['bool', []]);
 
@@ -66,7 +68,27 @@ function click([x, y, buttonName, times]) {
   }
 }
 
-function drag([fromX, fromY, toX, toY, seconds, rest = 0]) {
+function snap([fromX, fromY, toX, toY, seconds, app]) {
+  const target = pointOnDisplay(toX, toY);
+  // Stop a little to one side. Only the X catching Pip can then put him in the middle.
+  drag([fromX, fromY, target.x - 20, target.y, seconds], () => {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const list = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID);
+      const windows = ObjC.deepUnwrap(ObjC.castRefToObject(list));
+      if (windows.some((window) => {
+        const frame = window.kCGWindowBounds;
+        return window.kCGWindowOwnerName === app && window.kCGWindowLayer > 0 &&
+          Math.abs(frame.X + frame.Width / 2 - target.x) <= 1 &&
+          Math.abs(frame.Y + frame.Height / 2 - target.y) <= 1;
+      })) return;
+      delay(PAUSE_SECONDS);
+    }
+    throw new Error(`${app} did not snap to (${target.x}, ${target.y})`);
+  });
+}
+
+function drag([fromX, fromY, toX, toY, seconds, rest = 0], hold = () => delay(Number(rest))) {
   const from = pointOnDisplay(fromX, fromY);
   const to = pointOnDisplay(toX, toY);
   const steps = Math.max(1, Math.round(Number(seconds) / STEP_SECONDS));
@@ -90,8 +112,11 @@ function drag([fromX, fromY, toX, toY, seconds, rest = 0]) {
     const dueIn = startedAt / 1000 + PAUSE_SECONDS * 2 + step * STEP_SECONDS - Date.now() / 1000;
     if (dueIn > 0) delay(dueIn);
   }
-  delay(Number(rest));
-  post(BUTTONS.left.up, to, 0, { [CLICK_COUNT_FIELD]: 1 });
+  try {
+    hold();
+  } finally {
+    post(BUTTONS.left.up, to, 0, { [CLICK_COUNT_FIELD]: 1 });
+  }
 }
 
 function requireVm() {
@@ -104,6 +129,9 @@ function requireVm() {
 function run([action, ...options]) {
   requireVm();
   if (!$.CGPreflightPostEventAccess()) throw new Error('macOS does not allow input from here');
-  ({ click, drag, move })[action](options);
-  delay(LAST_PAUSE_SECONDS);
+  try {
+    ({ click, drag, move, snap })[action](options);
+  } finally {
+    delay(LAST_PAUSE_SECONDS);
+  }
 }

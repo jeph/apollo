@@ -162,6 +162,11 @@ class MacDriver(Protocol):
 
     def drag(self, start: device_domain.Point, end: device_domain.Point) -> None: ...
 
+    def drag_until_snapped(
+        self, start: device_domain.Point, target: device_domain.Point
+    ) -> None:
+        """Let go once the dragged window snaps to the target."""
+
     def drag_and_hold(
         self,
         start: device_domain.Point,
@@ -171,6 +176,9 @@ class MacDriver(Protocol):
         """Drag slowly, and keep the button down at the end for this long."""
 
     def screen_size(self) -> tuple[int, int]: ...
+
+    def work_area(self) -> Frame:
+        """Find the part of the screen free of the menu bar and Dock."""
 
     def start_app(self) -> None: ...
 
