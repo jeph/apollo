@@ -537,7 +537,7 @@ Against the fake Skydive, until Task 115.
   Sends the screen and the microphone, and matches the time of each picture to Skydive's commands.
 - [x] **110. `pilot` — Ink over the screen** `[M]`
   Above every app, and clicks go through it.
-- [ ] **111. `pilot` — Banner and confirmation** `[M]`
+- [x] **111. `pilot` — Banner and confirmation** `[M]`
   **Pilot is on** with **Stop**, which can be moved, and the card that asks before something is sent. Their wording and rules come from shared code.
 - [x] **112. `pilot` — Pip waves his wand** `[M]`
   The same wand as on Android, whenever Skydive acts.
