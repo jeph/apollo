@@ -468,7 +468,7 @@ Each task moves code with its tests. Android keeps its behaviour.
 
 - [x] **92. `pilot` — Skydive's messages** `[K]` `[A]`
   Commands, events and results, with a JSON reader that exists on every platform. Test with the cleaned recordings.
-- [ ] **93. `pilot` — Order and time** `[K]` `[A]`
+- [x] **93. `pilot` — Order and time** `[K]` `[A]`
   The queue, the picture clock, sizes, and commands that came too late.
 - [ ] **94. `pilot` — Ink** `[K]` `[A]`
   Strokes, colours and the board.

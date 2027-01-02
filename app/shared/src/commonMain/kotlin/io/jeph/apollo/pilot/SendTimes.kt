@@ -7,7 +7,7 @@ private const val REPEAT_MS = 200L
 private const val REACTION_MS = 50L
 
 /** When the next picture is due, in milliseconds. */
-internal class SendTimes {
+class SendTimes {
     private var earliest = 0L
     var dueAt = 0L
         private set

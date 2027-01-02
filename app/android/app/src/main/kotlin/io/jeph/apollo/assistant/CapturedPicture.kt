@@ -8,7 +8,6 @@ import androidx.core.graphics.scale
 import io.jeph.apollo.overlay.SAFE_AREA
 import java.io.ByteArrayOutputStream
 
-private const val MAX_EDGE = 1568
 private const val MAX_BYTES = 1024 * 1024
 private const val RGB = 0xffffff
 
@@ -16,15 +15,7 @@ private const val RGB = 0xffffff
 private const val OUTLINE_DP = 8
 private val QUALITIES = listOf(90, 75, 60, 45, 30, 15)
 
-internal data class PictureSize(val width: Int, val height: Int)
-
 internal data class PictureArea(val left: Int, val top: Int, val right: Int, val bottom: Int)
-
-internal fun fittedSize(width: Int, height: Int): PictureSize {
-    val longest = maxOf(width, height)
-    if (longest <= MAX_EDGE) return PictureSize(width, height)
-    return PictureSize(width * MAX_EDGE / longest, height * MAX_EDGE / longest)
-}
 
 internal fun isBlack(area: PictureArea, readRow: (y: Int, row: IntArray) -> Unit): Boolean {
     if (area.left >= area.right || area.top >= area.bottom) return false

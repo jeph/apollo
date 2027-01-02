@@ -153,4 +153,11 @@ class PilotPhoneTest {
         assertEquals(null to Miss.FAILED, late to never)
         assertEquals(listOf("type Lisbon"), field.log)
     }
+
+    @Test
+    fun shouldKeepAScrollingFingerAwayFromTheEdges() {
+        assertEquals(1000 to 300, glide(at = 1000, distance = -700, edge = 1568))
+        assertEquals(1427 to 141, glide(at = 1500, distance = -9_000, edge = 1568))
+        assertEquals(141 to 541, glide(at = 0, distance = 400, edge = 1568))
+    }
 }

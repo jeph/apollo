@@ -9,7 +9,7 @@ private const val LONGEST_WAIT_MS = 3_000L
 private const val SAME_PLAN_MS = 1_000L
 
 /** What Skydive has ordered and the phone hasn't done yet. Main thread only. */
-internal class OrderQueue(private val now: () -> Long) {
+class OrderQueue(private val now: () -> Long) {
     private class Batch(val orders: List<Order>, val takenAt: Long)
 
     private val open = LinkedHashMap<String, Order>()

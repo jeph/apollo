@@ -1,7 +1,7 @@
 package io.jeph.apollo.pilot
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 private const val HOUR_MS = 3_600_000L
 

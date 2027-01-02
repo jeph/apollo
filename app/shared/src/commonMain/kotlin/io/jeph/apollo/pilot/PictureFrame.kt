@@ -9,7 +9,7 @@ import io.jeph.apollo.control.ScreenPoint
  * The size of Skydive's picture, which stays the same for a whole session. Once the display is
  * turned, Android fits it into the middle of the picture.
  */
-internal data class PictureFrame(val width: Int, val height: Int) {
+data class PictureFrame(val width: Int, val height: Int) {
     fun scale(display: ScreenArea): Float =
         minOf(width / display.width.toFloat(), height / display.height.toFloat())
 

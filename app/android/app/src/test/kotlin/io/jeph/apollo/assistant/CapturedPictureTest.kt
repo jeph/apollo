@@ -8,18 +8,6 @@ import org.junit.Test
 
 class CapturedPictureTest {
     @Test
-    fun shouldLimitTheLongEdgeAndKeepTheShape() {
-        assertEquals(PictureSize(705, 1568), fittedSize(1080, 2400))
-        assertEquals(PictureSize(1568, 705), fittedSize(2400, 1080))
-    }
-
-    @Test
-    fun shouldNeverEnlargeASmallScreen() {
-        assertEquals(PictureSize(720, 1568), fittedSize(720, 1568))
-        assertEquals(PictureSize(480, 800), fittedSize(480, 800))
-    }
-
-    @Test
     fun shouldRecogniseAHiddenAppBetweenVisibleSystemBars() {
         val screen = screen(BLACK) { x, y -> if (y == 0 || y == 5 || x == 3) WHITE else null }
 

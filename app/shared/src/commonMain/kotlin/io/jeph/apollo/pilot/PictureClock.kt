@@ -5,7 +5,7 @@ package io.jeph.apollo.pilot
  * with a clock that it sets once per process and that stands still while the phone sleeps, so it
  * can be hours behind. Main thread only.
  */
-internal class PictureClock {
+class PictureClock {
     private var ahead: Long? = null
 
     /** WebRTC's clock showed [time] at [uptime] or shortly before, as it takes time to hear of it. */

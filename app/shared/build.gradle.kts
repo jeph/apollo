@@ -7,6 +7,8 @@ plugins {
     id("org.jetbrains.kotlin.multiplatform")
 }
 
+val coroutines = "1.11.0"
+
 kotlin {
     jvm {
         compilerOptions.jvmTarget = JvmTarget.JVM_17
@@ -24,10 +26,12 @@ kotlin {
         allWarningsAsErrors = true
     }
     sourceSets.commonMain.dependencies {
+        api("org.jetbrains.kotlinx:kotlinx-coroutines-core:$coroutines")
         implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     }
     sourceSets.commonTest.dependencies {
         implementation(kotlin("test"))
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutines")
     }
 }
 

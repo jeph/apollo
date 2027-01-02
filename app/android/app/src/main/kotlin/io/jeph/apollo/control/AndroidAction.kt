@@ -6,8 +6,6 @@ internal enum class ScrollDirection { UP, DOWN, LEFT, RIGHT }
 
 internal enum class AndroidKey { BACK, HOME, RECENTS, ENTER, NOTIFICATIONS, QUICK_SETTINGS }
 
-internal data class PicturePoint(val x: Int, val y: Int)
-
 internal sealed interface TapTarget {
     data class Element(val number: Int) : TapTarget
 
