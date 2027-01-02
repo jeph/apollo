@@ -10,9 +10,9 @@ private const val DEFAULT_PEN_COLOR = "red"
 private const val DEFAULT_MARKER_COLOR = "yellow"
 private const val MAX_MARKS = 500
 
-internal data class InkPoint(val x: Double, val y: Double)
+data class InkPoint(val x: Double, val y: Double)
 
-internal sealed interface InkMark {
+sealed interface InkMark {
     data class Stroke(
         val points: List<InkPoint>,
         val color: String,
@@ -30,7 +30,7 @@ internal sealed interface InkMark {
 }
 
 /** What Skydive has drawn, in the pixels of its picture. */
-internal class Ink {
+class Ink {
     private data class Nib(val color: String?, val size: Double)
 
     private val nibs = mutableMapOf<String, Nib>()

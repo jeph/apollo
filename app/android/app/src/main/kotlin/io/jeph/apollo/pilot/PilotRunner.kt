@@ -56,7 +56,7 @@ internal class PilotRunner(
     now: () -> Long
 ) {
     private val finger = PilotFinger(picture, hands, canvas, now)
-    private val board = InkBoard(canvas, reports)
+    private val board = InkBoard(canvas::show, reports::wrote)
     private val held = linkedSetOf<String>()
     private val queue = OrderQueue(now)
 

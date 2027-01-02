@@ -470,7 +470,7 @@ Each task moves code with its tests. Android keeps its behaviour.
   Commands, events and results, with a JSON reader that exists on every platform. Test with the cleaned recordings.
 - [x] **93. `pilot` — Order and time** `[K]` `[A]`
   The queue, the picture clock, sizes, and commands that came too late.
-- [ ] **94. `pilot` — Ink** `[K]` `[A]`
+- [x] **94. `pilot` — Ink** `[K]` `[A]`
   Strokes, colours and the board.
 - [ ] **95. `pilot` — Carry out commands** `[K]` `[A]`
   The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done. Which way a positive `dx` scrolls is open until the real service has shown it, so Android keeps its direction until then.

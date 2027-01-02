@@ -1,14 +1,17 @@
 package io.jeph.apollo.pilot
 
 /** Shows on the screen what Skydive draws and writes. */
-internal class InkBoard(private val canvas: PilotCanvas, private val reports: PilotReports) {
+class InkBoard(
+    private val show: (List<InkMark>) -> Unit,
+    private val wrote: (text: String) -> Unit
+) {
     private val ink = Ink()
 
     fun draw(command: InkCommand): Miss? {
         if (!ink.draw(command)) return Miss.UNSUPPORTED
-        canvas.show(ink.marks)
+        show(ink.marks)
         val text = command.text?.trim().orEmpty()
-        if (command.tool.startsWith("text") && text.isNotEmpty()) reports.wrote(text)
+        if (command.tool.startsWith("text") && text.isNotEmpty()) wrote(text)
         return null
     }
 
@@ -16,7 +19,7 @@ internal class InkBoard(private val canvas: PilotCanvas, private val reports: Pi
     fun wipe(): Boolean {
         val hadInk = ink.marks.isNotEmpty()
         ink.clear()
-        canvas.show(ink.marks)
+        show(ink.marks)
         return hadInk
     }
 }
