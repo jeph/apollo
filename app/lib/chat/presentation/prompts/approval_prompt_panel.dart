@@ -34,7 +34,7 @@ class const ApprovalPromptPanel({
           subtitle: 'terminal',
         ),
         const SizedBox(height: 10),
-        CodeBox(text: approval.command),
+        CodeBox(text: visibleCommand(approval.command)),
         if (reason != null) ...[
           const SizedBox(height: 10),
           Padding(

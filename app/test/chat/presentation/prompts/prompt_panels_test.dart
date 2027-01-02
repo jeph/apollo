@@ -75,13 +75,15 @@ ChatActivePrompt _multiSelectPrompt() {
   );
 }
 
-ChatActivePrompt _fourButtonApprovalPrompt() {
+ChatActivePrompt _fourButtonApprovalPrompt({
+  String command = 'rm -rf /volume1/backups/2025-11-*',
+}) {
   return ChatActivePrompt(
     promptId: 'approval:req-1',
     conversationId: 'conv-1',
     timestamp: DateTime.utc(2026, 12, 12, 10),
     content: ChatApprovalPrompt(
-      command: 'rm -rf /volume1/backups/2025-11-*',
+      command: command,
       reason: 'recursive delete',
       timeoutSeconds: 300,
       actions: const [
@@ -663,6 +665,17 @@ void main() {
         expect(sessionRect.bottom, lessThan(denyRect.top));
       },
     );
+
+    testWidgets('should show what hides or reorders a part of the command', (
+      tester,
+    ) async {
+      await _pumpPromptScreen(
+        tester,
+        prompt: _fourButtonApprovalPrompt(command: 'rm \u202Etxt.bak\u200B'),
+      );
+
+      expect(find.text('rm <U+202E>txt.bak<U+200B>'), findsOneWidget);
+    });
 
     testWidgets('should stack secondary actions when large text needs room', (
       tester,
