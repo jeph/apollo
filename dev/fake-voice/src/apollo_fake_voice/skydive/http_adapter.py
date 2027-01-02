@@ -13,6 +13,8 @@ from apollo_fake_voice.skydive import control_messages, desk, skydive_messages
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from apollo_fake_voice.skydive import pictures
+
 SESSIONS_PATH = "/realtime/sd"
 
 _CONTROL = "/_control/skydive"
@@ -27,6 +29,7 @@ def routes(skydive_desk: desk.SkydiveDesk) -> Iterable[web.RouteDef]:
         web.post(f"{_CONTROL}/cue", handlers.cue),
         web.get(f"{_CONTROL}/sessions", handlers.sessions),
         web.get(f"{_ONE_SESSION}/pictures", handlers.pictures),
+        web.get(f"{_ONE_SESSION}/pictures/first.png", handlers.first_picture),
         web.get(f"{_ONE_SESSION}/pictures/latest.png", handlers.latest_picture),
         web.get(f"{_ONE_SESSION}/audio", handlers.audio),
     )
@@ -70,11 +73,11 @@ class _Handlers:
         session = self._find(request)
         return web.json_response(control_messages.format_pictures(session.pictures))
 
+    async def first_picture(self, request: web.Request) -> web.Response:
+        return _show(self._find(request).pictures.first_image)
+
     async def latest_picture(self, request: web.Request) -> web.Response:
-        image = self._find(request).pictures.latest_image
-        if image is None:
-            raise web.HTTPNotFound
-        return web.Response(body=image.to_png(), content_type="image/png")
+        return _show(self._find(request).pictures.latest_image)
 
     async def audio(self, request: web.Request) -> web.Response:
         wav = sound.to_wav(bytes(self._find(request).heard.recording))
@@ -82,3 +85,9 @@ class _Handlers:
 
     def _find(self, request: web.Request) -> desk.Session:
         return self._desk.find_session(request.match_info["session_id"])
+
+
+def _show(image: pictures.Image | None) -> web.Response:
+    if image is None:
+        raise web.HTTPNotFound
+    return web.Response(body=image.to_png(), content_type="image/png")

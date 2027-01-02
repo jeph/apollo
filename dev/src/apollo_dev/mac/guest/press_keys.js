@@ -1,4 +1,5 @@
-// Runs inside the VM. Presses a key while holding modifiers, then lets go of all of them.
+// Runs inside the VM. Presses a key, or several with commas between them, while holding
+// modifiers. Then it lets go of all of them.
 ObjC.import('CoreGraphics');
 ObjC.bindFunction('CGPreflightPostEventAccess', ['bool', []]);
 
@@ -11,6 +12,8 @@ const MODIFIERS = {
   fn: { code: 63, flag: 0x800000 },
 };
 const PAUSE_SECONDS = 0.03;
+// macOS drops an event whose sender is gone too soon.
+const LAST_PAUSE_SECONDS = 0.2;
 
 function requireVm() {
   const app = Application.currentApplication();
@@ -19,7 +22,7 @@ function requireVm() {
   throw new Error('This only runs inside a VM.');
 }
 
-function run([keyCode, ...names]) {
+function run([keyCodes, ...names]) {
   requireVm();
   if (!$.CGPreflightPostEventAccess()) throw new Error('macOS does not allow input from here');
 
@@ -40,7 +43,10 @@ function run([keyCode, ...names]) {
     held.push(MODIFIERS[name]);
     post(MODIFIERS[name].code, true);
   }
-  post(Number(keyCode), true);
-  post(Number(keyCode), false);
+  for (const keyCode of keyCodes.split(',').map(Number)) {
+    post(keyCode, true);
+    post(keyCode, false);
+  }
   while (held.length > 0) post(held.pop().code, false);
+  delay(LAST_PAUSE_SECONDS);
 }

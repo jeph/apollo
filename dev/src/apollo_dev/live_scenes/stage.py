@@ -7,14 +7,16 @@ from typing import TYPE_CHECKING
 
 from apollo_dev.device import adb_adapter
 from apollo_dev.device import domain as device_domain
-from apollo_dev.live_scenes import app_preferences, domain, shared_stage
+from apollo_dev.live_scenes import (
+    android_cockpit,
+    app_preferences,
+    domain,
+    shared_stage,
+)
 
 if TYPE_CHECKING:
     import pathlib
     from collections.abc import Mapping
-
-    from apollo_dev.live_scenes import practice_page
-    from apollo_dev.skydive import domain as skydive_domain
 
 APP = adb_adapter.APP_PACKAGE
 CALLER = "5551234"
@@ -43,8 +45,6 @@ _CONTROL_SECONDS = 180.0
 @dataclasses.dataclass(frozen=True)
 class Ports(shared_stage.Ports):
     driver: domain.SceneDriver
-    skydive: skydive_domain.FakeSkydiveClient
-    page: practice_page.PracticePage
 
 
 class Stage(shared_stage.SharedStage):
@@ -56,8 +56,9 @@ class Stage(shared_stage.SharedStage):
         super().__init__(ports, name, folder)
         self._serial = serial
         self._driver = ports.driver
-        self.skydive = ports.skydive
-        self.page = ports.page
+
+    def pilot(self) -> android_cockpit.AndroidCockpit:
+        return android_cockpit.AndroidCockpit(self)
 
     def tidy_up(self) -> None:
         """Undo what would outlast a scene: a phone call, no network, a PIN, a call."""
@@ -338,13 +339,6 @@ class Stage(shared_stage.SharedStage):
             if frame[2] - frame[0] > width // 2 and frame[3] - frame[1] < width // 2
         ]
         return bars[0] if bars else None
-
-    def describe_page(self) -> list[str]:
-        lines = [str(report) for report in self.page.reports()]
-        for session in self.skydive.sessions():
-            lines.append(f"The Pilot session is {session.state} ({session.ended_by}).")
-            lines += map(str, (*session.commands, *session.tools))
-        return lines
 
     def _has_android_control(self) -> bool:
         state = self.shell("dumpsys accessibility")

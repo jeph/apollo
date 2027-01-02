@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import abc
 import itertools
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from apollo_dev.device import domain as device_domain
-from apollo_dev.live_scenes import domain, orders, shared_stage, stage
+from apollo_dev.live_scenes import domain, orders, shared_stage
 from apollo_dev.skydive import domain as skydive_domain
 
 if TYPE_CHECKING:
@@ -14,52 +15,56 @@ if TYPE_CHECKING:
 
 type Spot = tuple[float, float]
 
-_CHROME = "com.android.chrome"
-_CHROME_FLAGS = "chrome --disable-fre --no-default-browser-check --no-first-run"
-_CHROME_FLAGS_FILE = "/data/local/tmp/chrome-command-line"
-_LONGEST_PICTURE_EDGE = 1568
+DONE = "succeeded"
+MOVED = ("move", DONE)
+CLICKED = ("click", DONE)
+
 _EMPTY_SPOT = (0.9, 0.35)
-_ASSISTANT_WINDOW = "VoiceInteractionSession"
-_PILOT_WINDOW = "Apollo Pilot"
-_START_SECONDS = 180.0
 _ANSWER_SECONDS = 30.0
+_NEAR = 4.0
 
 
-class Cockpit:
-    """Pilot on a page that tells what he did to it.
+def is_near(one: float, other: float) -> bool:
+    return abs(one - other) <= _NEAR
 
-    Nothing here may look at the screen with `see` while Pilot is on, because that
-    turns mobile control off and ends him.
-    """
 
-    def __init__(self, play: stage.Stage) -> None:
+class Cockpit(abc.ABC):
+    """Pilot on a page that tells what he did to it."""
+
+    command_key: str
+    """What Skydive holds for shortcuts such as the one that selects everything."""
+
+    device: str
+    """What Apollo calls it."""
+
+    pixels_per_point = 1
+    """A screenshot has more of them than places to touch on a Retina display."""
+
+    def __init__(self, play: shared_stage.SharedStage) -> None:
         self._play = play
         self._boxes: dict[str, tuple[float, float, float, float]] = {}
         self._scale = 1.0
+        """Points for each pixel of the page."""
         self._origin: Spot = (0.0, 0.0)
         self._screen = play.screen_size()
 
-    def open_page(self) -> None:
+    def open_page(self) -> Self:
         """Open the page, and touch it once to learn where it is on the screen."""
-        play = self._play
-        play.allow_android_control()
-        play.shell(f"echo '{_CHROME_FLAGS}' > {_CHROME_FLAGS_FILE}")
-        play.shell(f"am set-debug-app --persistent {_CHROME}")
-        play.shell(f"am force-stop {_CHROME}")
-        # Otherwise it covers the page with a question about them.
-        play.shell(f"pm grant {_CHROME} android.permission.POST_NOTIFICATIONS")
-        play.page.forget()
-        play.shell(
-            f"am start -W -a android.intent.action.VIEW -d {play.page.url} {_CHROME}"
-        )
+        self._play.page.forget()
+        self._open_browser()
         self.wait_for_report("opened")
+        self._find_page()
+        return self
+
+    def _find_page(self) -> None:
+        play = self._play
         width, height = self._screen
         touched = device_domain.Point(
             round(width * _EMPTY_SPOT[0]), round(height * _EMPTY_SPOT[1])
         )
 
         def is_felt() -> bool:
-            # Chrome opens the page before it has its place and gets touches.
+            # A browser opens the page before it has its place and gets touches.
             play.pause(2 * shared_stage.BRIEF_SECONDS)
             play.touch(touched)
             play.pause(shared_stage.BRIEF_SECONDS)
@@ -68,7 +73,7 @@ class Cockpit:
         play.wait_until("that the page feels a touch", is_felt)
         down = self.reports("down")[-1]
         self._boxes = {name: tuple(box) for name, box in down["boxes"].items()}
-        self._scale = float(down["scale"])
+        self._scale = float(down["scale"]) / self.pixels_per_point
         self._origin = (
             touched.x - down["x"] * self._scale,
             touched.y - down["y"] * self._scale,
@@ -76,32 +81,61 @@ class Cockpit:
 
     def start(self, *steps: orders.Step) -> None:
         """Let Pilot carry out these steps on the page."""
+        self.start_with(orders.CUE, orders.PICTURE, *steps)
+        self.cue()
+
+    def start_with(self, *steps: orders.Step) -> None:
+        """Let Pilot carry out these steps as soon as he is on."""
+        self._start_by(self._start_pilot, *steps)
+
+    def _start_by(self, start_pilot: Callable[[], None], *steps: orders.Step) -> None:
         play = self._play
-        play.skydive.queue_scripts(({"steps": [orders.CUE, orders.PICTURE, *steps]},))
-        # Answers Android's question about sharing the screen, which can't be read.
-        play.shell(f"appops set {stage.APP} PROJECT_MEDIA allow")
-        play.hold_power()
-        button = play.see("Start Pilot", _START_SECONDS).center
-        play.see_android_control()
-        play.page.forget()
-        play.touch(button)
+        play.skydive.queue_scripts(({"steps": steps},))
+        earlier = len(play.skydive.sessions())
+        start_pilot()
         play.wait_until(
             "that Pilot sees the screen",
-            lambda: bool(play.skydive.sessions()) and self.session().pictures.count > 0,
+            lambda: (
+                len(play.skydive.sessions()) > earlier
+                and self.session().pictures.count > 0
+            ),
         )
-        play.wait_until(
-            "that the card has closed", lambda: not play.shows_window(_ASSISTANT_WINDOW)
-        )
+        self._see_card_closed()
         promised = self.session().pictures.promised
         play.check(
             f"a picture of {self._picture_size()}, not {promised}",
             passed=(promised.width, promised.height) == self._picture_size(),
         )
-        self.cue()
+
+    @abc.abstractmethod
+    def is_on(self) -> bool:
+        """Tell whether the screen says so."""
+
+    @abc.abstractmethod
+    def stop(self) -> None: ...
+
+    @abc.abstractmethod
+    def asks(self) -> bool:
+        """Tell whether a question of Skydive is on the screen."""
+
+    @abc.abstractmethod
+    def answer(self, *, may_go_on: bool) -> None: ...
+
+    @abc.abstractmethod
+    def _open_browser(self) -> None: ...
+
+    @abc.abstractmethod
+    def _start_pilot(self) -> None: ...
+
+    @abc.abstractmethod
+    def _see_card_closed(self) -> None: ...
+
+    @abc.abstractmethod
+    def _see_nothing_left(self) -> None: ...
 
     def spot(self, name: str, across: float = 0.5, down: float = 0.5) -> orders.Spot:
         """Find a part of something on the page, as Skydive sees it in its picture."""
-        return self._in_picture(self.point(name, across, down))
+        return self.in_picture(self.point(name, across, down))
 
     def point(
         self, name: str, across: float = 0.5, down: float = 0.5
@@ -116,12 +150,25 @@ class Cockpit:
         x, y, width, height = self._boxes[name]
         return x + width * across, y + height * down
 
+    def pixel(
+        self, name: str, across: float = 0.5, down: float = 0.5
+    ) -> device_domain.Point:
+        """Find a part of something on the page in a screenshot."""
+        point = self.point(name, across, down)
+        return device_domain.Point(
+            point.x * self.pixels_per_point, point.y * self.pixels_per_point
+        )
+
+    def pixels(self, picture_pixels: int) -> float:
+        """Say how long this is in a screenshot."""
+        return self._points(picture_pixels) * self.pixels_per_point
+
     def page_pixels(self, picture_pixels: int) -> float:
         """Say how much of the page is as long as this in Skydive's picture."""
-        return self.screen_pixels(picture_pixels) / self._scale
+        return self._points(picture_pixels) / self._scale
 
-    def screen_pixels(self, picture_pixels: int) -> float:
-        return picture_pixels * self._screen[1] / _LONGEST_PICTURE_EDGE
+    def _points(self, picture_pixels: int) -> float:
+        return picture_pixels * max(self._screen) / max(self._picture_size())
 
     def cue(self) -> None:
         self._play.skydive.cue()
@@ -205,59 +252,45 @@ class Cockpit:
             f"clicks on {list(names)}, not {clicks}", passed=clicks == list(names)
         )
 
-    def card(self) -> tuple[int, int, int, int] | None:
-        """Find the card that asks the user, beside the ink that covers the screen."""
-        cards = [
-            frame
-            for frame in self._play.windows_called(_PILOT_WINDOW)
-            if 0 < frame[3] - frame[1] < self._screen[1] // 2
-        ]
-        return cards[0] if cards else None
-
-    def see_card(self) -> None:
-        self._play.wait_until("the card that asks", lambda: self.card() is not None)
-        self._play.pause(shared_stage.BRIEF_SECONDS)
-
-    def see_no_card(self) -> None:
-        self._play.wait_until(
-            "that the card that asks is gone", lambda: self.card() is None
+    def wait_for_drag(self, start: Spot, end: Spot) -> practice_page.Report:
+        return self.wait_for_report(
+            "dragged",
+            lambda it: all(map(is_near, (*it["from"], *it["to"]), (*start, *end))),
         )
 
-    def touch_card(self, from_right: int, from_bottom: int) -> None:
-        """Touch the card this many dp from its corner."""
-        card = self.card()
-        if card is None:
-            msg = "Expected the card that asks."
-            raise domain.SceneFailedError(msg)
-        self._play.touch(
-            device_domain.Point(
-                round(card[2] - from_right * self._scale),
-                round(card[3] - from_bottom * self._scale),
-            )
+    def ask_first(
+        self, seconds: int, *after: orders.Step, action: str = "send message"
+    ) -> None:
+        """Let Skydive ask the user before he clicks the first button."""
+        what = orders.confirm(self.spot("first"), seconds, action)
+        self.start(orders.order(what), *after)
+        self.see_question()
+
+    def see_question(self) -> None:
+        self._play.wait_until("the card that asks", self.asks)
+        self._play.pause(shared_stage.BRIEF_SECONDS)
+
+    def see_no_question(self) -> None:
+        self._play.wait_until(
+            "that the card that asks is gone", lambda: not self.asks()
         )
 
     def see_it_over(self, ended_by: str) -> None:
         """Wait until Pilot has ended and nothing of him is left on the screen."""
         play = self._play
-        play.wait_until("that Pilot's bar is gone", lambda: play.control_bar() is None)
-        play.wait_until(
-            "that Pilot's ink and card are gone",
-            lambda: not play.windows_called(_PILOT_WINDOW),
-        )
+        play.wait_until("that Pilot's bar is gone", lambda: not self.is_on())
+        self._see_nothing_left()
         play.wait_until(
             "that Skydive's session has ended", lambda: self.session().state == "ended"
         )
         ended = self.session().ended_by
         play.check(f"an end by {ended_by}, not {ended}", passed=ended == ended_by)
 
-    def _picture_size(self) -> tuple[int, int]:
-        width, height = self._screen
-        longest = max(width, height)
-        edges = (edge * _LONGEST_PICTURE_EDGE // longest for edge in (width, height))
-        fitted_width, fitted_height = (edge // 2 * 2 for edge in edges)
-        return fitted_width, fitted_height
+    @abc.abstractmethod
+    def _picture_size(self) -> tuple[int, int]: ...
 
-    def _in_picture(self, point: device_domain.Point) -> orders.Spot:
+    def in_picture(self, point: device_domain.Point) -> orders.Spot:
+        """Say where Skydive sees this point of the screen."""
         width, height = self._screen
         picture_width, picture_height = self._picture_size()
         return point.x * picture_width // width, point.y * picture_height // height

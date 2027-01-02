@@ -19,6 +19,16 @@ def seen(*times: int | None, size: pictures.Size = PROMISED) -> pictures.Picture
     return all_seen
 
 
+def test_should_keep_the_first_picture_beside_the_latest() -> None:
+    first, second, third = NoImage(), NoImage(), NoImage()
+    all_seen = pictures.Pictures(PROMISED)
+    for image in (first, second, third):
+        all_seen.add(pictures.Picture(0.0, PROMISED, 9_000, None), image)
+
+    assert all_seen.first_image is first
+    assert all_seen.latest_image is third
+
+
 def test_should_count_pictures_that_were_not_taken_later_than_the_one_before() -> None:
     all_seen = seen(None, 1_000, 1_200, 1_200, 1_100, 1_300)
 

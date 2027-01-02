@@ -1,6 +1,7 @@
-// Runs inside the VM. Clicks, or drags from one point to another.
+// Runs inside the VM. Moves the pointer, clicks, or drags from one point to another.
+//   move <x> <y> <to x> <to y>
 //   click <x> <y> <left|right> <times>
-//   drag <x> <y> <to x> <to y> <seconds>
+//   drag <x> <y> <to x> <to y> <seconds> [seconds of rest before it lets go]
 ObjC.import('CoreGraphics');
 ObjC.bindFunction('CGPreflightPostEventAccess', ['bool', []]);
 
@@ -12,6 +13,7 @@ const BUTTONS = {
   left: { number: 0, down: 1, up: 2 },
   right: { number: 1, down: 3, up: 4 },
 };
+const MOVE_STEPS = 20;
 const MOVED = 5;
 const LEFT_DRAGGED = 6;
 const CLICK_COUNT_FIELD = 1;
@@ -37,6 +39,20 @@ function pointOnDisplay(x, y) {
   throw new Error(`(${x}, ${y}) is outside the display of ${width}x${height} points`);
 }
 
+function move([fromX, fromY, toX, toY]) {
+  const from = pointOnDisplay(fromX, fromY);
+  const to = pointOnDisplay(toX, toY);
+  for (let step = 0; step <= MOVE_STEPS; step++) {
+    const progress = step / MOVE_STEPS;
+    const point = {
+      x: from.x + (to.x - from.x) * progress,
+      y: from.y + (to.y - from.y) * progress,
+    };
+    post(MOVED, point, 0);
+    delay(STEP_SECONDS);
+  }
+}
+
 function click([x, y, buttonName, times]) {
   const point = pointOnDisplay(x, y);
   const button = BUTTONS[buttonName];
@@ -50,7 +66,7 @@ function click([x, y, buttonName, times]) {
   }
 }
 
-function drag([fromX, fromY, toX, toY, seconds]) {
+function drag([fromX, fromY, toX, toY, seconds, rest = 0]) {
   const from = pointOnDisplay(fromX, fromY);
   const to = pointOnDisplay(toX, toY);
   const steps = Math.max(1, Math.round(Number(seconds) / STEP_SECONDS));
@@ -74,6 +90,7 @@ function drag([fromX, fromY, toX, toY, seconds]) {
     const dueIn = startedAt / 1000 + PAUSE_SECONDS * 2 + step * STEP_SECONDS - Date.now() / 1000;
     if (dueIn > 0) delay(dueIn);
   }
+  delay(Number(rest));
   post(BUTTONS.left.up, to, 0, { [CLICK_COUNT_FIELD]: 1 });
 }
 
@@ -87,6 +104,6 @@ function requireVm() {
 function run([action, ...options]) {
   requireVm();
   if (!$.CGPreflightPostEventAccess()) throw new Error('macOS does not allow input from here');
-  ({ click, drag })[action](options);
+  ({ click, drag, move })[action](options);
   delay(LAST_PAUSE_SECONDS);
 }

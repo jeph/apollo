@@ -157,6 +157,9 @@ class FakeSkydiveClient:
     def sessions(self) -> tuple[skydive_domain.Session, ...]:
         return (skydive_session("rtc_1"), skydive_session("rtc_2"))
 
+    def first_picture(self, session_id: str) -> bytes:
+        return f"first PNG {session_id}".encode()
+
     def latest_picture(self, session_id: str) -> bytes:
         return f"PNG {session_id}".encode()
 

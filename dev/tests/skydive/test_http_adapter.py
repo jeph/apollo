@@ -65,7 +65,9 @@ class TestHttpFakeSkydiveClient:
             if request.content:
                 sent.append(json.loads(request.content))
             if request.url.path.endswith("/rtc_1/pictures/latest.png"):
-                return httpx.Response(200, content=b"PNG")
+                return httpx.Response(200, content=b"latest PNG")
+            if request.url.path.endswith("/rtc_1/pictures/first.png"):
+                return httpx.Response(200, content=b"first PNG")
             answer = ANSWERS[(request.method, request.url.path)]
             return httpx.Response(200, json=answer)
 
@@ -76,7 +78,8 @@ class TestHttpFakeSkydiveClient:
             assert queued == voice_domain.QueueResult(1)
             assert client.cue() == domain.CueResult("rtc_1")
             assert client.reset() == voice_domain.ResetResult("reset")
-            assert client.latest_picture("rtc_1") == b"PNG"
+            assert client.first_picture("rtc_1") == b"first PNG"
+            assert client.latest_picture("rtc_1") == b"latest PNG"
             [session] = client.sessions()
 
         assert sent == [{"scripts": [{"steps": []}]}]

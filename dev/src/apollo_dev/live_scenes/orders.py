@@ -14,8 +14,10 @@ CUE: Step = {"do": "wait_for_cue"}
 DROP: Step = {"do": "drop"}
 RESULTS: Step = {"do": "wait_for_results"}
 PICTURE: Step = {"do": "wait_for_picture"}
+FIRST_PICTURE: Step = {"do": "wait_for_picture", "after": 0}
 
 CLICK: Command = {"type": "computer.click", "button": "left"}
+MIDDLE_CLICK: Command = {"type": "computer.click", "button": "middle"}
 RIGHT_CLICK: Command = {"type": "computer.click", "button": "right"}
 GRAB: Command = {"type": "computer.drag", "button": "left"}
 RELEASE: Command = {"type": "computer.release"}

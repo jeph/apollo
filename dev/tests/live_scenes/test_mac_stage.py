@@ -12,9 +12,12 @@ from apollo_dev.live_scenes import (
     app_preferences,
     domain,
     mac_stage,
+    practice_page,
     rehearsal,
 )
 from apollo_dev.llm import http_adapter as llm_http_adapter
+from apollo_dev.mac import domain as mac_domain
+from apollo_dev.skydive import http_adapter as skydive_http_adapter
 from apollo_dev.voice import http_adapter as voice_http_adapter
 
 if TYPE_CHECKING:
@@ -35,6 +38,29 @@ class FakeClock:
         self._seconds += seconds
 
 
+class FakeBrowser:
+    """Shows the practice page below its own bar, at half size."""
+
+    _TOP = 80
+    _SCALE = 0.5
+
+    def __init__(self, page: practice_page.PracticePage) -> None:
+        self._reports = f"http://127.0.0.1:{page.port}/reports"
+
+    def open(self, url: str) -> None:
+        httpx.post(self._reports, json={"what": "opened", "path": url})
+
+    def click(self, point: device_domain.Point) -> None:
+        down = {
+            "what": "down",
+            "x": point.x / self._SCALE,
+            "y": (point.y - self._TOP) / self._SCALE,
+            "scale": self._SCALE * 2,
+            "boxes": {"first": [100, 200, 40, 20]},
+        }
+        httpx.post(self._reports, json=down)
+
+
 @dataclasses.dataclass
 class FakeMac:
     """A Mac that keeps preferences like macOS: a running app would undo changes."""
@@ -49,6 +75,11 @@ class FakeMac:
     seen_at_start: list[dict[str, app_preferences.Value]] = dataclasses.field(
         default_factory=list
     )
+    held: tuple[str, ...] = ()
+    window_changes: tuple[domain.WindowChange, ...] = ()
+    browser: FakeBrowser | None = None
+    taken: domain.Permission | None = None
+    has_other_password: bool = False
 
     def read_elements(self) -> tuple[device_domain.Element, ...]:
         return (_WINDOW,) if self.is_running else ()
@@ -60,9 +91,23 @@ class FakeMac:
         pass
 
     def click(self, point: device_domain.Point) -> None:
+        if self.browser is not None:
+            self.browser.click(point)
+
+    def move_pointer(
+        self, start: device_domain.Point, end: device_domain.Point
+    ) -> None:
         pass
 
     def drag(self, start: device_domain.Point, end: device_domain.Point) -> None:
+        pass
+
+    def drag_and_hold(
+        self,
+        start: device_domain.Point,
+        end: device_domain.Point,
+        held_seconds: float,
+    ) -> None:
         pass
 
     def screen_size(self) -> tuple[int, int]:
@@ -76,6 +121,9 @@ class FakeMac:
         pass
 
     def quit_app(self) -> None:
+        self.is_running = False
+
+    def crash_app(self) -> None:
         self.is_running = False
 
     def write_preferences(
@@ -105,10 +153,74 @@ class FakeMac:
     def set_offline(self, *, is_offline: bool) -> None:
         self.is_offline = is_offline
 
-    def allow_microphone(self) -> None:
-        pass
+    def grant_permissions(self) -> None:
+        self.taken = None
 
     def forget_microphone_answer(self) -> None:
+        pass
+
+    def read_screen(self) -> mac_domain.Screen:
+        return mac_domain.Screen(None, ())
+
+    def read_app(self, bundle_id: str) -> tuple[device_domain.Element, ...]:
+        del bundle_id
+        return ()
+
+    def open_page(self, url: str) -> None:
+        assert self.browser is not None
+        self.browser.open(url)
+
+    def fill_screen_with_page(self) -> None:
+        pass
+
+    def keeps_display_on(self) -> bool:
+        return False
+
+    def held_input(self) -> tuple[str, ...]:
+        return self.held
+
+    def choose_keyboard(self, layout: str) -> None:
+        pass
+
+    def watch_windows(self) -> None:
+        pass
+
+    def watched_windows(self) -> tuple[domain.WindowChange, ...]:
+        return self.window_changes
+
+    def cover_screen(self) -> None:
+        pass
+
+    def resize_screen(self) -> None:
+        pass
+
+    def undo_screen(self) -> None:
+        pass
+
+    def lock(self) -> None:
+        pass
+
+    def is_locked(self) -> bool:
+        return False
+
+    def turn_display_off(self) -> None:
+        pass
+
+    def start_screen_saver(self) -> None:
+        pass
+
+    def unlock(self) -> None:
+        if self.has_other_password:
+            msg = "The password is wrong."
+            raise mac_domain.MacError(msg)
+
+    def take_permission(self, permission: domain.Permission) -> None:
+        self.taken = permission
+
+    def release_input(self) -> None:
+        self.held = ()
+
+    def close_apps(self) -> None:
         pass
 
     def read_question(self) -> tuple[device_domain.Element, ...]:
@@ -133,6 +245,7 @@ def _play(
     folder: pathlib.Path,
     play: Callable[[mac_stage.MacStage], None],
     stack: FakeStack | None = None,
+    page: practice_page.PracticePage | None = None,
 ) -> list[domain.Result]:
     def answer(request: httpx.Request) -> httpx.Response:
         if stack is not None and not stack.is_up:
@@ -144,6 +257,8 @@ def _play(
     http = httpx.Client(transport=httpx.MockTransport(answer))
     ports = mac_stage.Ports(
         driver=mac,
+        skydive=skydive_http_adapter.HttpFakeSkydiveClient("http://voice", http),
+        page=page or practice_page.PracticePage(),
         voice=voice_http_adapter.HttpFakeVoiceClient("http://voice", http),
         llm=llm_http_adapter.HttpFakeLlmClient("http://llm", http),
         hermes=FakeHermes(),
@@ -190,13 +305,30 @@ def test_should_leave_the_vm_as_it_was_even_if_the_stack_is_gone(
         play.hum()
         play.choose_microphone(mac_stage.OTHER_MICROPHONE)
         play.set_offline(is_offline=True)
+        mac.held = ("left button",)
         stack.is_up = False
 
     with pytest.raises(fakes_domain.TransportError):
         _play(mac, tmp_path, change_the_vm, stack)
 
-    left = (mac.hums_into, mac.microphone, mac.is_offline)
-    assert left == (None, mac_stage.MICROPHONE, False)
+    left = (mac.hums_into, mac.microphone, mac.is_offline, mac.held)
+    assert left == (None, mac_stage.MICROPHONE, False, ())
+
+
+def test_should_tidy_up_the_rest_of_the_vm_if_one_part_of_it_fails(
+    tmp_path: pathlib.Path,
+) -> None:
+    mac = FakeMac()
+
+    def change_the_vm(play: mac_stage.MacStage) -> None:
+        play.set_offline(is_offline=True)
+        play.take_permission("PostEvent")
+        mac.has_other_password = True
+
+    with pytest.raises(mac_domain.MacError, match="password"):
+        _play(mac, tmp_path, change_the_vm)
+
+    assert (mac.is_offline, mac.taken) == (False, None)
 
 
 def test_should_count_only_news_from_during_the_scene(tmp_path: pathlib.Path) -> None:
@@ -211,3 +343,58 @@ def test_should_count_only_news_from_during_the_scene(tmp_path: pathlib.Path) ->
     _play(mac, tmp_path, get_news)
 
     assert counts == [0, 1]
+
+
+def test_should_say_since_when_a_window_is_there(tmp_path: pathlib.Path) -> None:
+    banner = domain.Frame(320, -4, 384, 120)
+    sheet = domain.Frame(152, 30, 720, 738)
+    mac = FakeMac(
+        window_changes=(
+            domain.WindowChange(100, (banner,)),
+            domain.WindowChange(200, (sheet,)),
+            domain.WindowChange(300, (sheet, banner)),
+            domain.WindowChange(400, (banner,)),
+        )
+    )
+    times: list[int] = []
+
+    _play(mac, tmp_path, lambda play: times.append(play.shown_since(banner)))
+
+    assert times == [300]
+
+
+def test_should_fail_a_scene_after_which_something_is_still_held(
+    tmp_path: pathlib.Path,
+) -> None:
+    mac = FakeMac()
+
+    def hold(play: mac_stage.MacStage) -> None:
+        mac.held = ("shift",)
+        play.see_nothing_held()
+
+    [result] = _play(mac, tmp_path, hold)
+
+    assert result.outcome == "failed"
+
+
+def test_should_find_the_page_in_the_picture_that_skydive_sees(
+    tmp_path: pathlib.Path,
+) -> None:
+    spots: list[object] = []
+
+    with practice_page.PracticePage(
+        practice_page.Host("127.0.0.1", "127.0.0.1")
+    ) as page:
+
+        def look(play: mac_stage.MacStage) -> None:
+            pilot = play.pilot().open_page()
+            spots.extend((pilot.point("first"), pilot.pixel("first")))
+            spots.append(pilot.spot("first"))
+
+        _play(FakeMac(browser=FakeBrowser(page)), tmp_path, look, page=page)
+
+    assert spots == [
+        device_domain.Point(60, 185),
+        device_domain.Point(120, 370),
+        (120, 370),
+    ]

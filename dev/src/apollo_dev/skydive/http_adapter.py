@@ -40,6 +40,12 @@ class HttpFakeSkydiveClient:
         response = self._http.request("GET", f"{_CONTROL}/sessions")
         return schemas.parse_sessions_response(response.text)
 
+    def first_picture(self, session_id: str) -> bytes:
+        return self._picture(session_id, "first")
+
     def latest_picture(self, session_id: str) -> bytes:
-        path = f"{_CONTROL}/sessions/{session_id}/pictures/latest.png"
+        return self._picture(session_id, "latest")
+
+    def _picture(self, session_id: str, which: str) -> bytes:
+        path = f"{_CONTROL}/sessions/{session_id}/pictures/{which}.png"
         return self._http.request("GET", path).content

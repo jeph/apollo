@@ -13,8 +13,9 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping
 
-    from apollo_dev.live_scenes import app_preferences
+    from apollo_dev.live_scenes import app_preferences, cockpit, practice_page
     from apollo_dev.llm import domain as llm_domain
+    from apollo_dev.skydive import domain as skydive_domain
 
 BUBBLE = "Apollo Live"
 # A Mac doesn't tell assistive technology the hint in an empty text field.
@@ -28,6 +29,8 @@ _CHAT_TITLE = "Fake LLM"
 @dataclasses.dataclass(frozen=True)
 class Ports:
     voice: voice_domain.FakeVoiceClient
+    skydive: skydive_domain.FakeSkydiveClient
+    page: practice_page.PracticePage
     llm: llm_domain.FakeLlmClient
     hermes: domain.Hermes
     clock: device_domain.Clock
@@ -38,6 +41,8 @@ class SharedStage(abc.ABC):
 
     def __init__(self, ports: Ports, name: str, folder: pathlib.Path) -> None:
         self._voice = ports.voice
+        self.skydive = ports.skydive
+        self.page = ports.page
         self._llm = ports.llm
         self._hermes = ports.hermes
         self._clock = ports.clock
@@ -88,6 +93,12 @@ class SharedStage(abc.ABC):
 
     @abc.abstractmethod
     def allow_microphone_when_asked(self, picture: str) -> None: ...
+
+    @abc.abstractmethod
+    def pilot(self) -> cockpit.Cockpit: ...
+
+    @abc.abstractmethod
+    def screen_size(self) -> tuple[int, int]: ...
 
     def open_card(self) -> None:
         self.call_assistant()
@@ -272,8 +283,18 @@ class SharedStage(abc.ABC):
         self.take_picture(what)
 
     def take_picture(self, what: str) -> pathlib.Path:
-        path = self._folder / f"{self._name}-{len(self.pictures) + 1}-{what}.png"
+        path = self._next_picture(what)
         self._save_picture(path)
+        return path
+
+    def keep_picture(self, what: str, png: bytes) -> pathlib.Path:
+        """Put a picture that somebody else took beside the others."""
+        path = self._next_picture(what)
+        path.write_bytes(png)
+        return path
+
+    def _next_picture(self, what: str) -> pathlib.Path:
+        path = self._folder / f"{self._name}-{len(self.pictures) + 1}-{what}.png"
         self.pictures.append(path.name)
         return path
 
@@ -307,8 +328,11 @@ class SharedStage(abc.ABC):
         ]
 
     def describe_page(self) -> list[str]:
-        """Say what only this platform's scenes look at."""
-        return []
+        lines = [str(report) for report in self.page.reports()]
+        for session in self.skydive.sessions():
+            lines.append(f"The Pilot session is {session.state} ({session.ended_by}).")
+            lines += map(str, (*session.commands, *session.tools))
+        return lines
 
     def _tap_newest_chat(self) -> None:
         self.touch(min(self._see_all(_CHAT_TITLE), key=_height).center)

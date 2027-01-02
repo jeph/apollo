@@ -11,7 +11,7 @@ folder=/tmp/apollo-dev-$(shasum <<< "$source" | cut -c1-16)
 if [[ ! -x $folder/$name ]]; then
   mkdir -p "$folder"
   printf '%s' "$source" > "$folder/$name.swift"
-  swiftc -O -o "$folder/$name.partial" "$folder/$name.swift"
+  swiftc -O -swift-version 6 -o "$folder/$name.partial" "$folder/$name.swift"
   mv "$folder/$name.partial" "$folder/$name"
 fi
 exec "$folder/$name" "$@"

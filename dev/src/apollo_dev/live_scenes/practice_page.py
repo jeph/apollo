@@ -1,10 +1,12 @@
 """A web page that tells what was done to it, for scenes that use the device.
 
 `uiautomator` would do that too, but it switches mobile control off each time.
+`/computer` has more on it, for a mouse and a keyboard.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import http
 import http.server
 import importlib.resources
@@ -18,15 +20,26 @@ if TYPE_CHECKING:
 
 type Report = Mapping[str, Any]
 
-_HOST_SEEN_FROM_EMULATOR = "10.0.2.2"
 _REPORTS = "/reports"
 
 
+@dataclasses.dataclass(frozen=True)
+class Host:
+    """Where this computer serves the page, and what the device calls that place."""
+
+    address: str
+    seen_as: str
+
+
+FOR_EMULATOR = Host("127.0.0.1", "10.0.2.2")
+
+
 class PracticePage:
-    def __init__(self) -> None:
+    def __init__(self, host: Host = FOR_EMULATOR) -> None:
+        self._host = host
         self._reports: list[Report] = []
         self._server = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", 0), _handler(self._reports)
+            (host.address, 0), _handler(self._reports)
         )
 
     def __enter__(self) -> Self:
@@ -48,7 +61,7 @@ class PracticePage:
 
     @property
     def url(self) -> str:
-        return f"http://{_HOST_SEEN_FROM_EMULATOR}:{self.port}"
+        return f"http://{self._host.seen_as}:{self.port}"
 
     def reports(self) -> tuple[Report, ...]:
         return tuple(self._reports)

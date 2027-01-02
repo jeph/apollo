@@ -35,6 +35,7 @@ class Pictures:
     def __init__(self, promised: Size) -> None:
         self.promised = promised
         self.seen: list[Picture] = []
+        self.first_image: Image | None = None
         self.latest_image: Image | None = None
         self.out_of_order = 0
         self._last_taken_ntp_ms = 0
@@ -73,6 +74,7 @@ class Pictures:
 
     def add(self, picture: Picture, image: Image) -> None:
         self.seen.append(picture)
+        self.first_image = self.first_image or image
         self.latest_image = image
         if picture.taken_ntp_ms is None:
             return

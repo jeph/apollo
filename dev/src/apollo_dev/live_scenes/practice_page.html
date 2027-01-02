@@ -41,6 +41,21 @@
         user-select: none;
         width: 100%;
       }
+      #secret[hidden] {
+        display: none;
+      }
+      .computer #secret,
+      .computer #row {
+        left: 64%;
+        position: absolute;
+        width: 20%;
+      }
+      .computer #secret {
+        top: 220px;
+      }
+      .computer #row {
+        top: 296px;
+      }
     </style>
   </head>
   <body>
@@ -51,6 +66,13 @@
       <input id="name" aria-label="Name" autocomplete="off" enterkeyhint="done" />
     </form>
     <div id="field">Drag here</div>
+    <input
+      id="secret"
+      type="password"
+      aria-label="Secret"
+      autocomplete="current-password"
+      hidden
+    />
     <div id="row"><div>Scroll this row sideways</div></div>
     <script>
       let last = Promise.resolve();
@@ -97,6 +119,41 @@
         event.preventDefault();
         report("entered", { text: name.value });
       });
+      const addMouseAndKeyboard = () => {
+        const field = document.getElementById("field");
+        const secret = document.getElementById("secret");
+        const held = (event) =>
+          ["Alt", "Control", "Meta", "Shift"].filter((key) =>
+            event.getModifierState(key),
+          );
+        let steps = 0;
+        document.body.className = "computer";
+        secret.hidden = false;
+        addEventListener("pointerdown", (event) => {
+          steps = 0;
+          report("pressed", {
+            on: event.target.id,
+            button: event.button,
+            held: held(event),
+            at: Date.now(),
+          });
+        });
+        addEventListener("pointerup", (event) =>
+          report("let go", { on: event.target.id, button: event.button }),
+        );
+        field.addEventListener("pointermove", (event) => {
+          steps += event.buttons;
+        });
+        field.addEventListener("pointerup", () => report("moved", { steps }));
+        addEventListener("dblclick", (event) =>
+          report("double click", { on: event.target.id }),
+        );
+        addEventListener("keydown", (event) =>
+          report("key", { key: event.key, held: held(event) }),
+        );
+        secret.addEventListener("input", () => report("secret", { text: secret.value }));
+      };
+      if (location.pathname === "/computer") addMouseAndKeyboard();
       report("opened", { path: location.pathname });
     </script>
   </body>

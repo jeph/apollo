@@ -274,20 +274,28 @@ class CliApp:
 
     def _play_on_mac(self, command: parser.LiveRunCommand, vm: str) -> int:
         task_id = command.task_id
-        ports = mac_stage.Ports(
-            voice=self._voice_factory(self._stack.resolve_url(task_id, "fake-voice")),
-            llm=self._llm_factory(self._stack.resolve_url(task_id, "fake-llm")),
-            hermes=hermes_adapter.StackHermes(self._stack, task_id),
-            clock=clock_adapter.SystemClock(),
-            driver=scene_driver.VmSceneDriver(
-                vm,
-                tart_guest_adapter.TartGuest(_TART, _mac_files()),
-                tart_guest_adapter.GuestScripts(_TART),
-            ),
-        )
-        return live_scenes.play_on_mac(
-            ports, _host_load, command.options, self._streams.stdout
-        )
+        voice_url = self._stack.resolve_url(task_id, "fake-voice")
+        clock = clock_adapter.SystemClock()
+        seen_from_vm = bridge_adapter.HOST_SEEN_FROM_VM
+        host = practice_page.Host(seen_from_vm, seen_from_vm)
+        with practice_page.PracticePage(host) as page:
+            ports = mac_stage.Ports(
+                voice=self._voice_factory(voice_url),
+                skydive=self._skydive_factory(voice_url),
+                page=page,
+                llm=self._llm_factory(self._stack.resolve_url(task_id, "fake-llm")),
+                hermes=hermes_adapter.StackHermes(self._stack, task_id),
+                clock=clock,
+                driver=scene_driver.VmSceneDriver(
+                    vm,
+                    tart_guest_adapter.TartGuest(_TART, _mac_files()),
+                    tart_guest_adapter.GuestScripts(_TART),
+                    clock,
+                ),
+            )
+            return live_scenes.play_on_mac(
+                ports, _host_load, command.options, self._streams.stdout
+            )
 
     def _measure_pip(self, command: parser.PipCostCommand) -> int:
         # Its trace processor would slow down every other command.
