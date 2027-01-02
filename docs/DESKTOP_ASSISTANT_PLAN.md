@@ -326,7 +326,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 
 - [ ] **45. `pip/drawing` — Hand a frame to Flutter** `[K]`
   On desktop, the shared code writes its drawing steps into memory that Dart reads, and reuses it for every frame.
-- [ ] **46. `pip/drawing` — Draw the steps in Flutter** `[M]`
+- [x] **46. `pip/drawing` — Draw the steps in Flutter** `[M]`
   One Flutter painter for Mac and Windows. It knows the steps, not Pip.
 - [ ] **47. `pip/drawing` — Keep the picture of a hat** `[M]`
   Hats are only drawn again when they turn or sway. Measure a frame with the slowest hat. A second engine without a window compiles new hats, because macOS keeps the result for the whole app. Task 42 saw the main engine wait 34 ms instead of 2.6 s. Start it once, and measure its memory.
