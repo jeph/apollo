@@ -21,6 +21,7 @@ _BUSY_SECONDS = _BUSY_MS // 1000
 _RESTED_MS = 700
 _SLOW_DRAG_SECONDS = 2
 _DRAG_STEPS = 5
+_STROKE_MOVES = 16
 _INKED_PIXELS = 300
 _COMPOSER_HEIGHT = 80
 _SHEET_SHARE = 0.02
@@ -268,6 +269,32 @@ def _dragging(play: mac_stage.MacStage) -> None:
     play.check(f"a rest first, not {drag['ms']} ms", passed=drag["ms"] >= _RESTED_MS)
     steps = pilot.wait_for_report("moved")["steps"]
     play.check(f"a drag in steps, not {steps}", passed=steps >= _DRAG_STEPS)
+    play.see_nothing_held()
+
+
+@domain.mac_scene(
+    "mac-pilot-stroke",
+    "Many short moves that Skydive sends one by one, but all at once, are one stroke",
+)
+def _stroking(play: mac_stage.MacStage) -> None:
+    pilot = play.pilot().open_page()
+    stops = [0.1 + 0.8 * stop / _STROKE_MOVES for stop in range(_STROKE_MOVES + 1)]
+    places = [("field", stop, 0.45 + 0.1 * (at % 2)) for at, stop in enumerate(stops)]
+    first, *middle, last = [orders.move(pilot.spot(*place)) for place in places]
+    pilot.start(
+        orders.order(first, orders.GRAB),
+        *map(orders.order, middle),
+        orders.order(last, orders.RELEASE),
+    )
+    moves = [cockpit.MOVED] * _STROKE_MOVES
+    pilot.see_results(
+        cockpit.MOVED, ("drag", cockpit.DONE), *moves, ("release", cockpit.DONE)
+    )
+    pilot.wait_for_drag(pilot.on_page(*places[0]), pilot.on_page(*places[-1]))
+    strokes = len(pilot.reports("pressed"))
+    play.check(f"one stroke, not {strokes}", passed=strokes == 1)
+    keys = [report["key"] for report in pilot.reports("key")]
+    play.check(f"no key, not {keys}", passed=not keys)
     play.see_nothing_held()
 
 
@@ -956,6 +983,7 @@ CHAPTER = domain.Chapter(
         _without_the_sheet,
         _clicking,
         _dragging,
+        _stroking,
         _scrolling_back,
         _pressing_keys,
         _typing_on_a_german_keyboard,
