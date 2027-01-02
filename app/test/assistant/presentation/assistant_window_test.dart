@@ -7,6 +7,7 @@ import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/assistant/presentation/assistant_window.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -182,6 +183,127 @@ void main() {
       await settle(tester);
       expect(clickable, resting);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    group('with a mouse', () {
+      final computers = TargetPlatformVariant.only(TargetPlatform.macOS);
+      final composer = find.byKey(const ValueKey('chat-composer-input'));
+      final newChat = find.byKey(const ValueKey('assistant-row-new'));
+      final target = find.byKey(const ValueKey('assistant-row-remove'));
+
+      bool isTyping(WidgetTester tester) => tester
+          .state<EditableTextState>(
+            find.descendant(of: composer, matching: find.byType(EditableText)),
+          )
+          .widget
+          .focusNode
+          .hasFocus;
+
+      Future<TestGesture> lift(WidgetTester tester) async {
+        final mouse = await tester.startGesture(
+          tester.getCenter(newChat),
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.moveBy(const Offset(0, 40));
+        await tester.pump();
+        return mouse;
+      }
+
+      testWidgets('should show the X above the Dock', (tester) async {
+        await open(tester);
+
+        final mouse = await lift(tester);
+        expect(tester.getBottomLeft(target).dy, lessThan(900 - 80));
+        await mouse.moveTo(tester.getCenter(target));
+        await settle(tester);
+        await mouse.up();
+        await settle(tester);
+
+        expect(platform.dismissals, 1);
+      }, variant: computers);
+
+      testWidgets('should put back what is held on the X when the sheet goes', (
+        tester,
+      ) async {
+        await open(tester);
+        final mouse = await lift(tester);
+        await mouse.moveTo(tester.getCenter(target));
+        await settle(tester);
+
+        platform.emit(const AssistantClosed());
+        await settle(tester);
+        await mouse.up();
+        await settle(tester);
+
+        expect(platform.dismissals, 0);
+      }, variant: computers);
+
+      testWidgets('should close with Esc while it shows the name of a button', (
+        tester,
+      ) async {
+        await open(tester);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(newChat));
+        await settle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+
+        expect(platform.closes, 1);
+        await settle(tester);
+      }, variant: computers);
+
+      testWidgets('should keep the text field ready after a drag or a click '
+          'beside it', (tester) async {
+        await open(tester);
+        expect(isTyping(tester), isTrue);
+
+        final mouse = await lift(tester);
+        await mouse.up();
+        await settle(tester);
+        expect(isTyping(tester), isTrue);
+
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byType(AssistantSheet),
+                matching: find.text('New chat'),
+              )
+              .last,
+          kind: PointerDeviceKind.mouse,
+        );
+        await settle(tester);
+        expect(isTyping(tester), isTrue);
+      }, variant: computers);
+
+      for (final (name, kind) in const [
+        ('a mouse', PointerDeviceKind.mouse),
+        ('two fingers on a trackpad', PointerDeviceKind.trackpad),
+      ]) {
+        testWidgets('should stay where it is when $name drags it down', (
+          tester,
+        ) async {
+          await open(tester);
+          final resting = clickable;
+          final title = tester.getCenter(find.text('New chat'));
+
+          if (kind == PointerDeviceKind.mouse) {
+            final mouse = await tester.startGesture(title, kind: kind);
+            await mouse.moveBy(const Offset(0, 300));
+            await mouse.up();
+          } else {
+            await tester.trackpadFling(
+              find.text('New chat'),
+              const Offset(0, 300),
+              1000,
+            );
+          }
+          await settle(tester);
+
+          expect(clickable, resting);
+          expect(platform.closes, 0);
+        }, variant: computers);
+      }
+    });
 
     testWidgets('should close with Esc', (tester) async {
       await open(tester);

@@ -2,6 +2,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/call_side.dart';
+import 'package:apollo/shared/hover_label.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A button of the call. Android draws the same ones beside its own bubble.
@@ -34,15 +35,20 @@ class const AssistantCallButton({
       label: label,
       child: SizedBox.square(
         dimension: size,
-        child: Material(
-          color: isOn ? colors.accent : colors.bg,
-          shape: CircleBorder(
-            side: isOn ? BorderSide.none : BorderSide(color: colors.ink2),
-          ),
-          child: ApolloInkWell(
-            onTap: onTap,
-            customBorder: const CircleBorder(),
-            child: ExcludeSemantics(child: Icon(_icon, size: 24, color: color)),
+        child: HoverLabel(
+          label: label,
+          child: Material(
+            color: isOn ? colors.accent : colors.bg,
+            shape: CircleBorder(
+              side: isOn ? BorderSide.none : BorderSide(color: colors.ink2),
+            ),
+            child: ApolloInkWell(
+              onTap: onTap,
+              customBorder: const CircleBorder(),
+              child: ExcludeSemantics(
+                child: Icon(_icon, size: 24, color: color),
+              ),
+            ),
           ),
         ),
       ),

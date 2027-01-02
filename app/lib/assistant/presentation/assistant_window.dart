@@ -15,6 +15,7 @@ import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:apollo/shared/window_cover.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The sheet in a window of its own, over other apps.
@@ -57,6 +58,29 @@ class _AssistantWindowState()
   }
 
   @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_passOnEscape);
+  }
+
+  /// Flutter uses up an Esc for the label under the mouse.
+  KeyEventResult _passOnEscape(KeyEvent event) {
+    final focused = FocusManager.instance.primaryFocus;
+    final focusedContext = focused?.context;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        focusedContext == null ||
+        View.maybeOf(focusedContext) != View.of(context) ||
+        !Tooltip.dismissAllToolTips()) {
+      return KeyEventResult.ignored;
+    }
+    for (final node in [focused!, ...focused.ancestors]) {
+      if (node.onKeyEvent?.call(node, event) == KeyEventResult.handled) break;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
   void deactivate() {
     _cover.removeListener(_reportClickable);
     super.deactivate();
@@ -64,6 +88,7 @@ class _AssistantWindowState()
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_passOnEscape);
     _cover.dispose();
     super.dispose();
   }
@@ -97,7 +122,11 @@ class _AssistantWindowState()
           data: _withInsets(MediaQuery.of(context)),
           child: WindowCoverScope(
             cover: _cover,
-            child: FileDragScope(drags: widget.fileDrags, child: child!),
+            child: FileDragScope(
+              drags: widget.fileDrags,
+              // A click beside the text field doesn't stop the typing.
+              child: TextFieldTapRegion(child: child),
+            ),
           ),
         ),
         home: ListenableBuilder(
@@ -143,6 +172,7 @@ class _AssistantWindowState()
           isLeaving: chat == null,
           onLeft: widget.onLeft,
           bubble: widget.bubble,
+          fillsScreen: false,
         ),
       ],
     );

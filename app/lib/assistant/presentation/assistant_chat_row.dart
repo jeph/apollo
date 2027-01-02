@@ -9,7 +9,9 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/conversation_avatar.dart';
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/pointers.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -111,6 +113,12 @@ class const AssistantChatRow({
   /// Closes the assistant without leaving its bubble on the screen, which
   /// dropping the bubble or All chats on the X does.
   required final VoidCallback onDismiss,
+
+  /// Whether the view is the whole screen, and not a see-through window.
+  final bool fillsScreen = true,
+
+  /// Whether the sheet is on its way out, which ends a drag without a drop.
+  final bool isLeaving = false,
   super.key,
 }) extends StatefulWidget {
   static const height = 62.0;
@@ -155,6 +163,15 @@ class _AssistantChatRowState()
   String? get _openId => widget.place == AssistantPlace.chat
       ? widget.chat.activeConversationId
       : null;
+
+  @override
+  void didUpdateWidget(AssistantChatRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isLeaving || oldWidget.isLeaving) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _putBack();
+    });
+  }
 
   @override
   void dispose() {
@@ -225,6 +242,7 @@ class _AssistantChatRowState()
     final slot = circle.slot;
     if (_drag != null || slot == null) return;
     final view = View.of(context);
+    final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
     final center = _circleCenter(slot);
     _center.value = center;
     _pull.value = 0;
@@ -235,10 +253,11 @@ class _AssistantChatRowState()
         circle: circle,
         start: center,
         grip: center - _inOverlay(pointer),
-        keyboard: view.viewInsets.bottom / view.devicePixelRatio,
-        bottomInset:
-            math.max(view.viewInsets.bottom, view.viewPadding.bottom) /
-            view.devicePixelRatio,
+        keyboard: keyboard,
+        bottomInset: math.max(
+          keyboard,
+          MediaQuery.viewPaddingOf(Overlay.of(context).context).bottom,
+        ),
       );
     });
     _overlay.show();
@@ -248,7 +267,7 @@ class _AssistantChatRowState()
   void _move(_Circle circle, Offset pointer) {
     final drag = _held(circle);
     if (drag == null) return;
-    _center.value = _inOverlay(pointer) + drag.grip;
+    _center.value = _inSight(_inOverlay(pointer) + drag.grip);
     if (!drag.away &&
         (_center.value - drag.start).distance > AssistantRowCircle.size / 2) {
       setState(() => drag.away = true);
@@ -260,6 +279,17 @@ class _AssistantChatRowState()
     drag.onTarget = onTarget;
     if (onTarget) HapticFeedback.mediumImpact().ignore();
     _animate(_pull, onTarget ? 1 : 0);
+  }
+
+  /// A mouse can leave a window that ends before the screen does.
+  Offset _inSight(Offset center) {
+    if (widget.fillsScreen) return center;
+    const radius = AssistantRowCircle.size / 2;
+    final size = _overlayBox.size;
+    return Offset(
+      center.dx.clamp(radius, size.width - radius),
+      center.dy.clamp(radius, size.height - radius),
+    );
   }
 
   void _drop(_Circle circle) {
@@ -278,6 +308,14 @@ class _AssistantChatRowState()
     _animate(_settle, 1);
   }
 
+  void _putBack() {
+    final drag = _drag;
+    if (drag == null) return;
+    drag.onTarget = false;
+    _animate(_pull, 0);
+    _drop(drag.circle);
+  }
+
   _Drag? _held(_Circle circle) {
     final drag = _drag;
     if (drag == null || drag.removed || drag.home != null) return null;
@@ -287,6 +325,18 @@ class _AssistantChatRowState()
   void _finishDrag() {
     _overlay.hide();
     setState(() => _drag = null);
+  }
+
+  /// Most mice can only scroll up and down.
+  void _scrollWithWheel(PointerSignalEvent event) {
+    if (!isDesktop || event is! PointerScrollEvent) return;
+    final delta = event.scrollDelta.dy;
+    final position = _scroll.position;
+    if (delta == 0 || position.maxScrollExtent == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(
+      event,
+      (_) => position.pointerScroll(delta),
+    );
   }
 
   bool _isWorking(String id) =>
@@ -329,19 +379,22 @@ class _AssistantChatRowState()
     return GestureDetector(
       excludeFromSemantics: true,
       onTap: widget.onClose,
-      child: _buildCircles(
-        shown,
-        width,
-        allChats: _buildAllChats(
-          colors,
-          slot: shown.length + 1,
-          hasNews:
-              chat.inboxCards.any((card) => !card.isRead) ||
-              chat.conversations.any(
-                (other) =>
-                    !byId.containsKey(other.id) &&
-                    chat.isConversationUnread(other.id),
-              ),
+      child: Listener(
+        onPointerSignal: _scrollWithWheel,
+        child: _buildCircles(
+          shown,
+          width,
+          allChats: _buildAllChats(
+            colors,
+            slot: shown.length + 1,
+            hasNews:
+                chat.inboxCards.any((card) => !card.isRead) ||
+                chat.conversations.any(
+                  (other) =>
+                      !byId.containsKey(other.id) &&
+                      chat.isConversationUnread(other.id),
+                ),
+          ),
         ),
       ),
     );
@@ -578,6 +631,7 @@ class _AssistantChatRowState()
     onPointerCancel: (_) => _drop(circle),
     child: GestureDetector(
       excludeFromSemantics: true,
+      supportedDevices: fingers,
       dragStartBehavior: DragStartBehavior.down,
       onVerticalDragStart: (details) => _lift(circle, details.globalPosition),
       onVerticalDragUpdate: (details) => _move(circle, details.globalPosition),
@@ -585,9 +639,26 @@ class _AssistantChatRowState()
       onLongPressStart: (details) => _lift(circle, details.globalPosition),
       onLongPressMoveUpdate: (details) => _move(circle, details.globalPosition),
       onLongPressEnd: (_) => _drop(circle),
-      child: Opacity(
-        opacity: _drag?.circle.key == circle.key ? 0 : 1,
-        child: child,
+      child: RawGestureDetector(
+        excludeFromSemantics: true,
+        gestures: {
+          if (isDesktop)
+            MouseDragRecognizer:
+                GestureRecognizerFactoryWithHandlers<MouseDragRecognizer>(
+                  MouseDragRecognizer.new,
+                  (mouse) => mouse
+                    ..dragStartBehavior = DragStartBehavior.down
+                    ..onStart = ((details) =>
+                        _lift(circle, details.globalPosition))
+                    ..onUpdate = ((details) =>
+                        _move(circle, details.globalPosition))
+                    ..onEnd = ((_) => _drop(circle)),
+                ),
+        },
+        child: Opacity(
+          opacity: _drag?.circle.key == circle.key ? 0 : 1,
+          child: child,
+        ),
       ),
     ),
   );
@@ -678,22 +749,23 @@ class _AssistantChatRowState()
     final held = Offset.lerp(_center.value, target, pull)!;
     return Stack(
       children: [
-        Positioned.fill(
-          bottom: drag.keyboard,
-          child: Opacity(
-            opacity: reveal,
-            child: const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.6, 1],
-                  colors: [Color(0x0017102A), Color(0x8017102A)],
+        if (widget.fillsScreen)
+          Positioned.fill(
+            bottom: drag.keyboard,
+            child: Opacity(
+              opacity: reveal,
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.6, 1],
+                    colors: [Color(0x0017102A), Color(0x8017102A)],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         _centered(
           target,
           _targetSize,

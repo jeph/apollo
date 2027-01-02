@@ -4,7 +4,9 @@ import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/presentation/assistant_chat_row.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/chat/presentation/conversation_avatar.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -74,6 +76,7 @@ void main() {
     WidgetTester tester, {
     bool animations = true,
     double keyboard = 0,
+    bool fillsScreen = true,
   }) async {
     tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
     await tester.pumpWidget(
@@ -117,6 +120,7 @@ void main() {
                   opened.add('all');
                   setState(() => place = AssistantPlace.allChats);
                 },
+                fillsScreen: fillsScreen,
               ),
             ),
           ),
@@ -683,6 +687,142 @@ void main() {
         ..customAction(find.semantics.byLabel('All chats'), dismiss);
 
       expect(opened, ['dismiss', 'dismiss']);
+    });
+
+    group('with a mouse', () {
+      final computers = TargetPlatformVariant.only(TargetPlatform.macOS);
+
+      Future<TestGesture> press(WidgetTester tester, Finder target) =>
+          tester.startGesture(
+            tester.getCenter(target),
+            kind: PointerDeviceKind.mouse,
+          );
+
+      Future<void> turnWheel(
+        WidgetTester tester,
+        Finder target,
+        double distance,
+      ) async {
+        final wheel = TestPointer(1, PointerDeviceKind.mouse)
+          ..hover(tester.getCenter(target));
+        await tester.sendEventToBinding(wheel.scroll(Offset(0, distance)));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('should bring more chats into sight with the wheel', (
+        tester,
+      ) async {
+        await connectMany(tester, 8);
+        await show(tester);
+        expect(circle('7').hitTestable(), findsNothing);
+
+        await turnWheel(tester, circle('2'), 400);
+        expect(circle('7').hitTestable(), findsOneWidget);
+        expect(circle('0').hitTestable(), findsNothing);
+
+        await turnWheel(tester, circle('6'), -400);
+        expect(circle('0').hitTestable(), findsOneWidget);
+      }, variant: computers);
+
+      testWidgets('should scroll sideways on a trackpad, and not lift a chat '
+          'when the fingers go up or down', (tester) async {
+        await connectMany(tester, 8);
+        await show(tester);
+        Future<void> swipe(Offset distance) async {
+          await tester.trackpadFling(circle('3'), distance, 500);
+          expect(remove, findsNothing);
+          await tester.pumpAndSettle();
+        }
+
+        await swipe(const Offset(0, 200));
+        expect(closed, isEmpty);
+        expect(circle('7').hitTestable(), findsNothing);
+
+        await swipe(const Offset(-400, 0));
+        expect(circle('7').hitTestable(), findsOneWidget);
+      }, variant: computers);
+
+      for (final (name, direction) in const [
+        ('sideways', Offset(30, 0)),
+        ('up', Offset(0, -30)),
+        ('down', Offset(0, 30)),
+      ]) {
+        testWidgets('should lift a chat at once when dragged $name', (
+          tester,
+        ) async {
+          await connectMany(tester, 8);
+          await show(tester);
+
+          final mouse = await press(tester, circle('1'));
+          await mouse.moveBy(direction);
+          await tester.pump();
+          await mouse.moveTo(tester.getCenter(remove));
+          await tester.pump(const Duration(milliseconds: 200));
+          await mouse.up();
+          await tester.pumpAndSettle();
+
+          expect(closed, ['1']);
+          expect(opened, isEmpty);
+        }, variant: computers);
+      }
+
+      testWidgets(
+        'should open a chat although the hand shook or took its time',
+        (tester) async {
+          await connectMany(tester, 2);
+          await show(tester);
+
+          final mouse = await press(tester, circle('1'));
+          await mouse.moveBy(const Offset(2, 3));
+          await tester.pump(const Duration(seconds: 1));
+          expect(remove, findsNothing);
+          await mouse.up();
+          await settleLiveStreams(tester);
+
+          expect(opened, ['1']);
+        },
+        variant: computers,
+      );
+
+      testWidgets('should name the button that it points at', (tester) async {
+        await connectMany(tester, 2);
+        await show(tester);
+        expect(find.text('Chat 1'), findsNothing);
+
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        await mouse.moveTo(tester.getCenter(circle('1')));
+        await tester.pumpAndSettle();
+        expect(find.text('Chat 1'), findsOneWidget);
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pumpAndSettle();
+        expect(find.text('Chat 1'), findsNothing);
+      }, variant: computers);
+
+      testWidgets(
+        'should keep a chat in sight that is dragged out of a window',
+        (tester) async {
+          await connectMany(tester, 2);
+          await show(tester, fillsScreen: false);
+
+          final mouse = await press(tester, circle('1'));
+          await mouse.moveTo(const Offset(-500, -500));
+          await tester.pump(const Duration(milliseconds: 200));
+
+          final faces = find.byType(ConversationAvatar);
+          expect(
+            faces.evaluate().map(
+              (face) => tester.getCenter(find.byWidget(face.widget)),
+            ),
+            contains(within(distance: 2, from: const Offset(26, 26))),
+          );
+          await mouse.up();
+          await tester.pumpAndSettle();
+          expect(closed, isEmpty);
+        },
+        variant: computers,
+      );
     });
   });
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
+import 'package:apollo/shared/hover_label.dart';
 import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -88,12 +89,15 @@ class const AssistantRowCircle({
                 ),
               ),
             child,
-            Material(
-              type: MaterialType.transparency,
-              child: ApolloInkWell(
-                onTap: onTap,
-                customBorder: const CircleBorder(),
-                child: const SizedBox.expand(),
+            HoverLabel(
+              label: label,
+              child: Material(
+                type: MaterialType.transparency,
+                child: ApolloInkWell(
+                  onTap: onTap,
+                  customBorder: const CircleBorder(),
+                  child: const SizedBox.expand(),
+                ),
               ),
             ),
             Positioned(

@@ -30,6 +30,7 @@ import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/keyboard.dart';
+import 'package:apollo/shared/pointers.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,6 +48,9 @@ class const AssistantSheet({
 
   /// Null where the platform draws the bubble.
   final BubblePictures? bubble,
+
+  /// Whether the view is the whole screen, and not a see-through window.
+  final bool fillsScreen = true,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -500,6 +504,7 @@ class _AssistantSheetState()
     return GestureDetector(
       key: _moving,
       excludeFromSemantics: true,
+      supportedDevices: fingers,
       onVerticalDragUpdate: _followDrag,
       onVerticalDragEnd: _endDrag,
       child: Column(
@@ -535,6 +540,8 @@ class _AssistantSheetState()
                 onOpenAll: () => _controller.showPlace(AssistantPlace.allChats),
                 onClose: _close,
                 onDismiss: _dismiss,
+                fillsScreen: widget.fillsScreen,
+                isLeaving: widget.isLeaving,
               ),
             ),
           ConstrainedBox(
