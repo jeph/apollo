@@ -133,6 +133,20 @@ class PilotFingerTest {
     }
 
     @Test
+    fun shouldNotTurnANewGripIntoATapOnAnOldRelease() = runnerTest { runner ->
+        testScheduler.advanceTimeBy(100)
+        runner.drop(Miss.TAKEN_OVER)
+        testScheduler.advanceTimeBy(200)
+        runner.take(orders(SkydiveCommand.Grab, seenAt = 300))
+        runCurrent()
+        runner.take(orders(SkydiveCommand.Release, seenAt = 99))
+        runCurrent()
+
+        assertEquals(emptyList<String>(), phone.log)
+        assertEquals(listOf("0 Done", "0 Skipped(why=TAKEN_OVER)"), reports.log)
+    }
+
+    @Test
     fun shouldCancelANewGripInsteadOfDroppingItWhenAnOldReleaseArrives() = runnerTest { runner ->
         testScheduler.advanceTimeBy(100)
         runner.drop(Miss.TAKEN_OVER)
