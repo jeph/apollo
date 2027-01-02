@@ -505,7 +505,7 @@ Against the fake Skydive, until Task 115.
   By the name the user sees, from the sandbox, also in the system's language and without exact capitals. The same kinds of links as on Android.
 - [x] **106. `pilot/data` — Read the screen** `[M]`
   Recognizes the text in a picture of the screen, because the sandbox can't use Accessibility. Task 19 took about half a second, nearly without mistakes. It doesn't run in a VM, so the exact text needs a check on a real Mac with a saved picture. The first recognition after each update of macOS takes minutes, because macOS then compiles what it needs. So sharing the screen starts one in the background.
-- [ ] **107. `pilot/data` — Notice the user** `[M]`
+- [x] **107. `pilot/data` — Notice the user** `[M]`
   A click, a scroll, a key or a real movement of the mouse stops what Skydive is about to do. Its own input carries a mark and never counts as the user's. In password fields the keys are invisible, so the idle counters decide. Commands that Skydive had already sent are dropped too.
 - [x] **108. `pilot/data` — Share the screen** `[M]`
   Which display, and at most 16,384 blocks of 16 by 16 pixels. Explains both of macOS's questions before they appear. Says so when macOS refuses or the user stops sharing from the menu bar. Apollo's own windows are left out, except what Skydive has to see.
