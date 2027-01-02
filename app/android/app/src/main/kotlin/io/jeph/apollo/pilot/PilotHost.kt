@@ -131,6 +131,7 @@ private fun ApolloApplication.surroundings(presence: DevicePresence) = Surroundi
             else -> Freedom.NOTHING
         }
     },
+    sheetLeaves = { val _ = presence.sheetLeaves() },
     leaveApollo = { assistant.prompts?.leaveApp() == true },
     apollo = FloatingWindows(assistant)
 )

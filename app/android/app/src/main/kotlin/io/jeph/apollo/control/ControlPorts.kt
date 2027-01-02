@@ -74,6 +74,9 @@ internal interface DevicePresence {
 
     /** Returns whether Apollo's sheet is off the screen. */
     suspend fun hideSheet(): Boolean
+
+    /** Waits for it a little. Returns whether Apollo's sheet is off the screen. */
+    suspend fun sheetLeaves(): Boolean
 }
 
 internal class ControlPorts(

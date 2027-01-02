@@ -123,13 +123,27 @@ class DesktopPilotTest {
         take(now = 600, """{"event":"userActed","input":"scroll"}""")
         done.clear()
         orderClick(time = 100_500, now = 1_000)
-        tell("""{"type":"session.created"}""", now = 1_000)
-        assertEquals(emptyList(), done)
+        tell("""{"type":"session.created","info":"computer.commands"}""", now = 1_000)
+        assertEquals(listOf("passOn"), done)
 
         take(now = 1_200, """{"event":"clockShowed","time":101200}""")
 
         assertEquals(listOf("0 stale_input"), results)
-        assertContains(done, "passOn")
+    }
+
+    @Test
+    fun shouldNeverAskAQuestionWithdrawnWhileWaitingForTheClock() {
+        take(event = """{"event":"started"}""")
+        val seenAt = """"input_video_capture_ntp_ms":${NTP_AHEAD_MS + 100_500}"""
+        val question = """"op":"ready","command_id":"ask","command":$CONFIRM"""
+        tell("""{"type":"computer.commands","updates":[{$question,$seenAt}]}""")
+        order("""{"type":"confirm.cancel"}""", now = 100)
+
+        take(now = 200, """{"event":"clockShowed","time":100600}""")
+        take(now = 6_000)
+
+        assertEquals(listOf("ask review_cancelled", "0 succeeded"), results)
+        assertEquals(emptyList(), done.filter { it == "showQuestion" || it == "pressButton" })
     }
 
     @Test

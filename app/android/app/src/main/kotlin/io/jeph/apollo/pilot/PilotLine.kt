@@ -41,6 +41,9 @@ internal interface PilotLineListener {
 
     fun closed()
 
+    /** WebRTC has shown the clock that it dates pictures with. */
+    fun clockShowed()
+
     fun received(message: String)
 
     fun heard(level: Float)
@@ -95,7 +98,7 @@ internal class PilotLine(
         configuration.continualGatheringPolicy =
             PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         connection = requireNotNull(factory.createPeerConnection(configuration, Watcher()))
-        clockWatch = ClockWatch(connection, clock, main)
+        clockWatch = ClockWatch(connection, clock, main, listener::clockShowed)
         // Skydive expects them in this order.
         val _ = connection.addTransceiver(microphone, sending(RtpTransceiverDirection.SEND_RECV))
         sendScreen()

@@ -24,6 +24,15 @@ internal class ScreenFrames(
     private var screen: VideoFrame.TextureBuffer? = null
     private var painted: VideoFrame.Buffer? = null
     private var isOutdated = false
+    private var hasBegun = false
+
+    /** Nothing goes out before this. On any thread. */
+    fun begin() {
+        handler.post {
+            hasBegun = true
+            schedule()
+        }
+    }
 
     /** Skydive waits for the next picture. On any thread. */
     fun await() {
@@ -52,7 +61,7 @@ internal class ScreenFrames(
     }
 
     private fun schedule() {
-        if (screen == null) return
+        if (screen == null || !hasBegun) return
         handler.removeCallbacks(tick)
         val wait = times.dueAt - SystemClock.uptimeMillis()
         if (wait > 0) handler.postDelayed(tick, wait) else send()

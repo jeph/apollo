@@ -1,8 +1,5 @@
-package io.jeph.apollo.pilot.desktop
+package io.jeph.apollo.pilot
 
-import io.jeph.apollo.pilot.COMMANDS
-import io.jeph.apollo.pilot.PICTURE_TIME
-import io.jeph.apollo.pilot.TOOL_CALL
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -16,20 +13,24 @@ private const val LONGEST_WAIT_MS = 2_500L
 
 /**
  * Without the clock, nobody can tell whether Skydive decided on an old picture. And nothing can be
- * done as long as Apollo's own sheet is there. So Skydive's first orders wait for both, and
- * whatever comes after them. Then they go to [pass].
+ * done as long as Apollo's own sheet is there. The orders wait together, but the rest goes
+ * straight to [pass]. In particular, Dart needs session.created to close the sheet.
  */
-internal class FirstOrders(private val scope: CoroutineScope, private val pass: (String) -> Unit) {
+class FirstOrders(private val scope: CoroutineScope, private val pass: (String) -> Unit) {
     private val messages = ArrayDeque<String>()
     private var waiting: Job? = null
     private var isClockKnown = false
     private var isScreenFree = false
+    private var needsClock = false
 
     fun receive(message: String) {
+        if (isScreenFree && isClockKnown) return pass(message)
+        val dated = !isClockKnown && PICTURE_TIME in message
+        val canBegin = isScreenFree && messages.isEmpty() && !dated
+        if (canBegin || !isOrder(message)) return pass(message)
+        if (dated) needsClock = true
         messages += message
-        passWhatCanBegin()
-        if (messages.isEmpty() || waiting != null) return
-        waiting = scope.launch {
+        waiting = waiting ?: scope.launch {
             delay(LONGEST_WAIT_MS)
             isClockKnown = true
             isScreenFree = true
@@ -56,20 +57,21 @@ internal class FirstOrders(private val scope: CoroutineScope, private val pass: 
     }
 
     private fun passWhatCanBegin() {
-        while (messages.isNotEmpty() && !isTooEarly(messages.first())) {
-            pass(messages.removeFirst())
-        }
-        if (messages.isNotEmpty()) return
+        val ready = isScreenFree && (!needsClock || isClockKnown)
+        if (!ready && messages.isNotEmpty()) return
         waiting?.cancel()
         waiting = null
+        needsClock = false
+        while (messages.isNotEmpty()) pass(messages.removeFirst())
     }
-
-    private fun isTooEarly(message: String) =
-        (!isClockKnown && datesPicture(message)) || (!isScreenFree && isOrder(message))
 }
 
-/** Whether it says which picture Skydive decided on, by WebRTC's clock. */
-private fun datesPicture(message: String) = PICTURE_TIME in message
-
-/** Whether Skydive wants something done. */
-private fun isOrder(message: String) = COMMANDS in message || TOOL_CALL in message
+/** Only what Pilot does on the screen. In particular, session.created can mention the tools. */
+private fun isOrder(message: String): Boolean {
+    val event = eventObject(message) ?: return false
+    return when (event.text("type")) {
+        COMMANDS -> true
+        TOOL_CALL -> event.text("name") in PilotTools.NAMES
+        else -> false
+    }
+}

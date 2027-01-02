@@ -16,6 +16,9 @@ _BELOW_BARS = 300
 _INK_SIZE = 8
 _THIN = 2
 _OFFLINE_SECONDS = 90
+# Where the sheet lies, while the page has nothing there.
+_ONLY_SHEET = (0.05, 0.88, 0.3, 0.97)
+_SAME_BRIGHTNESS = 6
 _SETTINGS = "com.android.settings"
 _LAUNCHER = "com.google.android.apps.nexuslauncher"
 _REQUEST = "When does the train to Hamburg leave?"
@@ -63,6 +66,44 @@ def _tapping(play: shared_stage.SharedStage) -> None:
     pilot.see_clicks("first", "first", "first")
     play.check("Pilot's bar", passed=pilot.is_on())
     play.shoot("tapped")
+
+
+@domain.scene(
+    "pilot-early-order",
+    "An early order waits until the sheet has left, and so does the first picture",
+    "A question that Skydive withdrew meanwhile never gets a tap",
+    not_on_mac="mac-pilot-at-once and mac-pilot-first-picture check it there.",
+)
+def _ordering_early(play: stage.Stage) -> None:
+    pilot = play.pilot().open_page()
+    page = play.take_picture("page")
+    first = orders.order(orders.move(pilot.spot("first")), orders.CLICK)
+    question = orders.confirm(pilot.spot("second"), 6, "send message")
+    pilot.start_with(
+        orders.calls("read_screen"),
+        first,
+        orders.order(question),
+        orders.order(orders.CANCEL_CONFIRM),
+    )
+    pilot.see_results(
+        cockpit.MOVED,
+        cockpit.CLICKED,
+        ("confirm", "skipped review_cancelled"),
+        ("confirm.cancel", cockpit.DONE),
+    )
+    play.wait_until(
+        "that the page is read",
+        lambda: [tool.status for tool in pilot.session().tools] == [cockpit.DONE],
+    )
+    pilot.see_clicks("first")
+    seen = play.keep_picture(
+        "seen-first", play.skydive.first_picture(pilot.session().id)
+    )
+    change = ink_pictures.brightness_change(page, seen, _ONLY_SHEET)
+    play.check(
+        f"the page alone in the first picture, not a change by {change:.0f}",
+        passed=change < _SAME_BRIGHTNESS,
+    )
 
 
 @domain.shared_scene(
@@ -587,6 +628,7 @@ CHAPTER = domain.Chapter(
     "Pilot",
     (
         _tapping,
+        _ordering_early,
         _typing,
         _scrolling,
         _scrolling_sideways,

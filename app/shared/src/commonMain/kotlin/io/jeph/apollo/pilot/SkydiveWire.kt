@@ -16,16 +16,18 @@ internal const val PICTURE_TIME = "input_video_capture_ntp_ms"
 internal const val COMMANDS = "computer.commands"
 internal const val TOOL_CALL = "tool.call"
 
+internal fun eventObject(message: String) = try {
+    Json.parseToJsonElement(message) as? JsonObject
+} catch (_: SerializationException) {
+    null
+}
+
 /**
  * Returns null if the [message] isn't an event. [uptimeOf] converts the Unix time by WebRTC's clock
  * at which a picture was taken.
  */
 fun readSkydiveEvent(message: String, uptimeOf: (Long) -> Long): SkydiveEvent? {
-    val event = try {
-        Json.parseToJsonElement(message) as? JsonObject
-    } catch (_: SerializationException) {
-        null
-    }
+    val event = eventObject(message)
     return when (event?.text("type")) {
         COMMANDS -> SkydiveEvent.Commands(readyOrders(event, uptimeOf))
         TOOL_CALL -> toolCall(event)

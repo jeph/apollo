@@ -226,6 +226,39 @@ class PilotRunnerTest {
         SkydiveCommand.Confirm(5_000, Step(642.0), Step(936.0), "send message")
 
     @Test
+    fun shouldWithdrawOnlyTheQuestionAndWhatFollowedIt() = runnerTest { runner ->
+        runner.take(orders(SkydiveCommand.Type("before"), confirm, SkydiveCommand.Press("enter")))
+        runner.take(listOf(Order("withdraw", null, SkydiveCommand.CancelConfirm)))
+        runner.take(listOf(Order("later", null, SkydiveCommand.Press("escape"))))
+        canvas.answer.complete(true)
+        runCurrent()
+
+        assertEquals(listOf("type before", "press escape"), hands.log)
+        assertEquals(
+            listOf(
+                "0 Done",
+                "1 Skipped(why=DECLINED)",
+                "2 Skipped(why=DECLINED)",
+                "withdraw Done",
+                "later Done"
+            ),
+            reports.log
+        )
+    }
+
+    @Test
+    fun shouldNotClickWhenWithdrawalBeatsTheAnswerBack() = runnerTest { runner ->
+        runner.take(orders(confirm))
+        runCurrent()
+        canvas.answer.complete(true)
+        runner.take(listOf(Order("withdraw", null, SkydiveCommand.CancelConfirm)))
+        runCurrent()
+
+        assertEquals(emptyList(), hands.log)
+        assertEquals(listOf("0 Skipped(why=DECLINED)", "withdraw Done"), reports.log)
+    }
+
+    @Test
     fun shouldPressTheConfirmedPlaceOnlyOnceTheUserLetsIt() = runnerTest { runner ->
         runner.take(orders(confirm, SkydiveCommand.Type("next")))
         runCurrent()

@@ -17,8 +17,12 @@ internal class AssistantPresence(
 
     override suspend fun hideSheet(): Boolean {
         assistant.sheet?.hide()
+        return sheetLeaves()
+    }
+
+    override suspend fun sheetLeaves(): Boolean {
         val isHidden = withTimeoutOrNull(ControlTiming.SHEET_CLOSES_MS) {
-            while (assistant.sheet?.shown == true) delay(LOOK_AGAIN_MS)
+            while (assistant.bubbleSheet?.shown == true) delay(LOOK_AGAIN_MS)
             true
         }
         return isHidden == true

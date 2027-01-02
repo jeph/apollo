@@ -169,6 +169,8 @@ internal class FakePresence : DevicePresence {
     var closesSheet = true
 
     override suspend fun hideSheet() = closesSheet
+
+    override suspend fun sheetLeaves() = closesSheet
 }
 
 /** A device that shows Mail. */

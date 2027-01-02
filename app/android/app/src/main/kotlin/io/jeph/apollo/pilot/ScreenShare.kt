@@ -11,7 +11,7 @@ import org.webrtc.SurfaceTextureHelper
 
 private const val TAG = "ScreenShare"
 
-/** Pictures of the display from when the user allows it. Tells its [listener] on any thread. */
+/** Pictures of the display, but none before [show]. Tells its [listener] on any thread. */
 internal class ScreenShare(
     private val context: Context,
     egl: EglBase,
@@ -49,6 +49,8 @@ internal class ScreenShare(
             false
         }
     }
+
+    fun show() = frames.begin()
 
     /** Sends a picture soon, even if nothing changes. */
     fun await() = frames.await()

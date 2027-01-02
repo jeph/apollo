@@ -10,7 +10,11 @@ import io.jeph.apollo.control.toScreenArea
 import io.jeph.apollo.overlay.ActionReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
+/** Until no picture shows Apollo's sheet any more once it has gone. */
+private const val SHEET_FADES_MS = 150L
 private const val NS_PER_SECOND = 1_000_000_000.0
 private val NOTES = PilotNotes(
     takenOver = "The user touched the screen, so what you were about to do was dropped and your " +
@@ -31,6 +35,8 @@ internal interface PilotSessionListener {
 /** What else of Apollo is on the device, and what it allows Pilot. */
 internal class Surroundings(
     val freedom: () -> Freedom,
+    /** Waits until Apollo's sheet has gone, but not for long. */
+    val sheetLeaves: suspend () -> Unit,
     val leaveApollo: () -> Boolean,
     val apollo: ApolloWindows
 )
@@ -39,7 +45,7 @@ internal class Surroundings(
 internal class PilotSession(
     context: Context,
     private val phone: ControlledPhone,
-    surroundings: Surroundings,
+    private val surroundings: Surroundings,
     private val scope: CoroutineScope,
     private val listener: PilotSessionListener
 ) : PilotOverlayListener {
@@ -75,7 +81,10 @@ internal class PilotSession(
         SystemClock::uptimeMillis,
         seconds = { SystemClock.elapsedRealtimeNanos() / NS_PER_SECOND }
     )
-    private val line = PilotLine(context, picture, Skydive())
+    private val firstOrders = FirstOrders(scope) { message ->
+        conversation.receive(message) { line.clock.uptimeOf(it, SystemClock.uptimeMillis()) }
+    }
+    private val line: PilotLine = PilotLine(context, picture, Skydive())
     private var isConnected = false
     private var isWorking = false
     var isShared = false
@@ -101,6 +110,15 @@ internal class PilotSession(
         phone.control.pictures.watchForControl(true)
         if (!overlay.open()) return listener.ended("closed")
         conversation.start()
+        val _ = scope.launch { showScreen() }
+    }
+
+    /** Skydive would ask the user to close Apollo's sheet if it saw that. */
+    private suspend fun showScreen() {
+        surroundings.sheetLeaves()
+        delay(SHEET_FADES_MS)
+        line.pictures.show()
+        firstOrders.sheetLeft()
     }
 
     fun accept(answer: String) = line.accept(answer)
@@ -125,6 +143,7 @@ internal class PilotSession(
 
     override fun onUserTouched() {
         phone.tools.seen.touched()
+        firstOrders.takeBack().forEach(conversation::refuse)
         conversation.userTouched()
     }
 
@@ -161,9 +180,8 @@ internal class PilotSession(
 
         override fun heard(level: Float) = listener.tell("level", level.toDouble())
 
-        override fun received(message: String) {
-            val now = SystemClock.uptimeMillis()
-            conversation.receive(message) { line.clock.uptimeOf(it, now) }
-        }
+        override fun clockShowed() = firstOrders.clockShowed()
+
+        override fun received(message: String) = firstOrders.receive(message)
     }
 }

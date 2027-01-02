@@ -43,9 +43,6 @@ class PilotRunner(
     private val board = InkBoard(canvas::show, reports::wrote)
     private val queue = OrderQueue(now)
 
-    /** What the user declined, along with everything that was ordered before they did. */
-    private val declined = HashSet<String>()
-
     /** What became of the orders that Skydive hasn't heard about yet. */
     private val results = mutableListOf<OrderResult>()
     private var worker: Job? = null
@@ -64,9 +61,9 @@ class PilotRunner(
     }
 
     fun take(orders: List<Order>) {
-        if (orders.any { it.command == SkydiveCommand.CancelConfirm }) canvas.cancelConfirm()
         if (orders.any(queue::isOverruledBy)) drop(Miss.OUTDATED)
         queue.add(orders)
+        if (orders.any { it.command == SkydiveCommand.CancelConfirm }) canvas.cancelConfirm()
     }
 
     /** The user wants the screen. */
@@ -78,7 +75,6 @@ class PilotRunner(
         hands.letGo()
         queue.clear().mapTo(results) { OrderResult(it, Verdict.Skipped(why)) }
         report(held = emptySet())
-        declined.clear()
         start()
     }
 
@@ -93,7 +89,7 @@ class PilotRunner(
         batch.forEach { order ->
             val verdict = when {
                 !order.command.actsOnScreen -> carryOut(order)
-                order.id in declined -> Verdict.Skipped(Miss.DECLINED)
+                queue.wasDeclined(order.id) -> Verdict.Skipped(Miss.DECLINED)
                 hasMissed -> Verdict.Skipped(Miss.EARLIER_FAILED)
                 else -> carryOut(order)
             }
@@ -101,7 +97,6 @@ class PilotRunner(
             currentCoroutineContext().ensureActive()
             if (verdict is Verdict.Skipped) hands.letGo()
             queue.finish(order.id)
-            declined -= order.id
             hasMissed = hasMissed || verdict is Verdict.Missed
             // Skydive refuses to hear that a confirmed click was done. It sees that in the picture.
             val isKnown = order.command is SkydiveCommand.Confirm && verdict == Verdict.Done
@@ -120,14 +115,14 @@ class PilotRunner(
         val command = order.command
         val isStale = command.aims && order.wasSeenBefore(hands.movedAt)
         if (!isStale && command.changesScreen) reports.acts()
-        return when (val miss = if (isStale) Miss.STALE else act(command)) {
+        return when (val miss = if (isStale) Miss.STALE else act(order)) {
             null -> Verdict.Done
             Miss.DECLINED -> Verdict.Skipped(miss)
             else -> Verdict.Missed(miss)
         }
     }
 
-    private suspend fun act(command: SkydiveCommand): Miss? = when (command) {
+    private suspend fun act(order: Order): Miss? = when (val command = order.command) {
         is SkydiveCommand.OnScreen -> hands.act(command)
 
         is SkydiveCommand.Sleep -> done {
@@ -143,16 +138,17 @@ class PilotRunner(
 
         SkydiveCommand.Stop, SkydiveCommand.CancelConfirm -> null
 
-        is SkydiveCommand.Confirm -> confirm(command)
+        is SkydiveCommand.Confirm -> confirm(order.id, command)
 
         is SkydiveCommand.Unknown -> Miss.UNSUPPORTED
     }
 
-    private suspend fun confirm(confirm: SkydiveCommand.Confirm): Miss? {
+    private suspend fun confirm(id: String, confirm: SkydiveCommand.Confirm): Miss? {
         hands.move(confirm.x, confirm.y)
         val movedBefore = hands.movedAt
         val mayGoOn = queue.pausing { canvas.confirm(confirm, hands.pointer) }
-        if (!mayGoOn) declined += queue.ids
+        if (queue.wasDeclined(id)) return Miss.DECLINED
+        if (!mayGoOn) queue.decline()
         return when {
             !mayGoOn -> Miss.DECLINED
 

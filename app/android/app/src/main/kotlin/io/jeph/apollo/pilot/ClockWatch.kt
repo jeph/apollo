@@ -17,7 +17,8 @@ private const val DATED_BY_WEBRTC = "remote-inbound-rtp"
 internal class ClockWatch(
     private val connection: PeerConnection,
     private val clock: PictureClock,
-    private val main: Handler
+    private val main: Handler,
+    private val onShown: () -> Unit
 ) {
     private val look = Runnable { connection.getStats(::looked) }
     private var looksLeft = LOOKS
@@ -37,7 +38,9 @@ internal class ClockWatch(
         val dates = report.statsMap.values.filter { it.type == DATED_BY_WEBRTC }
             .map { (it.timestampUs / US_PER_MS).toLong() }
         main.post {
+            if (looksLeft == 0) return@post
             dates.forEach { clock.showed(it, uptime) }
+            if (dates.isNotEmpty()) onShown()
             if (--looksLeft > 0) main.postDelayed(look, LOOK_AGAIN_MS)
         }
     }

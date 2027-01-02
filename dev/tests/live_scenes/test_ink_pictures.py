@@ -23,3 +23,20 @@ def test_should_say_how_much_of_a_part_has_changed(tmp_path: pathlib.Path) -> No
     ]
 
     assert shares == [0.5, 0.0]
+
+
+def test_should_compare_the_same_part_of_pictures_of_different_sizes(
+    tmp_path: pathlib.Path,
+) -> None:
+    before, after = tmp_path / "before.png", tmp_path / "after.png"
+    Image.new("RGB", (100, 200), "white").save(before)
+    image = Image.new("RGB", (50, 100), "white")
+    image.paste((240, 240, 240), (0, 90, 50, 100))
+    image.save(after)
+
+    changes = [
+        ink_pictures.brightness_change(before, after, part)
+        for part in ((0.0, 0.0, 1.0, 0.9), (0.0, 0.9, 1.0, 1.0))
+    ]
+
+    assert changes == [0.0, 15.0]

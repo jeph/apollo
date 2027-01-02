@@ -13,6 +13,7 @@ class OrderQueue(private val now: () -> Long) {
     private class Batch(val orders: List<Order>, val takenAt: Long)
 
     private val open = LinkedHashMap<String, Order>()
+    private val declined = HashSet<String>()
     private var batches = Channel<Batch>(Channel.UNLIMITED)
 
     /** Time that Skydive or the user wanted to pass, which makes nothing late. */
@@ -22,9 +23,30 @@ class OrderQueue(private val now: () -> Long) {
     val ids: Set<String> get() = open.keys
 
     fun add(orders: List<Order>) {
-        orders.associateByTo(open) { it.id }
+        for (order in orders) {
+            if (order.command == SkydiveCommand.CancelConfirm) withdrawQuestion()
+            open[order.id] = order
+        }
         batches.trySend(Batch(orders, busyTime))
     }
+
+    /** Skydive can take a question back even before the worker has shown it. */
+    private fun withdrawQuestion() {
+        var followsQuestion = false
+        for (order in open.values) {
+            if (order.command is SkydiveCommand.Confirm && order.id !in declined) {
+                followsQuestion = true
+            }
+            if (followsQuestion) declined += order.id
+        }
+    }
+
+    /** What the user declined, along with everything ordered before they did. */
+    fun decline() {
+        declined += ids
+    }
+
+    fun wasDeclined(id: String) = id in declined
 
     /** Waits for the next batch. Returns null if that one has waited too long. */
     suspend fun next(): List<Order>? {
@@ -45,11 +67,13 @@ class OrderQueue(private val now: () -> Long) {
 
     fun finish(id: String) {
         open -= id
+        declined -= id
     }
 
     /** Returns what was in it. */
     fun clear(): List<String> {
         batches = Channel(Channel.UNLIMITED)
+        declined.clear()
         return open.keys.toList().also { open.clear() }
     }
 

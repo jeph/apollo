@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageStat
 
 if TYPE_CHECKING:
     import pathlib
@@ -44,6 +44,25 @@ def changed_share(before: pathlib.Path, after: pathlib.Path, area: _Box) -> floa
     """Compare one part of two pictures of the same size, from 0 to 1."""
     parts = [_crop(picture, area) for picture in (before, after)]
     return _changes(*parts) / (parts[0].width * parts[0].height)
+
+
+def brightness_change(
+    before: pathlib.Path, after: pathlib.Path, part: tuple[float, float, float, float]
+) -> float:
+    """Compare a part, in shares of the picture, of two that may differ in size."""
+    means: list[list[float]] = []
+    for picture in (before, after):
+        with Image.open(picture) as image:
+            width, height = image.size
+        left, top, right, bottom = part
+        area = (
+            int(left * width),
+            int(top * height),
+            int(right * width),
+            int(bottom * height),
+        )
+        means.append(ImageStat.Stat(_crop(picture, area)).mean)
+    return max(abs(one - other) for one, other in zip(*means, strict=True))
 
 
 def _square(picture: pathlib.Path, at: device_domain.Point) -> Image.Image:
