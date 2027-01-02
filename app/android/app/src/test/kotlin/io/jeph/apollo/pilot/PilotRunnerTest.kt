@@ -34,7 +34,7 @@ class PilotRunnerTest {
 
     @Test
     fun shouldTapWhereThePointerIs() = runnerTest { runner ->
-        runner.take(orders(moveTo(100, 200), SkydiveCommand.Click(isSecondary = false)))
+        runner.take(orders(moveTo(100, 200), SkydiveCommand.Click(MouseButton.LEFT)))
         runCurrent()
 
         assertEquals(listOf("TAP 100,200 100,200"), phone.log)
@@ -43,7 +43,7 @@ class PilotRunnerTest {
 
     @Test
     fun shouldKeepThePointerInsideThePicture() = runnerTest { runner ->
-        runner.take(orders(moveTo(9_000, -5), SkydiveCommand.Click(isSecondary = true)))
+        runner.take(orders(moveTo(9_000, -5), SkydiveCommand.Click(MouseButton.RIGHT)))
         runCurrent()
 
         assertEquals(listOf("LONG_PRESS 699,0 699,0"), phone.log)
@@ -82,7 +82,7 @@ class PilotRunnerTest {
 
     @Test
     fun shouldRefuseATapChosenBeforeTheScreenStoppedScrolling() = runnerTest { runner ->
-        val click = SkydiveCommand.Click(isSecondary = false)
+        val click = SkydiveCommand.Click(MouseButton.LEFT)
         runner.take(orders(SkydiveCommand.Scroll(0, -400), seenAt = 0))
         testScheduler.advanceTimeBy(SCROLL_TAKES_MS + 1)
         runner.take(orders(click, seenAt = SCROLL_TAKES_MS))
@@ -97,7 +97,7 @@ class PilotRunnerTest {
     fun shouldSkipTheRestOfABatchOnceSomethingFailed() = runnerTest { runner ->
         phone.miss = Miss.BLOCKED
         runner.take(
-            orders(SkydiveCommand.Click(isSecondary = false), SkydiveCommand.Type("secret"))
+            orders(SkydiveCommand.Click(MouseButton.LEFT), SkydiveCommand.Type("secret"))
         )
         runCurrent()
 
@@ -258,7 +258,7 @@ class PilotRunnerTest {
     @Test
     fun shouldRefuseATapThatWasChosenBeforeTheUserMovedThings() = runnerTest { runner ->
         val _ = runner.contentMoved()
-        runner.take(orders(SkydiveCommand.Click(isSecondary = false), seenAt = currentTime))
+        runner.take(orders(SkydiveCommand.Click(MouseButton.LEFT), seenAt = currentTime))
         runCurrent()
 
         assertEquals(emptyList<String>(), phone.log)

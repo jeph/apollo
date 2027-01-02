@@ -23,9 +23,19 @@ kotlin {
     compilerOptions {
         allWarningsAsErrors = true
     }
+    sourceSets.commonMain.dependencies {
+        implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    }
     sourceSets.commonTest.dependencies {
         implementation(kotlin("test"))
     }
+}
+
+val recordings = file("../../dev/fake-voice/recordings/skydive")
+
+tasks.named<Test>("jvmTest") {
+    inputs.dir(recordings).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("skydive.recordings", recordings.path)
 }
 
 /** Kotlin can drop the functions named with `@CName` from a library without an error. */

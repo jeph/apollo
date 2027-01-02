@@ -59,7 +59,7 @@ internal class PilotFinger(
     suspend fun act(command: SkydiveCommand.Pointing): Miss? = when (command) {
         is SkydiveCommand.Move -> done { move(command.x, command.y) }
         SkydiveCommand.Grab -> done { grip = Grip(pointer) }
-        is SkydiveCommand.Click -> tap(isLong = command.isSecondary)
+        is SkydiveCommand.Click -> tap(isLong = command.button == MouseButton.RIGHT)
         SkydiveCommand.Release -> release()
         is SkydiveCommand.Scroll -> moving { hands.scroll(pointer, command.dx, command.dy) }
     }

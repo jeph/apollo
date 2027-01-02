@@ -12,8 +12,6 @@ import io.jeph.apollo.overlay.ActionReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import org.json.JSONException
-import org.json.JSONObject
 
 private const val TAG = "Pilot"
 private const val NS_PER_SECOND = 1_000_000_000.0
@@ -107,7 +105,7 @@ internal class PilotSession(
 
     fun mute(isMuted: Boolean) {
         line.mute(isMuted)
-        if (isMuted) send(clientEvent("audio_clear"))
+        if (isMuted) send(audioClearEvent())
     }
 
     fun close() {
@@ -135,8 +133,6 @@ internal class PilotSession(
     override fun onTurned() {
         if (runner.contentMoved()) send(noteEvent(TURNED))
     }
-
-    private fun send(event: JSONObject) = line.send(event.toString())
 
     private inner class Reports : PilotReports {
         override fun report(results: List<OrderResult>, held: Set<String>) {
@@ -168,37 +164,27 @@ internal class PilotSession(
         override fun heard(level: Float) = listener.tell("level", level.toDouble())
 
         override fun received(message: String) {
-            val event = try {
-                JSONObject(message)
-            } catch (_: JSONException) {
-                Log.w(TAG, "Skydive sent something else than an event")
-                return
-            }
-            val isForPhone = event.optString("name") in PilotTools.NAMES
-            when (event.optString("type")) {
-                "computer.commands" -> obey(event)
-                "tool.call" if isForPhone -> use(event)
+            val now = SystemClock.uptimeMillis()
+            when (val event = readSkydiveEvent(message) { line.clock.uptimeOf(it, now) }) {
+                null -> Log.w(TAG, "Skydive sent something else than an event")
+                is SkydiveEvent.Commands -> obey(event.orders)
+                is SkydiveEvent.ToolCall if event.name in PilotTools.NAMES -> use(event)
                 else -> listener.tell("message", message)
             }
         }
 
-        private fun obey(event: JSONObject) {
-            val now = SystemClock.uptimeMillis()
-            val orders = readyOrders(event) { line.clock.uptimeOf(it, now) }
+        private fun obey(orders: List<Order>) {
             if (orders.isEmpty()) return
             listener.tell("acted")
             runner.take(orders)
         }
 
-        private fun use(event: JSONObject) {
+        private fun use(call: SkydiveEvent.ToolCall) {
             listener.tell("acted")
-            val name = event.optString("name")
-            if (name in PilotTools.CHANGING) overlay.castMagic()
-            val arguments = event.optJSONObject("arguments")
-            val argument = arguments?.keys()?.asSequence()?.firstOrNull()?.let(arguments::optString)
+            if (call.name in PilotTools.CHANGING) overlay.castMagic()
             val _ = scope.launch {
-                val answer = tools.use(name, argument.orEmpty())
-                send(toolResultEvent(event.optString("call_id"), answer))
+                val answer = tools.use(call.name, call.argument)
+                send(toolResultEvent(call.callId, answer))
                 line.pictures.await()
             }
         }

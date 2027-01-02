@@ -12,18 +12,6 @@ private const val MAX_MARKS = 500
 
 internal data class InkPoint(val x: Double, val y: Double)
 
-internal data class InkStep(val x: Step, val y: Step)
-
-/** [tool] and [gesture] are Skydive's own names. */
-internal data class InkCommand(
-    val tool: String,
-    val gesture: String?,
-    val points: List<InkStep>,
-    val color: String?,
-    val size: Double?,
-    val text: String?
-)
-
 internal sealed interface InkMark {
     data class Stroke(
         val points: List<InkPoint>,

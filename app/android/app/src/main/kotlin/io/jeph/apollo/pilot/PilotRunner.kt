@@ -128,7 +128,7 @@ internal class PilotRunner(
 
     private suspend fun carryOut(order: Order): Verdict {
         val command = order.command
-        val isStale = command.aims && order.seenAt != null && order.seenAt < finger.movedAt
+        val isStale = command.aims && order.wasSeenBefore(finger.movedAt)
         if (!isStale && command.changesScreen) reports.acts()
         return when (val miss = if (isStale) Miss.STALE else act(command)) {
             null -> Verdict.Done
@@ -164,7 +164,7 @@ internal class PilotRunner(
 
         is SkydiveCommand.Confirm -> confirm(command)
 
-        is SkydiveCommand.Unknown -> Miss.UNSUPPORTED
+        is SkydiveCommand.Shortcut, is SkydiveCommand.Unknown -> Miss.UNSUPPORTED
     }
 
     private suspend fun confirm(confirm: SkydiveCommand.Confirm): Miss? {

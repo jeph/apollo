@@ -14,8 +14,6 @@ private const val READ_SCREEN = "read_screen"
 private const val NOT_AWAY = "Apollo's own window or the lock screen is open."
 private const val ONLY_FOR_USER = "Only the user may open Apollo."
 
-internal data class ToolAnswer(val isDone: Boolean, val text: String)
-
 /** The tools of Skydive that the phone itself answers. */
 internal class PilotTools(
     private val tools: ControlTools,

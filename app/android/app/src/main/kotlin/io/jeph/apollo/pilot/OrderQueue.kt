@@ -56,7 +56,7 @@ internal class OrderQueue(private val now: () -> Long) {
     /** Not if [order] only ends the plan that is still being carried out. */
     fun isOverruledBy(order: Order): Boolean {
         val seenAt = order.seenAt?.takeIf { order.command.ends } ?: return false
-        return open.values.any { it.seenAt != null && seenAt - it.seenAt > SAME_PLAN_MS }
+        return open.values.any { it.wasSeenBefore(seenAt - SAME_PLAN_MS) }
     }
 }
 
