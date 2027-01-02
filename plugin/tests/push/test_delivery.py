@@ -594,8 +594,9 @@ class TestNotifications:
         assert phone.events == tablet.events
         event_id = tablet.events[0]["event_id"]
         assert isinstance(event_id, str)
-        app.pushes.acknowledge(event_id)
-        app.pushes.acknowledge(event_id)
+        await app.hub.acknowledge_notice(event_id)
+        await app.hub.acknowledge_notice(event_id)
+        assert phone.events[2:] == [{"event_id": event_id}]
         await app.scheduler.advance()
         await app.expire()
         await app.scheduler.advance()

@@ -126,10 +126,12 @@ class PushService:
         self._schedule(alert, ACK_SECONDS if connected else 0)
         return alert.event_id
 
-    def acknowledge(self, event_id: str) -> None:
+    def acknowledge(self, event_id: str) -> bool:
         alert = self._alerts.pop(event_id, None)
-        if alert is not None:
-            alert.cancel()
+        if alert is None:
+            return False
+        alert.cancel()
+        return True
 
     def leave_unread(self, device_id: str, event_id: str) -> None:
         alert = self._alerts.get(event_id)

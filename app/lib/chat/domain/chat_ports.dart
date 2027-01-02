@@ -180,6 +180,10 @@ final class const ConversationHistoryState({
 @immutable
 sealed class const ChatGatewayEvent({final String? eventId});
 
+@immutable
+final class const ChatNoticeSeenEvent(final String seenId)
+    extends ChatGatewayEvent;
+
 /// Hermes may have sent more that never arrived.
 @immutable
 final class const ChatConnectionLostEvent() extends ChatGatewayEvent;

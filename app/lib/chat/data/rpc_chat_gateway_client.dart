@@ -495,6 +495,7 @@ final class RpcChatGatewayClient({
         card: event.card,
         eventId: event.eventId,
       ),
+      NoticeSeenServerEvent(:final seenId) => ChatNoticeSeenEvent(seenId),
       TurnServerEvent() => _mapTurnEvent(event),
       MessageServerEvent() => _mapMessageEvent(event),
       PendingMessageServerEvent() =>

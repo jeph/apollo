@@ -8,7 +8,7 @@ from apollo_plugin.push import registration
 from apollo_plugin.rpc import domain as rpc_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Awaitable, Callable, Generator
 
     from apollo_plugin.push import service
 
@@ -36,7 +36,7 @@ class PushRpcAdapter:
         self,
         device: rpc_domain.AuthenticatedDevice,
         registrations: registration.RegistrationService,
-        acknowledge: Callable[[str], None],
+        acknowledge: Callable[[str], Awaitable[None]],
         leave_unread: Callable[[str, str], None],
     ) -> None:
         self._pairing = registration.Pairing(device.device_id, device.pairing_id)
@@ -68,7 +68,7 @@ class PushRpcAdapter:
         with _map_errors():
             self._registrations.require_paired(self._pairing)
         if request.is_seen:
-            self._acknowledge(request.event_id)
+            await self._acknowledge(request.event_id)
         else:
             self._leave_unread(self._pairing.device_id, request.event_id)
 

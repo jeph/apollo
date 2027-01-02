@@ -395,6 +395,14 @@ final class RpcHistoryPage with ValueEquality {
 sealed class const RpcServerEvent({final String? eventId});
 
 @immutable
+final class const NoticeSeenServerEvent(final String seenId)
+    extends RpcServerEvent
+    with ValueEquality {
+  @override
+  List<Object?> get fields => [seenId];
+}
+
+@immutable
 final class const PendingMessageServerEvent({
   required final String conversationId,
   required final String clientMessageId,

@@ -683,6 +683,7 @@ Iterable<RpcServerEvent> parseServerEvents({
             ),
           ],
           message: (wire) => [messageServerEventFromWire(wire)],
+          noticeSeen: (wire) => [NoticeSeenServerEvent(wire.eventId)],
           pendingMessage: (wire) => [
             PendingMessageServerEvent(
               conversationId: wire.conversationId,

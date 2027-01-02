@@ -195,6 +195,11 @@ class SessionEventHub:
             return None
         return self._pushes.notify(notice, connected=bool(self._slots))
 
+    async def acknowledge_notice(self, event_id: str) -> None:
+        if self._pushes is not None and self._pushes.acknowledge(event_id):
+            seen = wire_models.NoticeSeenEventParams(event_id=event_id)
+            await self.broadcast(*_event(rpc_domain.EVENT_NOTICE_SEEN, seen))
+
     def acknowledge_read(
         self,
         conversation_id: str,

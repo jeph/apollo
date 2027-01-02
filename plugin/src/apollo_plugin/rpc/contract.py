@@ -112,6 +112,7 @@ EVENTS = {
     domain.EVENT_CONVERSATION: wire.ConversationEventParams,
     domain.EVENT_CONVERSATION_READ: wire.ConversationReadEventParams,
     domain.EVENT_INBOX: wire.InboxCardWire,
+    domain.EVENT_NOTICE_SEEN: wire.NoticeSeenEventParams,
     domain.EVENT_PROMPT: wire.PromptEventParams,
     domain.EVENT_PROMPT_CLOSED: wire.PromptClosedEventParams,
     domain.EVENT_SCREEN_REQUEST: wire.ScreenRequestEventParams,

@@ -3091,6 +3091,7 @@ void main() {
       peer
         ..sendNotification(rpcEventPrompt, {
           'prompt_id': 'approval:req-1',
+          'event_id': 'approval-notice',
           'conversation_id': 'conv-1',
           'kind': 'approval',
           'timestamp_ms': 1700000005000,
@@ -3105,6 +3106,7 @@ void main() {
             'timeout_seconds': 300,
           },
         })
+        ..sendNotification(rpcEventNoticeSeen, {'event_id': 'approval-notice'})
         ..sendNotification(rpcEventPromptClosed, {
           'prompt_id': 'approval:req-1',
         });
@@ -3114,6 +3116,7 @@ void main() {
         receivedEvents,
         equals([
           PromptServerEvent(
+            eventId: 'approval-notice',
             prompt: RpcActivePrompt(
               promptId: 'approval:req-1',
               conversationId: 'conv-1',
@@ -3138,6 +3141,7 @@ void main() {
               ),
             ),
           ),
+          const NoticeSeenServerEvent('approval-notice'),
           const PromptClosedServerEvent('approval:req-1'),
         ]),
       );

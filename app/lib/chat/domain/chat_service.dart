@@ -150,6 +150,7 @@ final class ChatService({
   final StreamController<List<SlashCommand>> _commandsController =
       StreamController<List<SlashCommand>>.broadcast();
   final _notices = StreamController<Notice>.broadcast(sync: true);
+  final _seenNotices = StreamController<String>.broadcast(sync: true);
   final _heldNotices = HeldNotices();
   final StreamController<ChatMessage> _recordedMessagesController =
       StreamController<ChatMessage>.broadcast();
@@ -397,6 +398,10 @@ final class ChatService({
   Map<String, ConversationHistoryState> get historyStates => _historyStates.all;
 
   Stream<Notice> watchNotices() => _notices.stream;
+
+  /// A screen saw this event before Hermes sent the push. Only a device that
+  /// sends its own system notifications needs the same cancellation.
+  Stream<String> get seenNotices => _seenNotices.stream;
 
   Future<void> acknowledge(String eventId) =>
       _acknowledge(eventId, isSeen: true);
@@ -2000,6 +2005,11 @@ final class ChatService({
       _notify(notice);
     }
     switch (event) {
+      case ChatNoticeSeenEvent(:final seenId):
+        if (_seenNotices.hasListener) {
+          _heldNotices.remove(seenId);
+          _seenNotices.add(seenId);
+        }
       case ChatPendingMessageEvent(:final message, :final removed):
         final conversationId = message.conversationId;
         final clientId = message.clientMessageId;

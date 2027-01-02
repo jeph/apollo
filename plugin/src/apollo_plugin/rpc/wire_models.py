@@ -278,6 +278,10 @@ class AckResult(ApolloWireModel):
     pass
 
 
+class NoticeSeenEventParams(ApolloWireModel):
+    event_id: _EventId
+
+
 _AttachmentId: TypeAlias = Annotated[str, pydantic.Field(pattern="^[0-9a-f]{32}$")]
 
 

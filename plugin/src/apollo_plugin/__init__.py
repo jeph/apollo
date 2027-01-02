@@ -372,7 +372,7 @@ def _build_platform_runtime(
             prompts=prompt_service.list_active_prompts,
         )
         push = push_rpc.PushRpcAdapter(
-            device, registrations, pushes.acknowledge, pushes.leave_unread
+            device, registrations, event_hub.acknowledge_notice, pushes.leave_unread
         )
         return jsonrpc_adapter.JsonRpcNoiseSession(
             channel,

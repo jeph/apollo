@@ -1644,6 +1644,21 @@
       "title": "ModelPickerProviderWire",
       "type": "object"
     },
+    "NoticeSeenEventParams": {
+      "properties": {
+        "event_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id"
+      ],
+      "title": "NoticeSeenEventParams",
+      "type": "object"
+    },
     "PairParams": {
       "properties": {
         "device_name": {
@@ -3660,6 +3675,9 @@
     "message_event_params": {
       "$ref": "#/$defs/MessageEventParams"
     },
+    "notice_seen_event_params": {
+      "$ref": "#/$defs/NoticeSeenEventParams"
+    },
     "pair_params": {
       "$ref": "#/$defs/PairParams"
     },
@@ -3854,6 +3872,7 @@
     "conversation_event_params",
     "conversation_read_event_params",
     "inbox_event_params",
+    "notice_seen_event_params",
     "prompt_event_params",
     "prompt_closed_event_params",
     "screen_request_event_params",
@@ -3886,6 +3905,7 @@
       "delta": "DeltaEventParams",
       "inbox": "InboxCardWire",
       "message": "MessageEventParams",
+      "notice_seen": "NoticeSeenEventParams",
       "pending_message": "PendingMessageParams",
       "prompt": "PromptEventParams",
       "prompt_closed": "PromptClosedEventParams",

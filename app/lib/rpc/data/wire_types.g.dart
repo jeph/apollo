@@ -1363,6 +1363,18 @@ final class ModelPickerProviderWire {
   };
 }
 
+final class NoticeSeenEventParams {
+  NoticeSeenEventParams({required this.eventId});
+
+  final String eventId;
+
+  factory NoticeSeenEventParams.fromJson(Map<String, dynamic> json) {
+    return NoticeSeenEventParams(eventId: json['event_id'] as String);
+  }
+
+  Map<String, dynamic> toJson() => {'event_id': eventId};
+}
+
 final class PairParams {
   PairParams({required this.deviceName});
 
@@ -3163,6 +3175,7 @@ const rpcEventConversationRead = 'conversation_read';
 const rpcEventDelta = 'delta';
 const rpcEventInbox = 'inbox';
 const rpcEventMessage = 'message';
+const rpcEventNoticeSeen = 'notice_seen';
 const rpcEventPendingMessage = 'pending_message';
 const rpcEventPrompt = 'prompt';
 const rpcEventPromptClosed = 'prompt_closed';
@@ -3390,6 +3403,7 @@ T? dispatchWireEvent<T>(
   required T Function(DeltaEventParams) delta,
   required T Function(InboxCardWire) inbox,
   required T Function(MessageEventParams) message,
+  required T Function(NoticeSeenEventParams) noticeSeen,
   required T Function(PendingMessageParams) pendingMessage,
   required T Function(PromptEventParams) prompt,
   required T Function(PromptClosedEventParams) promptClosed,
@@ -3416,6 +3430,8 @@ T? dispatchWireEvent<T>(
   rpcEventInbox => json == null ? null : inbox(InboxCardWire.fromJson(json)),
   rpcEventMessage =>
     json == null ? null : message(MessageEventParams.fromJson(json)),
+  rpcEventNoticeSeen =>
+    json == null ? null : noticeSeen(NoticeSeenEventParams.fromJson(json)),
   rpcEventPendingMessage =>
     json == null ? null : pendingMessage(PendingMessageParams.fromJson(json)),
   rpcEventPrompt =>

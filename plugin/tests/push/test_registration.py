@@ -73,11 +73,14 @@ class _Harness:
         self.left_unread: list[tuple[str, str]] = []
         self.session = self.connect()
 
+    async def acknowledge(self, event_id: str) -> None:
+        self.acknowledged.append(event_id)
+
     def connect(self) -> rpc_adapter.PushRpcAdapter:
         return rpc_adapter.PushRpcAdapter(
             rpc.AuthenticatedDevice("phone", "Phone", self.device.pairing_id),
             self.registrations,
-            self.acknowledged.append,
+            self.acknowledge,
             lambda device_id, event_id: self.left_unread.append((device_id, event_id)),
         )
 
@@ -214,7 +217,7 @@ class TestPushRegistration:
         new = rpc_adapter.PushRpcAdapter(
             rpc.AuthenticatedDevice("new-phone", "Phone", replacement.pairing_id),
             harness.registrations,
-            harness.acknowledged.append,
+            harness.acknowledge,
             lambda *_: None,
         )
         await harness.session.handle_begin_push(_BEGIN)
