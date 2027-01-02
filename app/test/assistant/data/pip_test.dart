@@ -96,6 +96,32 @@ void main() {
       expect(frames, 1);
     });
 
+    test('should take out his wand in a call and put it away again', () {
+      int steps() {
+        pip.draw(now += const Duration(milliseconds: 300), 60, 2);
+        return pip.takeFrame().length;
+      }
+
+      pip
+        ..turnFrom(PipEdge.right)
+        ..live(_muted);
+      settle();
+      final resting = steps();
+
+      pip.cast();
+      steps();
+      expect(steps(), greaterThan(resting));
+
+      settle();
+      expect(steps(), resting);
+
+      pip
+        ..follow((isAnimated: true, savesPower: true, isLocked: false))
+        ..cast();
+      steps();
+      expect(steps(), resting);
+    });
+
     group('his hats', () {
       final christmas = DateTime(2026, 12, 25, 9);
       final later = DateTime(2026, 12, 27, 9);

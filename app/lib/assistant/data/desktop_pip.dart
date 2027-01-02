@@ -132,6 +132,11 @@ final class DesktopPip({
     }
   }
 
+  /// Skydive does something, which shows only while he is there.
+  void castMagic() {
+    if (_isOut) figure.cast();
+  }
+
   /// What the pointer does on him.
   void onPointer(PointerEvent event) {
     if (event is PointerUpEvent) press();

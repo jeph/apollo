@@ -59,6 +59,12 @@ fun hear(pip: COpaquePointer, user: Float, voice: Float): Boolean = forDart(othe
 @CName("apollo_pip_touch")
 fun touch(pip: COpaquePointer) = forDart(otherwise = Unit) { pip.pip().orb.touch() }
 
+/** Skydive does something. */
+@CName("apollo_pip_cast")
+fun cast(pip: COpaquePointer) = forDart(otherwise = Unit) {
+    pip.pip().run { if (isAnimated && !isSaving) orb.wand.cast() }
+}
+
 @CName("apollo_pip_device")
 fun device(pip: COpaquePointer, isAnimated: Boolean, isSaving: Boolean, isStill: Boolean) =
     forDart(otherwise = Unit) {
@@ -85,14 +91,17 @@ fun draw(
     width: Float
 ): Float = forDart(otherwise = 0f) {
     pip.pip().run {
+        val place = OrbPlace(reach, reach, diameter)
         val rate = orb.draw(
             pen = recording.pen,
-            place = OrbPlace(reach, reach, diameter),
+            place = place,
             now = now,
             device = this,
             still = isStill || orb.live?.isSilent == true,
             spot = OrbPlace(x, y, width)
         )
+        // His window has room for it, unlike Android's.
+        if (orb.wand.isOut) orb.drawWand(recording.pen, place)
         rate?.let { evenFrameRate(it, refreshRate) } ?: 0f
     }
 }

@@ -169,6 +169,13 @@ external bool _hear(Pointer<Void> pip, double user, double voice);
 )
 external void _touch(Pointer<Void> pip);
 
+@Native<Void Function(Pointer<Void>)>(
+  symbol: 'apollo_pip_cast',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external void _cast(Pointer<Void> pip);
+
 @Native<Void Function(Pointer<Void>, Int32)>(
   symbol: 'apollo_pip_pop',
   assetId: apolloShared,
@@ -368,6 +375,9 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
   }
 
   void touch() => _change(() => _touch(handle));
+
+  /// Waves his wand in a call, because Skydive does something.
+  void cast() => _change(() => _cast(handle));
 
   /// Null stops what he does.
   void pop(PipPop? move) =>
