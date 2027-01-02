@@ -222,7 +222,24 @@ Tasks 14 to 20 tried the risky parts in small experiments. All of them worked, s
 
 ## Android baseline
 
-Task 3 fills this in, with the commit, the emulator and the spread between runs.
+Android's Pip before any of his code moved is commit 65fe0f17. His 1,431 pictures, his dev release APK and every measurement are kept outside the repository, beside the worktrees, in `pip-pictures-65fe0f17` and `pip-cost-65fe0f17`. Two emulators drew the same pictures to the pixel.
+
+`apollo-dev pip cost` measured him with the Santa hat on an Android 17 emulator (arm64) on a busy Mac. Each number is the median, and behind it the lowest and highest of 6 to 10 measurements:
+
+| Situation | Objects per frame | Bytes per frame | Wanted frames per minute |
+| --- | --- | --- | --- |
+| At rest | 24 (always) | 680 (always) | 516 (514 to 527) |
+| At rest, during blinks and moves | 22.8 (22.0 to 23.7) | | 1,819 (1,800 to 1,881) |
+| Asleep | 26 (25.5 to 26) | 712 (712 to 880) | 903 (900 to 910) |
+| Silent call | 21 (21 to 36) | 624 (624 to 694) | 1,241 (1,230 to 1,263) |
+| Talking | 22 (22 to 22.7) | 640 (640 to 656) | 1,820 (1,800 to 1,864) |
+| Battery Saver, or without animations | no frames | no frames | 0 (always) |
+
+- The outliers come from a busy Mac, which counts a frame in the wrong half second. So compare medians.
+- Talking was measured with commit a861f90d. Between the two, only the way in which tests pass him a movement changed.
+- While he stands still, the app allocates almost nothing: 0 KB a minute, once 19.
+- After Tasks 27 and 37, objects, bytes and wanted frames were the same as before, at rest and asleep. After Task 27 they were also the same in a silent call.
+- Processor time depends on what else the Mac does, so it isn't listed here. Measure this build and the new one in turn.
 
 ---
 
@@ -234,7 +251,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   One command draws a fixed set of pictures on the emulator: every look, every idle move and hat change at fixed times, the wand, and all 69 hats at rest and tilted. Two runs of the same commit give the same pictures. It reports the largest difference between two sets.
 - [x] **2. `dev` — Cost of Pip on Android** `[T]`
   One command measures a release build at rest, asleep, in a silent call, while talking, in Battery Saver and with animations off: frames drawn per minute, processor time per frame and memory allocated per frame. It repeats each run and reports the spread.
-- [ ] **3. `dev` — Record today's Pip** `[A]`
+- [x] **3. `dev` — Record today's Pip** `[A]`
   Before any Pip code moves, keep the pictures and the memory numbers, and write them with the commit under [Android baseline](#android-baseline). Processor time and frames follow when the Mac is quiet. They don't hold anything up, because Task 41 builds this commit again.
 - [x] **4. `dev` — Mac VM command** `[T]`
   `apollo-dev mac up|install|run|shot|record|down <task-id>`, like `apollo-dev device`. `up` waits while two macOS VMs run, from any project. `something/dev/mac.sh` already solves most of this, so start from what it does.
