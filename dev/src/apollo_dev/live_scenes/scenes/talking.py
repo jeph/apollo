@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from apollo_dev.live_scenes import domain, lines
 
 if TYPE_CHECKING:
-    from apollo_dev.live_scenes import shared_stage, stage
+    from apollo_dev.live_scenes import shared_stage
 
 _FAILURE = "The model is not available for this account."
 _MUSEUM_REQUEST = "When does the museum open?"
@@ -404,14 +404,13 @@ def _question(play: shared_stage.SharedStage) -> None:
     play.shoot("told")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-screen",
     "The voice hands a question about the screen to Hermes",
     "Hermes gets a picture of the screen",
     "The voice tells what Hermes saw, and the call goes on",
-    not_on_mac="Waits for the picture of a Mac's screen (T90).",
 )
-def _screen(play: stage.Stage) -> None:
+def _screen(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(_SCREEN_REQUEST, "Let me look."))
     play.script_hermes(lines.uses("look_at_screen"), lines.answers(_SCREEN_ANSWER))
     play.start_live()
