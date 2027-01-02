@@ -1,8 +1,10 @@
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/widgets.dart';
 
 /// The sheet where Flutter itself slides it out. It starts to leave once [chat]
@@ -27,6 +29,7 @@ class const AssistantSheetWithNotices({
         NoticeHost(
           key: ObjectKey(chat),
           controller: chat,
+          showingChat: !isDesktop || controller.place == AssistantPlace.chat,
           showBanners: false,
           child: const SizedBox.shrink(),
         ),

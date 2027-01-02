@@ -6,7 +6,11 @@ import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/assistant/presentation/assistant_window.dart';
+import 'package:apollo/chat/domain/chat_models.dart';
+import 'package:apollo/chat/domain/chat_ports.dart';
+import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,27 +58,31 @@ void main() {
       }
     }
 
-    Future<void> open(WidgetTester tester) async {
+    Future<void> open(
+      WidgetTester tester, {
+      ValueNotifier<AppWindowState?>? state,
+    }) async {
       tester.view
         ..physicalSize = const Size(720, 900)
         ..devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        AssistantWindow(
-          controller: assistant,
-          surface: AssistantSurface(
-            assistant: assistant,
-            primary: stack.controller,
-          ),
-          appearance: AppearanceController(
-            repository: MemoryAppearanceRepository(),
-          ),
-          place: ValueNotifier(_place),
-          onMoved: (area) => clickable = area,
-          onLeft: () => timesLeft++,
-          fileDrags: const Stream.empty(),
-          bubble: (lives: const SizedBox(), dragged: const SizedBox()),
+      final window = AssistantWindow(
+        controller: assistant,
+        surface: AssistantSurface(
+          assistant: assistant,
+          primary: stack.controller,
         ),
+        appearance: AppearanceController(
+          repository: MemoryAppearanceRepository(),
+        ),
+        place: ValueNotifier(_place),
+        onMoved: (area) => clickable = area,
+        onLeft: () => timesLeft++,
+        fileDrags: const Stream.empty(),
+        bubble: (lives: const SizedBox(), dragged: const SizedBox()),
+      );
+      await tester.pumpWidget(
+        state == null ? window : WindowStateScope(state: state, child: window),
       );
       platform.emit(const AssistantOpened(resume: true));
       await settle(tester);
@@ -134,6 +142,51 @@ void main() {
         await tester.pump();
         return tester.widget<TextField>(composer).controller!.text;
       }
+
+      testWidgets(
+        'should leave news for the phone while the sheet lacks focus',
+        (tester) async {
+          final state = ValueNotifier<AppWindowState?>((
+            isVisible: true,
+            hasFocus: true,
+          ));
+          addTearDown(state.dispose);
+          await open(tester, state: state);
+          await tester.runAsync(() async => assistant.openConversation('trip'));
+          await settle(tester);
+          state.value = (isVisible: true, hasFocus: false);
+          stack.gatewayClient
+            ..emitEvent(
+              ChatIncomingMessageEvent(
+                IncomingChatMessage(
+                  conversationId: 'trip',
+                  serverMessageId: 7,
+                  role: ChatMessageRole.assistant,
+                  content: 'All aboard',
+                  createdAt: stack.clock.now(),
+                ),
+                eventId: 'reply-7',
+              ),
+            )
+            ..emitEvent(
+              const ChatTurnEvent(
+                conversationId: 'trip',
+                status: ChatTurnStatus.failed,
+                eventId: 'failure-7',
+              ),
+            );
+          await settle(tester);
+          expect(stack.gatewayClient.acknowledgedEventIds, isEmpty);
+          expect(stack.gatewayClient.conversationReads, isEmpty);
+
+          state.value = (isVisible: true, hasFocus: true);
+          await settle(tester);
+          expect(stack.gatewayClient.conversationReads, [
+            (conversationId: 'trip', throughId: 7),
+          ]);
+        },
+        variant: computers,
+      );
 
       testWidgets('should be ready to type in the chat from before', (
         tester,

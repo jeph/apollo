@@ -27,6 +27,7 @@ import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/headset_button.dart';
 import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/foundation.dart';
 
 typedef _Draft = ({String text, List<OutgoingAttachment> attachments});
@@ -1249,7 +1250,7 @@ final class AssistantController({
     if (_isDisposed) return;
     _followTurn();
     _followErrands();
-    if (_isOpen && _place == AssistantPlace.chat) {
+    if (!isDesktop && _isOpen && _place == AssistantPlace.chat) {
       _chat.markVisibleConversationRead();
     }
     _forgetAnsweredQuestions();
