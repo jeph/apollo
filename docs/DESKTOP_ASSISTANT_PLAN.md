@@ -478,6 +478,10 @@ Each task moves code with its tests. Android keeps its behaviour.
   Strokes, colours and the board.
 - [x] **95. `pilot` — Carry out commands** `[K]` `[A]`
   The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done. Fix a second one the same way: sideways scrolling goes the wrong way round today. A positive `dx` shows what is further right and a negative `dy` what is further down, on every platform.
+- [ ] **95a. `pilot` — Android's first picture waits for the sheet** `[A]`
+  Send Skydive nothing until Apollo's own sheet has left the screen, as on the Mac. Don't wait for ever. Real sessions asked to close a sheet that was already gone.
+- [ ] **95b. `pilot` — A question cut off means no on Android** `[A]`
+  If a confirmation doesn't fit on the screen, its countdown ends in a no, as on the Mac. Questions that fit stay as they are.
 - [x] **96. `pilot` — Tools and limits** `[K]` `[A]`
   `open_app`, `open_link` and `read_screen`, and what Skydive may not touch.
 - [x] **97. `pilot` — Draw ink with the drawing steps** `[K]` `[A]`
@@ -576,8 +580,8 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 7 | 37, 45, 66, 81a, 95, 97, 107 |
 | 8 | 40, 46, 67, 68, 70, 84, 96 |
 | 9 | 41, 47, 53, 88, 90, 98, 99 |
-| 10 | 48, 49d, 53a, 54, 91, 109, 110, 111, 113 |
-| 11 | 55, 56, 65a |
+| 10 | 48, 49d, 53a, 54, 91, 95a, 109, 110, 111, 113 |
+| 11 | 55, 56, 65a, 95b |
 | 12 | 69, 71, 74, 82, 112 |
 | 13 | 72, 83, 85, 114 |
 | 14 | 73, 86, 87, 115 |
@@ -689,6 +693,8 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 93: 92
 - 94: 92
 - 95: 93, 94
+- 95a: 98
+- 95b: 95a, 111
 - 96: 95
 - 97: 35, 94
 - 98: 96, 97
@@ -711,7 +717,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 114: 49d, 84, 101a, 105, 106, 109, 110, 111, 112, 113
 - 115: 20, 114
 - 116: 44, 48, 49d, 63, 67, 68, 69, 71, 76, 88, 89, 91, 114
-- 117: 48, 68, 73, 75, 78, 81, 98, 101
+- 117: 48, 68, 73, 75, 78, 81, 95a, 95b, 98, 101
 - 118: 60a, 116
 - 119: 116
 - 120: 116
@@ -743,4 +749,5 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Task 21: every experiment worked, so the plan goes on as it was. Skydive accepts a Mac with its own keys (Task 101a), which ends the plan to translate a PC's. Pilot's tasks on the Mac now say what Task 19 found about permissions, keys and pictures.
 - **2027-01-02.** The real sessions of Task 20a showed two faults in today's Android Pilot: it loses the results of finished steps when the user touches the screen, and it scrolls sideways the wrong way round. Both are fixed on purpose in Task 95, in commits of their own.
 - **2027-01-02.** Jeph allowed the remaining real-service tests to go past 80% of the weekly allowance. The command's default stays the same.
+- **2027-01-02.** Jeph agreed to two changes of Android's Pilot, so that it behaves as on the Mac: the first picture waits until the sheet is gone (Task 95a), and no answer to a question that doesn't fit on the screen means no (Task 95b).
 - **2027-01-02.** The final audit waits for Task 123 as well as Task 124, so turning on the Mac assistant requires the finished Pilot to have worked with real Skydive on both platforms.
