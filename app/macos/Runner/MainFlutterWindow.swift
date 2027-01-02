@@ -14,6 +14,7 @@ class MainFlutterWindow: NSWindow {
   private var screenShare: ScreenShare?
   private var screenReader: ScreenReader?
   private var screenshots: Screenshots?
+  private var shaderCompiler: ShaderCompiler?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -84,6 +85,7 @@ class MainFlutterWindow: NSWindow {
       messenger: messenger, windows: FloatingWindows(messenger: messenger, views: views))
     screenReader = ScreenReader(messenger: messenger)
     screenshots = Screenshots(messenger: messenger)
+    shaderCompiler = ShaderCompiler(messenger: messenger)
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     answerPaste(through: messenger)
     answerTimeZone(through: messenger)

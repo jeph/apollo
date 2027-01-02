@@ -101,6 +101,7 @@ import 'package:apollo/shared/crypto/cryptography_sha256_digest.dart';
 import 'package:apollo/shared/crypto/sha256_digest.dart';
 import 'package:apollo/shared/current_device_platform.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
@@ -241,6 +242,10 @@ final _debugPilotLimit = Duration(
     300,
   ),
 );
+
+/// The Mac starts this in an engine of its own.
+@pragma('vm:entry-point')
+Future<void> compileShaders() => runShaderCompiler();
 
 Future<void> main() async {
   // Flutter pins the first registered license above the alphabetical list.

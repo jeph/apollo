@@ -40,6 +40,7 @@
 		DA0700000000000000040002 /* Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0700000000000000040003 /* Screenshots.swift */; };
 		DA0500000000000000030002 /* FloatingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000030003 /* FloatingPanel.swift */; };
 		DA0500000000000000020002 /* ClickCatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000020003 /* ClickCatcher.swift */; };
+		DA0470000000000000020002 /* ShaderCompiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0470000000000000020003 /* ShaderCompiler.swift */; };
 		DA0500000000000000010002 /* ClickableShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000010003 /* ClickableShape.swift */; };
 		DA0700000000000000010002 /* ReceivedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0700000000000000010003 /* ReceivedFiles.swift */; };
 		DA0500000000000000000002 /* DisplayPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000000003 /* DisplayPlace.swift */; };
@@ -117,6 +118,7 @@
 		DA0700000000000000040003 /* Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screenshots.swift; sourceTree = "<group>"; };
 		DA0500000000000000030003 /* FloatingPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingPanel.swift; sourceTree = "<group>"; };
 		DA0500000000000000020003 /* ClickCatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickCatcher.swift; sourceTree = "<group>"; };
+		DA0470000000000000020003 /* ShaderCompiler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShaderCompiler.swift; sourceTree = "<group>"; };
 		DA0500000000000000010003 /* ClickableShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickableShape.swift; sourceTree = "<group>"; };
 		DA0700000000000000010003 /* ReceivedFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceivedFiles.swift; sourceTree = "<group>"; };
 		DA0500000000000000000003 /* DisplayPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayPlace.swift; sourceTree = "<group>"; };
@@ -258,6 +260,7 @@
 				DA0700000000000000040003 /* Screenshots.swift */,
 				DA0500000000000000030003 /* FloatingPanel.swift */,
 				DA0500000000000000020003 /* ClickCatcher.swift */,
+				DA0470000000000000020003 /* ShaderCompiler.swift */,
 				DA0500000000000000010003 /* ClickableShape.swift */,
 				DA0700000000000000010003 /* ReceivedFiles.swift */,
 				DA0500000000000000000003 /* DisplayPlace.swift */,
@@ -475,6 +478,7 @@
 				DA0700000000000000040002 /* Screenshots.swift in Sources */,
 				DA0500000000000000030002 /* FloatingPanel.swift in Sources */,
 				DA0500000000000000020002 /* ClickCatcher.swift in Sources */,
+				DA0470000000000000020002 /* ShaderCompiler.swift in Sources */,
 				DA0500000000000000010002 /* ClickableShape.swift in Sources */,
 				DA0700000000000000010002 /* ReceivedFiles.swift in Sources */,
 				DA0500000000000000000002 /* DisplayPlace.swift in Sources */,

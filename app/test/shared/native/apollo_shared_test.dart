@@ -1,7 +1,6 @@
 @TestOn('mac-os || windows')
 library;
 
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -11,57 +10,12 @@ import 'package:apollo/shared/drawing/drawing_player.dart';
 import 'package:apollo/shared/native/apollo_shared.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-@Native<Pointer<Void> Function(Pointer<Uint16>, Int32)>(
-  symbol: 'apollo_echo_create',
-  assetId: apolloShared,
-  isLeaf: true,
-)
-external Pointer<Void> _create(Pointer<Uint16> text, int length);
-
-@Native<Int32 Function(Pointer<Void>, Pointer<Uint16>, Int32)>(
-  symbol: 'apollo_echo_text',
-  assetId: apolloShared,
-  isLeaf: true,
-)
-external int _text(Pointer<Void> echo, Pointer<Uint16> into, int room);
-
-@Native<Int32 Function(Pointer<Void>, Float, Pointer<Float>, Int32)>(
-  symbol: 'apollo_echo_numbers',
-  assetId: apolloShared,
-  isLeaf: true,
-)
-external int _numbers(
-  Pointer<Void> echo,
-  double value,
-  Pointer<Float> into,
-  int room,
-);
-
-@Native<Void Function(Pointer<Void>)>(
-  symbol: 'apollo_echo_draw',
-  assetId: apolloShared,
-  isLeaf: true,
-)
-external void _draw(Pointer<Void> echo);
-
-final class _Echo extends KotlinDrawing {
-  new([String text = 'Pip']) : this._(kotlinText(text));
-
-  new _(Uint16List text) : super(() => _create(text.address, text.length));
-
-  String get text =>
-      readKotlinText((into) => _text(handle, into.address, into.length));
-
-  int numbers(double value, Float32List into) =>
-      callKotlin(() => _numbers(handle, value, into.address, into.length));
-
-  void draw() => callKotlin(() => _draw(handle));
-}
+import 'echo.dart';
 
 void main() {
   for (final text in ['', 'Pip’s hat 🎩\u0000é', 'long 🎩' * 1000]) {
     test('should carry ${text.length} characters to Kotlin and back', () {
-      final echo = _Echo(text);
+      final echo = Echo(text);
       addTearDown(echo.close);
 
       expect(echo.text, text);
@@ -69,7 +23,7 @@ void main() {
   }
 
   test('should copy numbers into a list only if they fit', () {
-    final echo = _Echo();
+    final echo = Echo();
     addTearDown(echo.close);
     final roomy = Float32List(4)..[3] = 7;
     final tight = Float32List(2);
@@ -81,7 +35,7 @@ void main() {
   });
 
   test('should throw a mistake in Kotlin and go on afterwards', () {
-    final echo = _Echo('Hat');
+    final echo = Echo('Hat');
     addTearDown(echo.close);
     final into = Float32List(3);
 
@@ -100,7 +54,7 @@ void main() {
 
   for (final discs in [2, 1000]) {
     test('should play a drawing of $discs discs twice', () async {
-      final echo = _Echo('x' * discs);
+      final echo = Echo('x' * discs);
       addTearDown(echo.close);
       final player = DrawingPlayer(shaders: (_) => throw UnimplementedError());
       addTearDown(player.dispose);
@@ -126,7 +80,7 @@ void main() {
   }
 
   test('should name the shaders of a drawing by their numbers', () {
-    final echo = _Echo('hat');
+    final echo = Echo('hat');
     addTearDown(echo.close);
 
     expect(echo.shaderNames, ['pip', 'hat']);
@@ -134,8 +88,8 @@ void main() {
   });
 
   test('should keep objects apart', () {
-    final first = _Echo('first');
-    final second = _Echo('second');
+    final first = Echo('first');
+    final second = Echo('second');
     addTearDown(second.close);
     first.close();
 
@@ -143,14 +97,14 @@ void main() {
   });
 
   test('should refuse an object that is closed', () {
-    final echo = _Echo()..close();
+    final echo = Echo()..close();
 
     expect(() => echo.text, throwsStateError);
     expect(echo.close, throwsStateError);
   });
 
   test('should not let an object leave its isolate', () async {
-    final echo = _Echo();
+    final echo = Echo();
     addTearDown(echo.close);
 
     await expectLater(Isolate.run(() => echo.text), throwsArgumentError);
