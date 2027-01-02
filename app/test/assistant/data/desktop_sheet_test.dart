@@ -109,6 +109,23 @@ void main() {
       expect(windows.opened.single.isShown, isFalse);
     });
 
+    test('should stay after a click in a dialog to choose files', () async {
+      await sheet.open(resume: true);
+      final window = windows.opened.single;
+
+      await sheet.setHasDialog(hasDialog: true);
+      window.clickOutside();
+      await pumpEventQueue();
+      expect(window.hasDialog, isTrue);
+      expect(window.isShown, isTrue);
+
+      await sheet.setHasDialog(hasDialog: false);
+      expect(window.hasDialog, isFalse);
+      window.clickOutside();
+      await pumpEventQueue();
+      expect(window.isShown, isFalse);
+    });
+
     test('should open only once when asked again meanwhile', () async {
       windows.opening = Completer<void>();
       final first = sheet.open(resume: true);

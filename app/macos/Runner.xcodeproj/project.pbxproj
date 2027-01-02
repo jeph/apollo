@@ -36,15 +36,19 @@
 		DA1081000000000000050002 /* ScreenShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1081000000000000050003 /* ScreenShare.swift */; };
 		DA1082000000000000050002 /* ScreenVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1082000000000000050003 /* ScreenVideo.swift */; };
 		DA1083000000000000050002 /* ScreenPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1083000000000000050003 /* ScreenPictures.swift */; };
+		DA0700000000000000020002 /* WindowPlugins.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0700000000000000020003 /* WindowPlugins.swift */; };
+		DA0700000000000000040002 /* Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0700000000000000040003 /* Screenshots.swift */; };
 		DA0500000000000000030002 /* FloatingPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000030003 /* FloatingPanel.swift */; };
 		DA0500000000000000020002 /* ClickCatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000020003 /* ClickCatcher.swift */; };
 		DA0500000000000000010002 /* ClickableShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000010003 /* ClickableShape.swift */; };
+		DA0700000000000000010002 /* ReceivedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0700000000000000010003 /* ReceivedFiles.swift */; };
 		DA0500000000000000000002 /* DisplayPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000000003 /* DisplayPlace.swift */; };
 		DA1050000000000000000002 /* InstalledApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1050000000000000000003 /* InstalledApp.swift */; };
 		A44000000000000000000004 /* PasteShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000003 /* PasteShortcut.swift */; };
 		DA0500000000000000000004 /* DisplayPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000000003 /* DisplayPlace.swift */; };
 		DA1050000000000000000004 /* InstalledApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1050000000000000000003 /* InstalledApp.swift */; };
 		DA0500000000000000010004 /* ClickableShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000010003 /* ClickableShape.swift */; };
+		DA0700000000000000010004 /* ReceivedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0700000000000000010003 /* ReceivedFiles.swift */; };
 		A44000000000000000000005 /* PasteShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000006 /* PasteShortcutTests.swift */; };
 		A60000000000000000000002 /* WindowStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000001 /* WindowStates.swift */; };
 		A60000000000000000000003 /* WindowStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000001 /* WindowStates.swift */; };
@@ -59,6 +63,7 @@
 		DA0500000000000000090005 /* DisplayPlaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000090006 /* DisplayPlaceTests.swift */; };
 		DA1050000000000000000005 /* InstalledAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1050000000000000000006 /* InstalledAppTests.swift */; };
 		DA0500000000000000080005 /* ClickableShapeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000080006 /* ClickableShapeTests.swift */; };
+		DA0700000000000000030005 /* ReceivedFilesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0700000000000000030006 /* ReceivedFilesTests.swift */; };
 		A55000000000000000000014 /* VoiceWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55000000000000000000004 /* VoiceWaveform.swift */; };
 		D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55449E0359241519B591582 /* MacUpdates.swift */; };
 		77407B1578E6426D85924581 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B3952473ED5D4003BBF52B8D /* Sparkle */; };
@@ -108,9 +113,12 @@
 		DA1081000000000000050003 /* ScreenShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenShare.swift; sourceTree = "<group>"; };
 		DA1082000000000000050003 /* ScreenVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenVideo.swift; sourceTree = "<group>"; };
 		DA1083000000000000050003 /* ScreenPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenPictures.swift; sourceTree = "<group>"; };
+		DA0700000000000000020003 /* WindowPlugins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPlugins.swift; sourceTree = "<group>"; };
+		DA0700000000000000040003 /* Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screenshots.swift; sourceTree = "<group>"; };
 		DA0500000000000000030003 /* FloatingPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingPanel.swift; sourceTree = "<group>"; };
 		DA0500000000000000020003 /* ClickCatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickCatcher.swift; sourceTree = "<group>"; };
 		DA0500000000000000010003 /* ClickableShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickableShape.swift; sourceTree = "<group>"; };
+		DA0700000000000000010003 /* ReceivedFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceivedFiles.swift; sourceTree = "<group>"; };
 		DA0500000000000000000003 /* DisplayPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayPlace.swift; sourceTree = "<group>"; };
 		DA1050000000000000000003 /* InstalledApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledApp.swift; sourceTree = "<group>"; };
 		A44000000000000000000006 /* PasteShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/PasteShortcutTests.swift; sourceTree = "<group>"; };
@@ -126,6 +134,7 @@
 		DA0500000000000000090006 /* DisplayPlaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/DisplayPlaceTests.swift; sourceTree = "<group>"; };
 		DA1050000000000000000006 /* InstalledAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/InstalledAppTests.swift; sourceTree = "<group>"; };
 		DA0500000000000000080006 /* ClickableShapeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/ClickableShapeTests.swift; sourceTree = "<group>"; };
+		DA0700000000000000030006 /* ReceivedFilesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/ReceivedFilesTests.swift; sourceTree = "<group>"; };
 		A44000000000000000000007 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A55000000000000000000004 /* VoiceWaveform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VoiceWaveform.swift; path = ../ios/Runner/Voice/VoiceWaveform.swift; sourceTree = SOURCE_ROOT; };
 		A55449E0359241519B591582 /* MacUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUpdates.swift; sourceTree = "<group>"; };
@@ -182,6 +191,7 @@
 				DA0500000000000000090006 /* DisplayPlaceTests.swift */,
 				DA1050000000000000000006 /* InstalledAppTests.swift */,
 				DA0500000000000000080006 /* ClickableShapeTests.swift */,
+				DA0700000000000000030006 /* ReceivedFilesTests.swift */,
 				33CEB47122A05771004F2AC0 /* Flutter */,
 				33CC10EE2044A3C60003C045 /* Products */,
 				D73912EC22F37F3D000D13A0 /* Frameworks */,
@@ -244,9 +254,12 @@
 				DA1081000000000000050003 /* ScreenShare.swift */,
 				DA1082000000000000050003 /* ScreenVideo.swift */,
 				DA1083000000000000050003 /* ScreenPictures.swift */,
+				DA0700000000000000020003 /* WindowPlugins.swift */,
+				DA0700000000000000040003 /* Screenshots.swift */,
 				DA0500000000000000030003 /* FloatingPanel.swift */,
 				DA0500000000000000020003 /* ClickCatcher.swift */,
 				DA0500000000000000010003 /* ClickableShape.swift */,
+				DA0700000000000000010003 /* ReceivedFiles.swift */,
 				DA0500000000000000000003 /* DisplayPlace.swift */,
 				DA1050000000000000000003 /* InstalledApp.swift */,
 				A55000000000000000000004 /* VoiceWaveform.swift */,
@@ -422,6 +435,7 @@
 				DA0500000000000000000004 /* DisplayPlace.swift in Sources */,
 				DA1050000000000000000004 /* InstalledApp.swift in Sources */,
 				DA0500000000000000010004 /* ClickableShape.swift in Sources */,
+				DA0700000000000000010004 /* ReceivedFiles.swift in Sources */,
 				A44000000000000000000005 /* PasteShortcutTests.swift in Sources */,
 				A79000000000000000000003 /* LoudnessMeter.swift in Sources */,
 				A79000000000000000000007 /* LoudnessMeterTests.swift in Sources */,
@@ -430,6 +444,7 @@
 				DA0500000000000000090005 /* DisplayPlaceTests.swift in Sources */,
 				DA1050000000000000000005 /* InstalledAppTests.swift in Sources */,
 				DA0500000000000000080005 /* ClickableShapeTests.swift in Sources */,
+				DA0700000000000000030005 /* ReceivedFilesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -456,9 +471,12 @@
 				DA1081000000000000050002 /* ScreenShare.swift in Sources */,
 				DA1082000000000000050002 /* ScreenVideo.swift in Sources */,
 				DA1083000000000000050002 /* ScreenPictures.swift in Sources */,
+				DA0700000000000000020002 /* WindowPlugins.swift in Sources */,
+				DA0700000000000000040002 /* Screenshots.swift in Sources */,
 				DA0500000000000000030002 /* FloatingPanel.swift in Sources */,
 				DA0500000000000000020002 /* ClickCatcher.swift in Sources */,
 				DA0500000000000000010002 /* ClickableShape.swift in Sources */,
+				DA0700000000000000010002 /* ReceivedFiles.swift in Sources */,
 				DA0500000000000000000002 /* DisplayPlace.swift in Sources */,
 				DA1050000000000000000002 /* InstalledApp.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,

@@ -4,6 +4,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/sheet_place.dart';
 import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/domain/display.dart';
+import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
 import 'package:flutter/foundation.dart';
 
@@ -20,6 +21,7 @@ final class DesktopSheet({
   }
 
   final _events = StreamController<AssistantEvent>.broadcast(sync: true);
+  final _fileDrags = StreamController<FileDrag>.broadcast(sync: true);
   final _place = ValueNotifier<SheetPlace?>(null);
   Future<FloatingWindow>? _window;
   ClickableBox? _area;
@@ -30,6 +32,11 @@ final class DesktopSheet({
   int _holds = 0;
 
   Stream<AssistantEvent> get events => _events.stream;
+
+  /// Files that are dragged over the sheet.
+  Stream<FileDrag> get fileDrags => _fileDrags.stream;
+
+  bool get isOpen => _window != null;
 
   /// Where the window is, or was before it closed.
   ValueListenable<SheetPlace?> get place => _place;
@@ -68,6 +75,7 @@ final class DesktopSheet({
       window.outsideClicks.listen((_) {
         if (_holds == 0) unawaited(close());
       });
+      window.fileDrags.listen(_fileDrags.add);
       _isShown = true;
       await window.takeFocus();
     } on Exception {
@@ -108,6 +116,17 @@ final class DesktopSheet({
       return await question();
     } finally {
       _holds--;
+    }
+  }
+
+  /// Like [keepDuring], for a dialog to choose files. Every start needs its
+  /// end.
+  Future<void> setHasDialog({required bool hasDialog}) async {
+    _holds += hasDialog ? 1 : -1;
+    try {
+      await (await _window)?.setHasDialog(hasDialog: hasDialog);
+    } on FloatingWindowFailure {
+      // The window closed meanwhile.
     }
   }
 

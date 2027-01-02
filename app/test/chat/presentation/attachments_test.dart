@@ -10,7 +10,9 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_card.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
+import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -70,6 +72,7 @@ final class _Files implements AttachmentFiles {
   final photos = <OutgoingAttachment>[];
   final documents = <OutgoingAttachment>[];
   final saved = <OutgoingAttachment>[];
+  List<OutgoingAttachment>? copied;
   AttachmentSelectionException? error;
   bool cancelSave = false;
 
@@ -85,6 +88,11 @@ final class _Files implements AttachmentFiles {
       AttachmentSource.files => documents,
     };
   }
+
+  @override
+  Future<List<OutgoingAttachment>?> paste(
+    List<OutgoingAttachment> existing,
+  ) async => error == null ? copied : throw error!;
 
   @override
   Future<bool> save({
@@ -142,7 +150,11 @@ void main() {
       files = _Files();
     });
 
-    Future<void> launch(WidgetTester tester, {OpenPdf? openPdf}) async {
+    Future<void> launch(
+      WidgetTester tester, {
+      OpenPdf? openPdf,
+      Stream<FileDrag>? drags,
+    }) async {
       await tester.pumpWidget(
         AttachmentScope(
           files: files,
@@ -157,7 +169,9 @@ void main() {
             remember: (_, _) => throw StateError('No frame available'),
             temporaryDirectory: () async => Directory.systemTemp,
           ),
-          child: buildChatShell(stack),
+          child: drags == null
+              ? buildChatShell(stack)
+              : FileDragScope(drags: drags, child: buildChatShell(stack)),
         ),
       );
       await settleLiveStreams(tester);
@@ -780,6 +794,78 @@ void main() {
       },
       variant: desktop,
     );
+
+    testWidgets('should take a drop only from its own window', (tester) async {
+      final drags = StreamController<FileDrag>.broadcast();
+      addTearDown(drags.close);
+      await launch(tester, drags: drags.stream);
+      final hint = find.text('Drop files to attach');
+      final center = tester.getCenter(input);
+      final here = (x: center.dx, y: center.dy);
+
+      await drag(tester, 'entered', [here.x, here.y]);
+      expect(hint, findsNothing);
+
+      drags.add(FileDragMoved(here));
+      await tester.pump();
+      await tester.pump();
+      expect(hint, findsOneWidget);
+
+      const folder = (path: '/Photos', isFolder: true);
+      drags.add(FilesDropped((x: here.x, y: here.y - 200), [folder]));
+      await tester.pumpAndSettle();
+      expect(hint, findsNothing);
+      expect(find.text(foldersNotAttachable), findsNothing);
+
+      drags.add(FilesDropped(here, [folder]));
+      await tester.pumpAndSettle();
+      expect(find.text(foldersNotAttachable), findsOneWidget);
+    }, variant: desktop);
+
+    group('a paste', () {
+      const mac = TargetPlatformVariant({TargetPlatform.macOS});
+
+      Future<void> paste(WidgetTester tester) async {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async => switch (call.method) {
+            'Clipboard.getData' => {'text': 'sunrise.png'},
+            'Clipboard.hasStrings' => {'value': true},
+            _ => null,
+          },
+        );
+        await launch(tester);
+        await tester.tap(input);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('should attach a copied file instead of its name', (
+        tester,
+      ) async {
+        files.copied = [photo];
+        await paste(tester);
+
+        expect(find.byTooltip('Remove sunrise.png'), findsOneWidget);
+        expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      }, variant: mac);
+
+      testWidgets('should bring text when no file was copied', (tester) async {
+        await paste(tester);
+
+        expect(find.text('sunrise.png'), findsOneWidget);
+      }, variant: mac);
+
+      testWidgets('should say why a file cannot be attached', (tester) async {
+        files.error = const AttachmentSelectionException(foldersNotAttachable);
+        await paste(tester);
+
+        expect(find.text(foldersNotAttachable), findsOneWidget);
+        expect(find.text('sunrise.png'), findsNothing);
+      }, variant: mac);
+    });
 
     testWidgets('should retry an unavailable memo and play it inline', (
       tester,

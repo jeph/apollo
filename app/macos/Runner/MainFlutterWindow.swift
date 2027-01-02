@@ -6,12 +6,14 @@ class MainFlutterWindow: NSWindow {
   private var updates: MacUpdates?
   private var states: WindowStateReporter?
   private var displays: Displays?
+  private var plugins: WindowPlugins?
   private var computerApps: ComputerApps?
   private var statusIcon: StatusIcon?
   private var shortcut: GlobalShortcut?
   private var loginItem: LoginItem?
   private var screenShare: ScreenShare?
   private var screenReader: ScreenReader?
+  private var screenshots: Screenshots?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -57,6 +59,21 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
+  private func answerPaste(through messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "apollo/clipboard", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "files" else {
+        ApolloMethodNotImplemented(result)
+        return
+      }
+      switch CopiedFiles(.general) {
+      case .files(let urls): result(urls.map(\.encoded))
+      case .picture(let data): result(FlutterStandardTypedData(bytes: data))
+      case nil: result(nil)
+      }
+    }
+  }
+
   private func connectServices(messenger: FlutterBinaryMessenger, views: AppViews) {
     VoiceWaveform.register(with: messenger)
     MicrophoneMute.register(with: messenger)
@@ -66,7 +83,9 @@ class MainFlutterWindow: NSWindow {
     screenShare = ScreenShare(
       messenger: messenger, windows: FloatingWindows(messenger: messenger, views: views))
     screenReader = ScreenReader(messenger: messenger)
+    screenshots = Screenshots(messenger: messenger)
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
+    answerPaste(through: messenger)
     answerTimeZone(through: messenger)
     statusIcon = StatusIcon(messenger: messenger)
     shortcut = GlobalShortcut(messenger: messenger)
@@ -95,7 +114,9 @@ class MainFlutterWindow: NSWindow {
       object: self
     )
 
-    RegisterGeneratedPlugins(registry: flutterViewController)
+    let plugins = WindowPlugins(flutterViewController)
+    self.plugins = plugins
+    RegisterGeneratedPlugins(registry: plugins)
     let messenger = engine.binaryMessenger
     connectServices(messenger: messenger, views: views)
     titlebarAppearsTransparent = true

@@ -30,9 +30,21 @@ final class ClickCatcher: NSPanel {
     catcher.cancelPress()
   }
 
+  func takeFiles(_ dragged: @escaping (FileDrag) -> Void) {
+    catcher.dragged = dragged
+    catcher.registerForDraggedTypes(ReceivedFiles.types)
+  }
+
   override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
     frameRect
   }
+}
+
+/// Places are from the top left corner of the window.
+enum FileDrag {
+  case moved(CGPoint)
+  case left
+  case dropped(CGPoint, ReceivedFiles)
 }
 
 private final class ClickCatcherView: NSView {
@@ -42,6 +54,7 @@ private final class ClickCatcherView: NSView {
     didSet { needsDisplay = true }
   }
   weak var panel: FloatingPanel?
+  var dragged: (FileDrag) -> Void = { _ in }
   private var press: (event: NSEvent, mouse: CGPoint)?
   private var target: NSViewController? { panel?.contentViewController }
 
@@ -128,6 +141,24 @@ private final class ClickCatcherView: NSView {
   override func mouseMoved(with event: NSEvent) { target?.mouseMoved(with: event) }
   override func mouseExited(with event: NSEvent) { target?.mouseExited(with: event) }
   override func scrollWheel(with event: NSEvent) { target?.scrollWheel(with: event) }
+
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    draggingUpdated(sender)
+  }
+
+  override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    dragged(.moved(convert(sender.draggingLocation, from: nil)))
+    return .copy
+  }
+
+  override func draggingExited(_ sender: NSDraggingInfo?) { dragged(.left) }
+
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    let place = convert(sender.draggingLocation, from: nil)
+    dragged(.dropped(place, ReceivedFiles(sender.draggingPasteboard)))
+    panel?.becomeKeyIfAllowed()
+    return true
+  }
 }
 
 extension NSEvent {

@@ -23,6 +23,8 @@ final class FloatingPanel: NSPanel {
   private let mayTakeFocus: Bool
   private let catcher: ClickCatcher
   private var clickMonitors: [Any] = []
+  private var dragsBeforePress: Int?
+  private var dialogHost: DialogHost?
 
   init(size: CGSize, order: Int, shape: ClickableShape, mayTakeFocus: Bool) {
     self.mayTakeFocus = mayTakeFocus
@@ -71,6 +73,7 @@ final class FloatingPanel: NSPanel {
   }
 
   func hide() {
+    setHasDialog(false)
     catcher.cancelPress()
     removeChildWindow(catcher)
     catcher.orderOut(nil)
@@ -79,15 +82,48 @@ final class FloatingPanel: NSPanel {
 
   /// macOS tells about clicks in other apps without a permission.
   func onOutsideClick(_ clicked: @escaping @MainActor () -> Void) {
-    let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-    let others = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
-      if self?.isVisible == true { clicked() }
+    let buttons: NSEvent.EventTypeMask = [
+      .leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown,
+    ]
+    let others = NSEvent.addGlobalMonitorForEvents(matching: buttons) { [weak self] event in
+      if self?.endsClick(event) == true { clicked() }
     }
-    let own = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
-      if self?.isVisible == true, event.window is MainFlutterWindow { clicked() }
+    let own = NSEvent.addLocalMonitorForEvents(matching: buttons) { [weak self] event in
+      if event.window is MainFlutterWindow, self?.endsClick(event) == true { clicked() }
       return event
     }
     clickMonitors = [others, own].compactMap(\.self)
+  }
+
+  /// Whoever drags something may be about to drop it here.
+  private func endsClick(_ event: NSEvent) -> Bool {
+    let drags = NSPasteboard(name: .drag).changeCount
+    switch event.type {
+    case .leftMouseDown:
+      dragsBeforePress = drags
+      return false
+    case .leftMouseUp:
+      defer { dragsBeforePress = nil }
+      return isVisible && dragsBeforePress == drags
+    default:
+      return isVisible
+    }
+  }
+
+  func takeFiles(_ dragged: @escaping (FileDrag) -> Void) {
+    catcher.takeFiles(dragged)
+  }
+
+  /// A dialog opens in front of the window with the keyboard and grays it out.
+  func setHasDialog(_ hasDialog: Bool) {
+    if hasDialog, isKeyWindow {
+      dialogHost = DialogHost(over: self)
+    } else if let dialogHost, !hasDialog {
+      self.dialogHost = nil
+      let hadFocus = dialogHost.isKeyWindow
+      dialogHost.dispose()
+      if hadFocus, isVisible { makeKey() }
+    }
   }
 
   func takeFocus() {
@@ -106,5 +142,26 @@ final class FloatingPanel: NSPanel {
 
   func becomeKeyIfAllowed() {
     if mayTakeFocus { makeKey() }
+  }
+}
+
+/// Too small to see, so that nothing looks gray behind a dialog.
+private final class DialogHost: NSPanel {
+  init(over panel: FloatingPanel) {
+    let screen = (panel.screen ?? .main)?.visibleFrame ?? panel.frame
+    let top = CGPoint(x: panel.frame.midX, y: screen.minY + screen.height * 0.85)
+    super.init(
+      contentRect: CGRect(origin: top, size: CGSize(width: 1, height: 1)),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    floatTransparently(order: 0)
+    level = NSWindow.Level(panel.level.rawValue + 1)
+    makeKeyAndOrderFront(nil)
+  }
+
+  override var canBecomeKey: Bool { true }
+
+  func dispose() {
+    if let attachedSheet { endSheet(attachedSheet, returnCode: .cancel) }
+    close()
   }
 }

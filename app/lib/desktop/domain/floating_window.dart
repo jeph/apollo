@@ -1,5 +1,6 @@
 import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/domain/display.dart';
+import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
@@ -60,7 +61,12 @@ abstract interface class FloatingWindow() {
 
   /// The user clicked another app or Apollo's own window. Only for a window
   /// that may take the focus, and not for a click in another floating window.
+  /// Dragging something out of there is no click, as it may be dropped here.
   Stream<void> get outsideClicks;
+
+  /// Files over [ClickableArea]s. Only for a window that may take the focus,
+  /// which it does when they are dropped.
+  Stream<FileDrag> get fileDrags;
 
   /// Cheap enough for every frame. The window stays where it is when the
   /// display is gone, because [Displays.changes] is about to say so.
@@ -79,6 +85,10 @@ abstract interface class FloatingWindow() {
 
   /// Shows the window and gives it the keyboard. The app in front stays there.
   Future<void> takeFocus();
+
+  /// Call it around a dialog of the system that belongs to this window, such as
+  /// one to choose files. The dialog then doesn't gray out the whole window.
+  Future<void> setHasDialog({required bool hasDialog});
 
   Future<void> close();
 }

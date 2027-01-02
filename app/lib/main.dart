@@ -10,6 +10,7 @@ import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_switch.dart';
@@ -27,6 +28,7 @@ import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_window.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/assistant_parts.dart';
+import 'package:apollo/chat/data/copied_files.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
 import 'package:apollo/chat/data/drift_conversation_repository.dart';
 import 'package:apollo/chat/data/drift_message_repository.dart';
@@ -343,6 +345,7 @@ Future<void> main() async {
         : await bubbleChannel.invokeMethod<Uint8List>('screenshot');
   }
 
+  DesktopSheet? desktopSheet;
   final files = NativeAttachmentFiles(
     FilePickerPlatform.instance,
     camera: ImagePicker(),
@@ -354,9 +357,13 @@ Future<void> main() async {
             MethodChannel('apollo/attachments'),
             getTemporaryDirectory,
           ),
-    screenshot: android ? takeScreenshot : null,
+    screenshot: takeScreenshot,
     onPickerVisibility: android
         ? (visible) => bubbleChannel.invokeMethod<void>('filePicker', visible)
+        : (visible) async =>
+              await desktopSheet?.setHasDialog(hasDialog: visible),
+    copied: defaultTargetPlatform == TargetPlatform.macOS
+        ? () => readCopiedFiles(const MethodChannel('apollo/clipboard'))
         : null,
   );
 
@@ -467,6 +474,7 @@ Future<void> main() async {
       ),
     );
     if (parts.desktop?.sheet case final sheet?) {
+      desktopSheet = sheet;
       final controller = assistantController;
       final surface = AssistantSurface(
         assistant: controller,
@@ -480,6 +488,7 @@ Future<void> main() async {
         place: sheet.place,
         onMoved: sheet.showAt,
         onLeft: sheet.left,
+        fileDrags: sheet.fileDrags,
       );
     }
     await assistantController.initialize();

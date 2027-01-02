@@ -3,6 +3,7 @@ import 'package:apollo/android_control/data/shared_preferences_android_control_p
 import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/desktop/data/mac_displays.dart';
@@ -109,6 +110,7 @@ AssistantParts _macParts(
       sheet: sheet,
       microphone: device,
       microphoneSettings: macMicrophoneSettings,
+      screen: const DesktopScreen(MethodChannel('apollo/screenshots')),
       screenSettings: macScreenSettings,
       launch: launchUrl,
       openApp: openWindow,

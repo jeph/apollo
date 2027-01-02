@@ -1,4 +1,5 @@
 import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
@@ -9,6 +10,8 @@ import '../../live/data/fake_audio_recorder.dart';
 import '../../support/desktop_fakes.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('DesktopAssistant', () {
     late FakeRecorderSystem system;
     late List<Uri> opened;
@@ -16,7 +19,12 @@ void main() {
     late FakeFloatingWindows windows;
     late DesktopAssistant assistant;
 
+    void answerScreen(Future<Object?> Function(MethodCall call) answer) =>
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(const MethodChannel('screen'), answer);
+
     setUp(() {
+      answerScreen((_) async => false);
       system = FakeRecorderSystem();
       opened = [];
       opens = true;
@@ -29,11 +37,64 @@ void main() {
         microphone: DesktopMicrophone(system.createRecorder),
         microphoneSettings: macMicrophoneSettings,
         openApp: () async {},
+        screen: const DesktopScreen(MethodChannel('screen')),
         screenSettings: macScreenSettings,
         launch: (uri) async {
           opened.add(uri);
           return opens;
         },
+      );
+    });
+
+    test('should picture the display with the sheet, whatever is clicked '
+        'meanwhile', () async {
+      final displays = <Object?>[];
+      answerScreen((call) async {
+        if (call.method == 'take') {
+          displays.add(call.arguments);
+          windows.opened.single.clickOutside();
+        }
+        return call.method == 'take'
+            ? {
+                'image': Uint8List.fromList([1]),
+                'frontApp': 'Maps',
+              }
+            : true;
+      });
+      await assistant.openSheet();
+
+      await assistant.requestScreenAccess();
+      final picture = await assistant.capture();
+
+      expect(displays, ['laptop']);
+      expect(picture.app, 'Maps');
+      expect(picture.image, [1]);
+      expect(windows.opened.single.isClosed, isFalse);
+    });
+
+    test('should not show Hermes the screen yet', () async {
+      answerScreen((_) async => true);
+
+      expect((await assistant.requestScreenAccess()).screenAccess, isFalse);
+    });
+
+    test('should take no picture once the sheet is closed', () async {
+      await assistant.openSheet();
+      await assistant.close();
+
+      await expectLater(
+        assistant.capture(),
+        throwsA(ScreenCaptureFailure.closed),
+      );
+    });
+
+    test('should say that the user does not allow pictures', () async {
+      answerScreen((_) => throw PlatformException(code: 'denied'));
+      await assistant.openSheet();
+
+      await expectLater(
+        assistant.capture(),
+        throwsA(ScreenCaptureFailure.denied),
       );
     });
 

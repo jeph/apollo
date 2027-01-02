@@ -2,12 +2,18 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/window_cover.dart';
 import 'package:material_ui/material_ui.dart';
 
 const List<(AttachmentSource, String, IconData)> _sources = [
   (AttachmentSource.photos, 'Photos', Icons.photo_library_outlined),
   (AttachmentSource.files, 'Files', Icons.folder_open_rounded),
 ];
+const (AttachmentSource, String, IconData) _screenshot = (
+  AttachmentSource.screenshot,
+  'Screenshot',
+  Icons.screenshot,
+);
 const List<(AttachmentSource, String, IconData)> _mobileSources = [
   (AttachmentSource.camera, 'Take photo', Icons.photo_camera_outlined),
   ..._sources,
@@ -41,7 +47,45 @@ class const AttachmentButton({
         if (context.mounted && source != null) onSelected(source);
       });
     }
+    return _DesktopMenu(
+      button: button,
+      entries: [..._sources, if (allowScreenshot) _screenshot],
+      onSelected: enabled ? onSelected : null,
+    );
+  }
+}
+
+class const _DesktopMenu({
+  required final Widget Function(VoidCallback open) button,
+  required final List<(AttachmentSource, String, IconData)> entries,
+  required final ValueChanged<AttachmentSource>? onSelected,
+}) extends StatefulWidget {
+  @override
+  State<_DesktopMenu> createState() => _DesktopMenuState();
+}
+
+class _DesktopMenuState() extends State<_DesktopMenu> {
+  WindowCover? _cover;
+
+  @override
+  void initState() {
+    super.initState();
+    _cover = WindowCoverScope.of(context);
+  }
+
+  @override
+  void dispose() {
+    _cover?.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.apolloColors;
+    final onSelected = widget.onSelected;
     return MenuAnchor(
+      onOpen: () => _cover?.add(this),
+      onClose: () => _cover?.remove(this),
       animated: true,
       alignmentOffset: const Offset(0, 12),
       style: MenuStyle(
@@ -55,12 +99,12 @@ class const AttachmentButton({
         ),
       ),
       builder: (context, controller, _) =>
-          button(controller.isOpen ? controller.close : controller.open),
+          widget.button(controller.isOpen ? controller.close : controller.open),
       menuChildren: [
-        for (final (source, label, icon) in _sources)
+        for (final (source, label, icon) in widget.entries)
           MenuItemButton(
             leadingIcon: Icon(icon, size: 20, color: colors.accent),
-            onPressed: enabled ? () => onSelected(source) : null,
+            onPressed: onSelected == null ? null : () => onSelected(source),
             child: Text(label, style: ApolloTypography.message(colors)),
           ),
       ],
@@ -88,8 +132,7 @@ Future<AttachmentSource?> _chooseAttachmentSource(
           children: [
             for (final (source, label, icon) in [
               ..._mobileSources,
-              if (allowScreenshot)
-                (AttachmentSource.screenshot, 'Screenshot', Icons.screenshot),
+              if (allowScreenshot) _screenshot,
             ])
               ListTile(
                 leading: Icon(icon, color: colors.accent),

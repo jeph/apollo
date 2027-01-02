@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/desktop/domain/display.dart';
+import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
 
 final class FakeDisplays implements Displays {
@@ -59,10 +60,14 @@ final class FakeFloatingWindows implements FloatingWindows {
 final class FakeFloatingWindow(final FloatingWindowSetup setup)
     implements FloatingWindow {
   final _outsideClicks = StreamController<void>.broadcast(sync: true);
+  final _fileDrags = StreamController<FileDrag>.broadcast(sync: true);
   late List<ClickableArea> clickable = setup.clickable;
   bool isShown = false;
   bool isClosed = false;
+  bool hasDialog = false;
   int focusRequests = 0;
+
+  void drag(FileDrag drag) => _fileDrags.add(drag);
 
   void clickOutside() => _outsideClicks.add(null);
 
@@ -71,6 +76,9 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
 
   @override
   Stream<void> get outsideClicks => _outsideClicks.stream;
+
+  @override
+  Stream<FileDrag> get fileDrags => _fileDrags.stream;
 
   @override
   void moveTo(DisplayPlace center) {}
@@ -93,6 +101,10 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
     isShown = true;
     focusRequests++;
   }
+
+  @override
+  Future<void> setHasDialog({required bool hasDialog}) async =>
+      this.hasDialog = hasDialog;
 
   @override
   Future<void> close() async {

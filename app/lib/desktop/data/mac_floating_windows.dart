@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/domain/display.dart';
+import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
 import 'package:flutter/services.dart';
 
@@ -33,6 +34,7 @@ final class MacFloatingWindows(final MethodChannel _channel)
     await _invoke(window._window, 'close');
     await window._focus.close();
     await window._outsideClicks.close();
+    await window._fileDrags.close();
   }
 
   Future<void> _receive(MethodCall call) async {
@@ -44,6 +46,8 @@ final class MacFloatingWindows(final MethodChannel _channel)
         _named(name)?._focus.add(focused);
       case ('outsideClick', {'window': final String name}):
         _named(name)?._outsideClicks.add(null);
+      case ('fileDrag', {'window': final String name}):
+        _named(name)?._fileDrags.add(_decodeDrag(call.arguments));
     }
   }
 
@@ -75,11 +79,16 @@ final class _MacFloatingWindow(
 
   final _outsideClicks = StreamController<void>.broadcast(sync: true);
 
+  final _fileDrags = StreamController<FileDrag>.broadcast(sync: true);
+
   @override
   Stream<bool> get focusChanges => _focus.stream;
 
   @override
   Stream<void> get outsideClicks => _outsideClicks.stream;
+
+  @override
+  Stream<FileDrag> get fileDrags => _fileDrags.stream;
 
   @override
   void moveTo(DisplayPlace center) => unawaited(
@@ -109,8 +118,33 @@ final class _MacFloatingWindow(
   Future<void> takeFocus() => _windows._invoke(_window, 'takeFocus');
 
   @override
+  Future<void> setHasDialog({required bool hasDialog}) =>
+      _windows._invoke(_window, 'setHasDialog', {'hasDialog': hasDialog});
+
+  @override
   Future<void> close() => _windows._close(this);
 }
+
+FileDrag _decodeDrag(Object? drag) => switch (drag) {
+  {
+    'x': final double x,
+    'y': final double y,
+    'files': final List<Object?> files,
+  } =>
+    FilesDropped(
+      (x: x, y: y),
+      [
+        for (final file in files)
+          if (file case {
+            'path': final String path,
+            'folder': final bool folder,
+          })
+            (path: path, isFolder: folder),
+      ],
+    ),
+  {'x': final double x, 'y': final double y} => FileDragMoved((x: x, y: y)),
+  _ => const FileDragLeft(),
+};
 
 Map<String, Object> _encodePlace(DisplayPlace place) => {
   'display': place.display,

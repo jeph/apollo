@@ -29,13 +29,7 @@ final class ScreenReader: NSObject {
     let front: Any? = NSWorkspace.shared.frontmostApplication?.localizedName
     do {
       let filter = try await SCContentFilter.display(display)
-      let settings = SCStreamConfiguration()
-      settings.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
-      settings.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
-      settings.showsCursor = false
-      let picture = try await SCScreenshotManager.captureImage(
-        contentFilter: filter, configuration: settings)
-      let lines = try await TextReader.read(picture, size: filter.contentRect.size)
+      let lines = try await TextReader.read(filter.picture(), size: filter.contentRect.size)
       return ["frontApp": front ?? NSNull(), "lines": lines.map(Self.encode)]
     } catch let error as SCStreamError where error.code == .userDeclined {
       return Self.failure("notAllowed")

@@ -19,4 +19,13 @@ extension SCContentFilter {
       excludingApplications: content.applications.filter { $0.processID == getpid() },
       exceptingWindows: content.windows.filter { windows.contains($0.windowID) })
   }
+
+  /// With every pixel of the display, and without the mouse.
+  func picture() async throws -> CGImage {
+    let settings = SCStreamConfiguration()
+    settings.width = Int(contentRect.width * CGFloat(pointPixelScale))
+    settings.height = Int(contentRect.height * CGFloat(pointPixelScale))
+    settings.showsCursor = false
+    return try await SCScreenshotManager.captureImage(contentFilter: self, configuration: settings)
+  }
 }

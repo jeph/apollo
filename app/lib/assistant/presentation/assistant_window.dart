@@ -7,9 +7,12 @@ import 'package:apollo/assistant/domain/sheet_place.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/assistant/presentation/assistant_surface.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
+import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:apollo/shared/keyboard.dart';
+import 'package:apollo/shared/window_cover.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,6 +28,7 @@ class const AssistantWindow({
 
   /// The sheet has slid out after it closed.
   required final VoidCallback onLeft,
+  required final Stream<FileDrag> fileDrags,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -32,9 +36,9 @@ class const AssistantWindow({
 }
 
 class _AssistantWindowState() extends State<AssistantWindow> {
+  late final WindowCover _cover = WindowCover()..addListener(_reportClickable);
   late final _pages = _Pages(_cover);
   Rect _sheet = Rect.zero;
-  bool _isCovered = false;
   bool _wasOpen = false;
 
   void _follow(Rect sheet) {
@@ -42,14 +46,23 @@ class _AssistantWindowState() extends State<AssistantWindow> {
     _reportClickable();
   }
 
-  // Menus and dialogs can be anywhere in the window.
-  void _cover({required bool covered}) {
-    _isCovered = covered;
-    _reportClickable();
+  @override
+  void deactivate() {
+    _cover.removeListener(_reportClickable);
+    super.deactivate();
   }
 
+  @override
+  void dispose() {
+    _cover.dispose();
+    super.dispose();
+  }
+
+  // Menus and dialogs can be anywhere in the window.
   void _reportClickable() {
-    final area = _isCovered ? Offset.zero & MediaQuery.sizeOf(context) : _sheet;
+    final area = _cover.isCovered
+        ? Offset.zero & MediaQuery.sizeOf(context)
+        : _sheet;
     widget.onMoved(
       ClickableBox(
         left: area.left,
@@ -72,7 +85,10 @@ class _AssistantWindowState() extends State<AssistantWindow> {
         navigatorObservers: [_pages],
         builder: (context, child) => MediaQuery(
           data: _withInsets(MediaQuery.of(context)),
-          child: child!,
+          child: WindowCoverScope(
+            cover: _cover,
+            child: FileDragScope(drags: widget.fileDrags, child: child!),
+          ),
         ),
         home: ListenableBuilder(
           listenable: widget.controller,
@@ -125,27 +141,18 @@ class _AssistantWindowState() extends State<AssistantWindow> {
   }
 }
 
-/// Tells whether there is a page above the first one.
-final class _Pages(final void Function({required bool covered}) _onChanged)
-    extends NavigatorObserver {
-  final _above = <Route<dynamic>>{};
-
+/// The pages above the first one cover the window.
+final class _Pages(final WindowCover _cover) extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (previousRoute == null) return;
-    _above.add(route);
-    _onChanged(covered: true);
+    if (previousRoute != null) _cover.add(route);
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _leave(route);
+      _cover.remove(route);
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _leave(route);
-
-  void _leave(Route<dynamic> route) {
-    if (_above.remove(route)) _onChanged(covered: _above.isNotEmpty);
-  }
+      _cover.remove(route);
 }

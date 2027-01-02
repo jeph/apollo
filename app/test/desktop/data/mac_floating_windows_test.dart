@@ -1,6 +1,7 @@
 import 'package:apollo/desktop/data/mac_floating_windows.dart';
 import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/domain/display.dart';
+import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -124,6 +125,38 @@ void main() {
       );
 
       expect(clicks, 1);
+    });
+
+    test('should tell where files are dragged and dropped', () async {
+      final window = await MacFloatingWindows(channel).open(_pip);
+      final drags = <FileDrag>[];
+      window.fileDrags.listen(drags.add);
+
+      for (final drag in const <Map<String, Object>>[
+        {'x': 20.0, 'y': 30.0},
+        {},
+        {
+          'x': 21.0,
+          'y': 30.0,
+          'files': [
+            {'path': '/notes.txt', 'folder': false},
+          ],
+        },
+      ]) {
+        await messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(
+            MethodCall('fileDrag', {'window': 'pip', ...drag}),
+          ),
+          (_) {},
+        );
+      }
+
+      final [moved as FileDragMoved, left, dropped as FilesDropped] = drags;
+      expect(moved.point, (x: 20, y: 30));
+      expect(left, isA<FileDragLeft>());
+      expect(dropped.point, (x: 21, y: 30));
+      expect(dropped.files, [(path: '/notes.txt', isFolder: false)]);
     });
 
     test(

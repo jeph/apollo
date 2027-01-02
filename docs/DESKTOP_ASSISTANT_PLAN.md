@@ -412,7 +412,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   New chat, the nine recent chats, Inbox, next and previous, all chats, search, Settings and Esc, as in [the guide](DESKTOP.md#keyboard-shortcuts). They also work on Android with a keyboard.
 - [ ] **69. `assistant` — Chats with a mouse** `[M]`
   The row, all chats and the Inbox with hover, scrolling and dragging a chat or Pip onto the X.
-- [ ] **70. `assistant` — Files and screenshots** `[M]`
+- [x] **70. `assistant` — Files and screenshots** `[M]`
   Choose, drop and paste files. They land in the window they were dropped on, and dialogs open at the sheet. **Screenshot** takes a picture without Apollo in it. Videos also play while Apollo's own window is closed. In Task 17, all of this went to Apollo's window.
 - [ ] **71. `assistant` — When Apollo itself is in front** `[M]`
   The shortcut and Pip open the sheet over Apollo too, instead of a new chat in Apollo. The button with two arrows opens the same chat in Apollo and closes the sheet. **Open in Live** starts a call without leaving Apollo.

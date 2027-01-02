@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:apollo/chat/data/copied_files.dart';
 import 'package:apollo/chat/domain/attachment_files.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:file_picker/file_picker.dart';
@@ -17,6 +18,9 @@ final class const NativeAttachmentFiles(
   required final AttachmentStorage storage,
   required final Future<Uint8List?> Function()? screenshot,
   final Future<void> Function(bool)? onPickerVisibility,
+
+  /// Null where the keyboard brings its pictures by itself, as on a phone.
+  final Future<CopiedFiles?> Function()? copied,
 }) implements AttachmentFiles {
   Future<T> _withPicker<T>(Future<T> Function() operation) async {
     await onPickerVisibility?.call(true);
@@ -40,6 +44,18 @@ final class const NativeAttachmentFiles(
     }
     return await _withPicker(() => _pickFiles(source, existing));
   }
+
+  @override
+  Future<List<OutgoingAttachment>?> paste(
+    List<OutgoingAttachment> existing,
+  ) async => switch (await copied?.call()) {
+    null => null,
+    (:final files, :final source) => await readAttachments(
+      files,
+      existing,
+      source: source,
+    ),
+  };
 
   Future<List<OutgoingAttachment>> _pickFiles(
     AttachmentSource source,

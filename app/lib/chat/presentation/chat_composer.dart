@@ -241,6 +241,18 @@ class _ChatComposerState() extends State<ChatComposer> {
     unawaited(_attach((existing) => files.pick(source, existing)));
   }
 
+  Future<void> _paste(VoidCallback pasteText) async {
+    final files = AttachmentScope.of(context).files;
+    var isText = true;
+    await _attach((existing) async {
+      isText = false;
+      final pasted = await files.paste(existing);
+      isText = pasted == null;
+      return pasted ?? const [];
+    });
+    if (isText && mounted) pasteText();
+  }
+
   void _attachFromKeyboard(KeyboardInsertedContent content) {
     unawaited(
       _attach((existing) async {
@@ -647,17 +659,30 @@ class _ChatComposerState() extends State<ChatComposer> {
       onKeyEvent: _handleKey,
       child: !isDesktop
           ? box(input)
-          : AttachmentDropTarget(
-              canDrop: () => _canAttach && _focusNode.canRequestFocus,
-              onDrop: _attach,
-              child: ListenableBuilder(
-                listenable: _focusNode,
-                builder: (context, child) =>
-                    box(child!, focused: _focusNode.hasFocus),
-                child: input,
+          : Actions(
+              actions: {PasteTextIntent: _PasteAction(_paste)},
+              child: AttachmentDropTarget(
+                canDrop: () => _canAttach && _focusNode.canRequestFocus,
+                onDrop: _attach,
+                child: ListenableBuilder(
+                  listenable: _focusNode,
+                  builder: (context, child) =>
+                      box(child!, focused: _focusNode.hasFocus),
+                  child: input,
+                ),
               ),
             ),
     );
+  }
+}
+
+/// Looks for copied files before the text field pastes text.
+final class _PasteAction(final Future<void> Function(VoidCallback) _paste)
+    extends Action<PasteTextIntent> {
+  @override
+  void invoke(PasteTextIntent intent) {
+    final pasteText = callingAction!;
+    unawaited(_paste(() => pasteText.invoke(intent)));
   }
 }
 

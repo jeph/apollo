@@ -1,3 +1,4 @@
+import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_system.dart';
@@ -42,6 +43,7 @@ final class const DesktopAssistant(
   @override final AssistantSystem system, {
   required final DesktopSheet sheet,
   required final DesktopMicrophone _microphone,
+  required final DesktopScreen _screen,
   required final Uri _microphoneSettings,
   required final Uri _screenSettings,
   required final Future<bool> Function(Uri uri) _launch,
@@ -56,6 +58,7 @@ final class const DesktopAssistant(
   @override
   Future<AssistantState> state() async => (
     selected: true,
+    // So that Hermes can't look yet. The user's own screenshots don't need it.
     screenAccess: false,
     microphone: await _attempt(_microphone.isAllowed),
   );
@@ -64,7 +67,10 @@ final class const DesktopAssistant(
   Future<AssistantState> openAssistantSettings() => _fail();
 
   @override
-  Future<AssistantState> requestScreenAccess() => _fail();
+  Future<AssistantState> requestScreenAccess() async {
+    await _attempt(_screen.request);
+    return await state();
+  }
 
   @override
   Future<MicrophonePermission> requestMicrophone() async =>
@@ -122,7 +128,12 @@ final class const DesktopAssistant(
   }
 
   @override
-  Future<ScreenCapture> capture() async => throw ScreenCaptureFailure.failed;
+  Future<ScreenCapture> capture() async => switch (sheet.place.value) {
+    final place? when sheet.isOpen => await sheet.keepDuring(
+      () => _screen.capture(place.center.display),
+    ),
+    _ => throw ScreenCaptureFailure.closed,
+  };
 
   Future<void> _openSettings(Uri page) async {
     final isOpen = await _attempt(() => _launch(page));

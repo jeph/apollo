@@ -71,6 +71,7 @@ void main() {
           place: ValueNotifier(_place),
           onMoved: (area) => clickable = area,
           onLeft: () => timesLeft++,
+          fileDrags: const Stream.empty(),
         ),
       );
       platform.emit(const AssistantOpened(resume: true));
@@ -150,6 +151,22 @@ void main() {
         expect(await type(tester, 'Hello'), 'Hello');
       }, variant: computers);
     });
+
+    testWidgets('should take clicks everywhere while a menu is open', (
+      tester,
+    ) async {
+      await open(tester);
+      final resting = clickable;
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+
+      expect(find.text('Screenshot'), findsOneWidget);
+      expect(clickable.height, 900);
+
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+      expect(clickable, resting);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('should close with Esc', (tester) async {
       await open(tester);

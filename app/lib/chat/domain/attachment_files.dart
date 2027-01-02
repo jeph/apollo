@@ -20,6 +20,8 @@ typedef AttachmentInput = ({
   Future<Uint8List> Function() readAsBytes,
 });
 
+const foldersNotAttachable = 'Folders cannot be attached.';
+
 int remainingAttachmentBytes(List<OutgoingAttachment> files) {
   var remaining = maxAttachmentBytes;
   for (final file in files) {
@@ -70,6 +72,10 @@ abstract interface class AttachmentFiles() {
     AttachmentSource source,
     List<OutgoingAttachment> existing,
   );
+
+  /// The files or the picture that were copied. Null when there are none, or
+  /// when text is what was copied.
+  Future<List<OutgoingAttachment>?> paste(List<OutgoingAttachment> existing);
 
   Future<bool> save({
     required String name,

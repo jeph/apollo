@@ -55,6 +55,7 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
     case "setHiddenFromPictures":
       (arguments["hidden"] as? Bool).map { panel.isHiddenFromPictures = $0 }
       onPicturesChanged()
+    case "setHasDialog": (arguments["hasDialog"] as? Bool).map(panel.setHasDialog)
     case "show": panel.show()
     case "hide": panel.hide()
     case "takeFocus": panel.takeFocus()
@@ -86,6 +87,7 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
       panel.onOutsideClick { [weak self] in
         self?.channel.invokeMethod("outsideClick", arguments: ["window": window])
       }
+      panel.takeFiles { [weak self] drag in self?.report(drag, over: window) }
     }
     return nil
   }
@@ -101,6 +103,22 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
   private func move(_ panel: FloatingPanel, to center: DisplayPlace) {
     guard let screen = NSScreen.named(center.display) else { return }
     panel.move(to: center.origin(ofWindow: panel.frame.size, onDisplay: screen.frame))
+  }
+
+  private func report(_ drag: FileDrag, over window: String) {
+    switch drag {
+    case .moved(let place):
+      channel.invokeMethod("fileDrag", arguments: ["window": window, "x": place.x, "y": place.y])
+    case .left:
+      channel.invokeMethod("fileDrag", arguments: ["window": window])
+    case .dropped(let place, let files):
+      Task {
+        let files = await files.all().map(\.encoded)
+        channel.invokeMethod(
+          "fileDrag",
+          arguments: ["window": window, "x": place.x, "y": place.y, "files": files])
+      }
+    }
   }
 
   func windowDidBecomeKey(_ notification: Notification) { focusChanged(notification, true) }
