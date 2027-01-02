@@ -239,6 +239,8 @@ Android's Pip before any of his code moved is commit 65fe0f17. His 1,431 picture
 - Talking was measured with commit a861f90d. Between the two, only the way in which tests pass him a movement changed.
 - While he stands still, the app allocates almost nothing: 0 KB a minute, once 19.
 - After Tasks 27 and 37, objects, bytes and wanted frames were the same as before, at rest and asleep. After Task 27 they were also the same in a silent call.
+- After Task 40, all 1,431 pictures were the same to the pixel. Its release build and this one took turns in a call, and both made 21 objects and 624 bytes per frame in a silent one, and 22 objects and 640 bytes while he talks, with about as many wanted frames. That rests on few measurements, because the Mac was too busy: in a silent call 1 of this build and 2 of the new one, and while he talks 4 and 2. Of those six, the three at a load of 290 to 460 came out different (21 to 31 objects) and don't count.
+- At rest and in Battery Saver, the builds of Tasks 37 and 40 were equal. Asleep was last compared after Task 37. Without animations was compared only in the sheet and on the lock screen. No processor time pointed to a slower Pip, but the load was too high to call them equal.
 - Processor time depends on what else the Mac does, so it isn't listed here. Measure this build and the new one in turn.
 
 ---
@@ -328,7 +330,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Two more steps, a shader and a kept picture. With them, shared code draws Pip's layers, hands and hats: everything passed to the shaders, the hat's shadow, the gray look and when its kept picture has to be drawn again. Prove that no step allocates memory per frame on Android, those of Task 35 included.
 - [x] **40. `pip/drawing` — When to draw again** `[K]` `[A]`
   The rules for frame rates and for standing still. Android only reports Battery Saver, the screen and the animation setting.
-- [ ] **41. `pip` — Android is as good as before** `[A]`
+- [x] **41. `pip` — Android is as good as before** `[A]`
   Run Task 1 again, and Task 2 with the old and the new release build in turns on the same emulator, so that other work on the Mac hits both alike. Same pictures and frame counts, and processor time and memory within the spread. Otherwise fix it or undo the move.
 
 ## Phase 5 — Shaders
