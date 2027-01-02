@@ -8,13 +8,18 @@ import io.jeph.apollo.pilot.MouseButton
 import io.jeph.apollo.pilot.PictureFrame
 import io.jeph.apollo.pilot.SkydiveCommand
 import io.jeph.apollo.pilot.Step
+import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlinx.coroutines.delay
 
 /** Clicks at the same place that are closer together count as a double click. */
 private const val DOUBLE_CLICK_MS = 500L
 
-/** Many apps only notice a drag that moves in steps, and only take what rests over them. */
-private const val DRAG_STEPS = 10
+/** Many apps only notice a drag that begins in steps, and only take what rests over them. */
+private const val MOST_DRAG_STEPS = 10
+
+/** Skydive draws with many short moves, and soon it would be too late for the last ones. */
+private const val DRAG_STEP_LENGTH = 40.0
 private const val DRAG_STEP_MS = 15L
 private const val DROP_MS = 100L
 
@@ -41,6 +46,7 @@ internal class ComputerMouse(
     private var y = picture.height / 2.0
     var isDragging = false
         private set
+    private var hasDragged = false
     private var lastClick: Click? = null
 
     /** Null if the user may have moved the real pointer. */
@@ -105,15 +111,18 @@ internal class ComputerMouse(
     private suspend fun grab(): Miss? {
         lastClick = null
         isDragging = true
+        hasDragged = false
         return hands.pressButton(MouseButton.LEFT, clickCount = 1)
     }
 
     private suspend fun drag(): Miss? {
         val to = place
         val from = realPlace ?: to
-        for (step in 1..DRAG_STEPS) {
+        val steps = if (hasDragged) from.dragStepsTo(to) else MOST_DRAG_STEPS
+        hasDragged = true
+        for (step in 1..steps) {
             delay(DRAG_STEP_MS)
-            go(from.towards(to, step))?.let { return it }
+            go(from.towards(to, step, steps))?.let { return it }
         }
         return null
     }
@@ -137,7 +146,10 @@ internal class ComputerMouse(
     }
 }
 
-private fun ScreenPoint.towards(goal: ScreenPoint, step: Int) = ScreenPoint(
-    x + (goal.x - x) * step / DRAG_STEPS,
-    y + (goal.y - y) * step / DRAG_STEPS
-)
+private fun ScreenPoint.dragStepsTo(goal: ScreenPoint): Int {
+    val distance = hypot((goal.x - x).toDouble(), (goal.y - y).toDouble())
+    return ceil(distance / DRAG_STEP_LENGTH).toInt().coerceIn(1, MOST_DRAG_STEPS)
+}
+
+private fun ScreenPoint.towards(goal: ScreenPoint, step: Int, steps: Int) =
+    ScreenPoint(x + (goal.x - x) * step / steps, y + (goal.y - y) * step / steps)

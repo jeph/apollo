@@ -503,4 +503,18 @@ class DesktopPilotTest {
 
         assertEquals(emptyList(), done.filter { it in setOf("showQuestion", "pressButton") })
     }
+
+    @Test
+    fun shouldKeepUpWithADrawingOfManyShortMoves() {
+        take(event = """{"event":"started"}""")
+        order(MOVE, """{"type":"drag"}""")
+        repeat(16) { order("""{"type":"move","x":${150 + 50 * (it % 2)},"y":${50 + 10 * it}}""") }
+        order("""{"type":"release"}""")
+
+        for (now in 0L..1_500L step 15) take(now)
+
+        assertEquals(19, results.count { it.endsWith(" succeeded") })
+        assertEquals(1, done.count { it == "pressButton" })
+        assertEquals("releaseButton", done.last { "Button" in it })
+    }
 }
