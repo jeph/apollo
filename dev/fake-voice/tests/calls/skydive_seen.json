@@ -1,11 +1,11 @@
 {
   "batch: begin": {
-    "sessions": 92,
-    "times": 93
+    "sessions": 96,
+    "times": 100
   },
   "batch: begin, delta": {
-    "sessions": 23,
-    "times": 30
+    "sessions": 28,
+    "times": 38
   },
   "batch: computer.annotations.clear": {
     "sessions": 1,
@@ -27,21 +27,33 @@
     "sessions": 1,
     "times": 1
   },
-  "batch: computer.drag": {
+  "batch: computer.click, computer.sleep": {
+    "sessions": 1,
+    "times": 1
+  },
+  "batch: computer.click, computer.sleep, computer.click": {
     "sessions": 2,
-    "times": 2
+    "times": 3
+  },
+  "batch: computer.confirm": {
+    "sessions": 3,
+    "times": 4
+  },
+  "batch: computer.drag": {
+    "sessions": 3,
+    "times": 3
   },
   "batch: computer.drag, computer.move": {
     "sessions": 1,
     "times": 1
   },
   "batch: computer.hangup": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 2,
+    "times": 2
   },
   "batch: computer.hold": {
-    "sessions": 5,
-    "times": 5
+    "sessions": 6,
+    "times": 6
   },
   "batch: computer.hold, computer.drag": {
     "sessions": 1,
@@ -56,8 +68,8 @@
     "times": 9
   },
   "batch: computer.hold, computer.press, computer.release": {
-    "sessions": 2,
-    "times": 3
+    "sessions": 3,
+    "times": 4
   },
   "batch: computer.hold, computer.scroll, computer.release": {
     "sessions": 1,
@@ -68,28 +80,36 @@
     "times": 3
   },
   "batch: computer.ink": {
-    "sessions": 30,
-    "times": 32
+    "sessions": 35,
+    "times": 44
   },
-  "batch: computer.move": {
-    "sessions": 44,
-    "times": 67
-  },
-  "batch: computer.move, computer.click": {
-    "sessions": 108,
-    "times": 358
-  },
-  "batch: computer.move, computer.click, computer.click": {
+  "batch: computer.ink, computer.ink": {
     "sessions": 2,
     "times": 2
+  },
+  "batch: computer.move": {
+    "sessions": 75,
+    "times": 130
+  },
+  "batch: computer.move, computer.click": {
+    "sessions": 113,
+    "times": 366
+  },
+  "batch: computer.move, computer.click, computer.click": {
+    "sessions": 3,
+    "times": 3
   },
   "batch: computer.move, computer.click, computer.move": {
     "sessions": 4,
     "times": 4
   },
+  "batch: computer.move, computer.click, computer.sleep": {
+    "sessions": 1,
+    "times": 1
+  },
   "batch: computer.move, computer.drag": {
-    "sessions": 28,
-    "times": 47
+    "sessions": 32,
+    "times": 52
   },
   "batch: computer.move, computer.drag, computer.move": {
     "sessions": 4,
@@ -104,24 +124,24 @@
     "times": 3
   },
   "batch: computer.move, computer.move": {
-    "sessions": 9,
-    "times": 9
+    "sessions": 10,
+    "times": 10
   },
   "batch: computer.move, computer.move, computer.release": {
     "sessions": 2,
     "times": 2
   },
   "batch: computer.move, computer.release": {
-    "sessions": 31,
-    "times": 51
+    "sessions": 34,
+    "times": 55
   },
   "batch: computer.move, computer.scroll": {
-    "sessions": 2,
-    "times": 5
+    "sessions": 14,
+    "times": 20
   },
   "batch: computer.press": {
-    "sessions": 20,
-    "times": 36
+    "sessions": 21,
+    "times": 37
   },
   "batch: computer.press, begin, delta": {
     "sessions": 2,
@@ -140,56 +160,64 @@
     "times": 4
   },
   "batch: computer.press, computer.release, begin, delta": {
-    "sessions": 4,
-    "times": 4
+    "sessions": 5,
+    "times": 5
   },
   "batch: computer.press, computer.text": {
     "sessions": 1,
     "times": 1
   },
   "batch: computer.release": {
-    "sessions": 8,
-    "times": 20
+    "sessions": 10,
+    "times": 22
   },
   "batch: computer.scroll": {
-    "sessions": 14,
-    "times": 33
+    "sessions": 46,
+    "times": 151
   },
   "batch: computer.sleep": {
-    "sessions": 3,
+    "sessions": 4,
+    "times": 4
+  },
+  "batch: computer.sleep, computer.click": {
+    "sessions": 2,
+    "times": 4
+  },
+  "batch: computer.sleep, computer.click, computer.sleep": {
+    "sessions": 2,
     "times": 3
   },
   "batch: computer.sleep, computer.move": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 2,
+    "times": 2
   },
   "batch: computer.sleep, computer.release": {
     "sessions": 1,
     "times": 1
   },
   "batch: computer.text": {
-    "sessions": 20,
-    "times": 39
+    "sessions": 21,
+    "times": 40
   },
   "batch: computer.text, computer.press": {
     "sessions": 1,
     "times": 1
   },
   "batch: delta": {
-    "sessions": 13,
-    "times": 47
+    "sessions": 19,
+    "times": 88
   },
   "batch: delta, computer.ink": {
-    "sessions": 98,
-    "times": 99
+    "sessions": 102,
+    "times": 104
   },
   "batch: delta, computer.ink, computer.ink": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 3,
+    "times": 3
   },
   "batch: delta, computer.text": {
-    "sessions": 12,
-    "times": 18
+    "sessions": 13,
+    "times": 21
   },
   "batch: delta, computer.text, computer.press": {
     "sessions": 2,
@@ -200,12 +228,20 @@
     "times": 7
   },
   "batch_seq grows by 1": {
-    "sessions": 131,
-    "times": 991
+    "sessions": 174,
+    "times": 1261
   },
   "begin computer.ink: {command_id str, command_type str, input_video_capture_ntp_ms int, op str, preview {color str, points [str], size float, text str, tool str, type str}}": {
     "sessions": 1,
     "times": 1
+  },
+  "begin computer.ink: {command_id str, command_type str, input_video_capture_ntp_ms int, op str, preview {color str, points [str], size int, text str, tool str, type str}}": {
+    "sessions": 5,
+    "times": 6
+  },
+  "begin computer.ink: {command_id str, command_type str, input_video_capture_ntp_ms int, op str, preview {color str, points [str], size int, tool str, type str}}": {
+    "sessions": 2,
+    "times": 3
   },
   "begin computer.ink: {command_id str, command_type str, input_video_capture_ntp_ms int, op str, preview {color str, points [str], text str, tool str, type str}}": {
     "sessions": 90,
@@ -219,17 +255,21 @@
     "sessions": 1,
     "times": 1
   },
+  "begin computer.ink: {command_id str, command_type str, input_video_capture_ntp_ms int, op str, preview {points [str], size int, tool str, type str}}": {
+    "sessions": 2,
+    "times": 3
+  },
   "begin computer.ink: {command_id str, command_type str, input_video_capture_ntp_ms int, op str, preview {points [str], text str, tool str, type str}}": {
     "sessions": 13,
     "times": 14
   },
   "begin computer.ink: {command_id str, command_type str, input_video_capture_ntp_ms int, op str, preview {points [str], tool str, type str}}": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 2,
+    "times": 2
   },
   "begin computer.text: {command_id str, command_type str, input_video_capture_ntp_ms int, op str}": {
-    "sessions": 12,
-    "times": 29
+    "sessions": 13,
+    "times": 32
   },
   "command failed, failed: {code str, command_id str, status str, timestamp float}": {
     "sessions": 2,
@@ -244,20 +284,32 @@
     "times": 2
   },
   "command failed, stale_input: {code str, command_id str, status str, timestamp float}": {
+    "sessions": 2,
+    "times": 5
+  },
+  "command failed, unsupported_command: {code str, command_id str, status str, timestamp float}": {
     "sessions": 1,
-    "times": 4
+    "times": 2
+  },
+  "command skipped, review_cancelled: {code str, command_id str, status str, timestamp float}": {
+    "sessions": 1,
+    "times": 1
   },
   "command skipped, stale_context: {code str, command_id str, status str, timestamp float}": {
+    "sessions": 3,
+    "times": 10
+  },
+  "command skipped, user_input: {code str, command_id str, status str, timestamp float}": {
     "sessions": 1,
-    "times": 3
+    "times": 11
   },
   "command skipped, user_took_over: {code str, command_id str, status str, timestamp float}": {
     "sessions": 1,
     "times": 2
   },
   "command succeeded, no code: {command_id str, status str, timestamp float}": {
-    "sessions": 133,
-    "times": 1511
+    "sessions": 180,
+    "times": 1791
   },
   "computer.annotations.clear at once": {
     "sessions": 1,
@@ -268,48 +320,48 @@
     "times": 1
   },
   "computer.click at once": {
-    "sessions": 112,
-    "times": 426
+    "sessions": 118,
+    "times": 451
   },
   "computer.click: button=left": {
-    "sessions": 112,
-    "times": 424
+    "sessions": 118,
+    "times": 448
   },
   "computer.click: button=middle": {
     "sessions": 1,
     "times": 1
   },
   "computer.click: button=right": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 2,
+    "times": 2
   },
   "computer.click: {button str, type str}": {
-    "sessions": 112,
-    "times": 426
+    "sessions": 118,
+    "times": 451
   },
   "computer.command.results, then computer.command.results": {
-    "sessions": 51,
-    "times": 80
+    "sessions": 58,
+    "times": 103
   },
   "computer.command.results, then computer.commands": {
-    "sessions": 115,
-    "times": 658
+    "sessions": 152,
+    "times": 745
   },
   "computer.command.results, then computer.safety.started": {
     "sessions": 3,
     "times": 3
   },
   "computer.command.results, then input.accepted": {
-    "sessions": 3,
-    "times": 10
+    "sessions": 7,
+    "times": 14
   },
   "computer.command.results, then input.text.append": {
-    "sessions": 6,
-    "times": 59
+    "sessions": 23,
+    "times": 144
   },
   "computer.command.results, then session.close": {
-    "sessions": 4,
-    "times": 4
+    "sessions": 41,
+    "times": 41
   },
   "computer.command.results, then tool.call": {
     "sessions": 14,
@@ -320,28 +372,36 @@
     "times": 1
   },
   "computer.command.results: {event_id str, held_modifiers [], type str}": {
-    "sessions": 133,
-    "times": 930
+    "sessions": 181,
+    "times": 1174
   },
   "computer.command.results: {event_id str, held_modifiers [str], type str}": {
-    "sessions": 8,
-    "times": 23
+    "sessions": 9,
+    "times": 24
   },
   "computer.commands while earlier commands are unanswered": {
-    "sessions": 51,
-    "times": 112
+    "sessions": 60,
+    "times": 163
   },
   "computer.commands without the time of a picture": {
-    "sessions": 19,
-    "times": 168
+    "sessions": 57,
+    "times": 359
   },
   "computer.commands, then computer.command.results": {
-    "sessions": 133,
-    "times": 870
+    "sessions": 181,
+    "times": 1092
   },
   "computer.commands, then computer.commands": {
-    "sessions": 120,
-    "times": 251
+    "sessions": 132,
+    "times": 345
+  },
+  "computer.commands, then input.accepted": {
+    "sessions": 1,
+    "times": 1
+  },
+  "computer.commands, then input.text.append": {
+    "sessions": 2,
+    "times": 2
   },
   "computer.commands, then problem": {
     "sessions": 2,
@@ -352,40 +412,48 @@
     "times": 1
   },
   "computer.commands: {batch_seq int, event_id str, type str}": {
-    "sessions": 133,
-    "times": 1124
+    "sessions": 185,
+    "times": 1446
+  },
+  "computer.confirm at once": {
+    "sessions": 3,
+    "times": 4
+  },
+  "computer.confirm: {action str, at [int], ms int, type str}": {
+    "sessions": 3,
+    "times": 4
   },
   "computer.drag at once": {
-    "sessions": 34,
-    "times": 62
+    "sessions": 38,
+    "times": 68
   },
   "computer.drag: button=left": {
-    "sessions": 34,
-    "times": 62
+    "sessions": 38,
+    "times": 68
   },
   "computer.drag: {button str, type str}": {
-    "sessions": 34,
-    "times": 62
+    "sessions": 38,
+    "times": 68
   },
   "computer.hangup at once": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 2,
+    "times": 2
   },
   "computer.hangup: {type str}": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 2,
+    "times": 2
   },
   "computer.hold at once": {
-    "sessions": 9,
-    "times": 27
+    "sessions": 10,
+    "times": 29
   },
   "computer.hold: key=cmd": {
     "sessions": 4,
     "times": 12
   },
   "computer.hold: key=ctrl": {
-    "sessions": 7,
-    "times": 7
+    "sessions": 8,
+    "times": 9
   },
   "computer.hold: key=fn": {
     "sessions": 1,
@@ -400,8 +468,8 @@
     "times": 3
   },
   "computer.hold: {key str, type str}": {
-    "sessions": 9,
-    "times": 27
+    "sessions": 10,
+    "times": 29
   },
   "computer.hotkey at once": {
     "sessions": 1,
@@ -412,20 +480,20 @@
     "times": 3
   },
   "computer.ink at once": {
-    "sessions": 23,
-    "times": 25
+    "sessions": 27,
+    "times": 37
   },
   "computer.ink in pieces that add up to the text": {
-    "sessions": 31,
-    "times": 33
+    "sessions": 38,
+    "times": 43
   },
   "computer.ink in pieces that lack the end of the text": {
-    "sessions": 74,
-    "times": 75
+    "sessions": 76,
+    "times": 78
   },
   "computer.ink: color=black": {
-    "sessions": 66,
-    "times": 66
+    "sessions": 71,
+    "times": 73
   },
   "computer.ink: color=blue": {
     "sessions": 2,
@@ -435,28 +503,48 @@
     "sessions": 21,
     "times": 21
   },
+  "computer.ink: color=red": {
+    "sessions": 2,
+    "times": 5
+  },
   "computer.ink: color=white": {
-    "sessions": 23,
-    "times": 23
+    "sessions": 25,
+    "times": 26
   },
   "computer.ink: tool=bg": {
-    "sessions": 1,
-    "times": 2
+    "sessions": 3,
+    "times": 8
   },
   "computer.ink: tool=eraser": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 4,
+    "times": 6
+  },
+  "computer.ink: tool=pen": {
+    "sessions": 2,
+    "times": 3
   },
   "computer.ink: tool=selection": {
-    "sessions": 1,
-    "times": 2
+    "sessions": 2,
+    "times": 4
   },
   "computer.ink: tool=text1": {
-    "sessions": 127,
-    "times": 128
+    "sessions": 133,
+    "times": 137
+  },
+  "computer.ink: {color str, gesture str, points [], tool str, type str}": {
+    "sessions": 2,
+    "times": 3
   },
   "computer.ink: {color str, points [str], size float, text str, tool str, type str}": {
     "sessions": 3,
+    "times": 3
+  },
+  "computer.ink: {color str, points [str], size int, text str, tool str, type str}": {
+    "sessions": 6,
+    "times": 9
+  },
+  "computer.ink: {color str, points [str], size int, tool str, type str}": {
+    "sessions": 2,
     "times": 3
   },
   "computer.ink: {color str, points [str], text str, tool str, type str}": {
@@ -464,8 +552,8 @@
     "times": 109
   },
   "computer.ink: {gesture str, points [], tool str, type str}": {
-    "sessions": 1,
-    "times": 3
+    "sessions": 4,
+    "times": 7
   },
   "computer.ink: {points [str], size float, text str, tool str, type str}": {
     "sessions": 1,
@@ -475,25 +563,29 @@
     "sessions": 1,
     "times": 1
   },
+  "computer.ink: {points [str], size int, tool str, type str}": {
+    "sessions": 3,
+    "times": 5
+  },
   "computer.ink: {points [str], text str, tool str, type str}": {
     "sessions": 14,
     "times": 15
   },
   "computer.ink: {points [str], tool str, type str}": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 2,
+    "times": 2
   },
   "computer.move at once": {
-    "sessions": 120,
-    "times": 588
+    "sessions": 165,
+    "times": 688
   },
   "computer.move: {type str, x {absolute int}, y {absolute int}}": {
-    "sessions": 120,
-    "times": 588
+    "sessions": 165,
+    "times": 688
   },
   "computer.press at once": {
-    "sessions": 23,
-    "times": 83
+    "sessions": 24,
+    "times": 86
   },
   "computer.press: digit": {
     "sessions": 3,
@@ -508,8 +600,8 @@
     "times": 1
   },
   "computer.press: key=enter": {
-    "sessions": 4,
-    "times": 14
+    "sessions": 5,
+    "times": 15
   },
   "computer.press: key=escape": {
     "sessions": 16,
@@ -548,24 +640,24 @@
     "times": 3
   },
   "computer.press: no digit": {
-    "sessions": 8,
-    "times": 14
+    "sessions": 9,
+    "times": 16
   },
   "computer.press: {character str, type str}": {
-    "sessions": 9,
-    "times": 23
+    "sessions": 10,
+    "times": 25
   },
   "computer.press: {key str, type str}": {
-    "sessions": 23,
-    "times": 60
+    "sessions": 24,
+    "times": 61
   },
   "computer.release at once": {
-    "sessions": 41,
-    "times": 86
+    "sessions": 46,
+    "times": 94
   },
   "computer.release: {type str}": {
-    "sessions": 41,
-    "times": 86
+    "sessions": 46,
+    "times": 94
   },
   "computer.safety.finished, then computer.commands": {
     "sessions": 3,
@@ -588,64 +680,72 @@
     "times": 3
   },
   "computer.scroll at once": {
-    "sessions": 14,
-    "times": 39
+    "sessions": 52,
+    "times": 172
   },
   "computer.scroll: sign of dx is -1": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 30,
+    "times": 55
   },
   "computer.scroll: sign of dx is 0": {
-    "sessions": 14,
-    "times": 36
+    "sessions": 21,
+    "times": 59
   },
   "computer.scroll: sign of dx is 1": {
-    "sessions": 2,
-    "times": 2
+    "sessions": 30,
+    "times": 58
   },
   "computer.scroll: sign of dy is -1": {
-    "sessions": 14,
-    "times": 33
+    "sessions": 21,
+    "times": 46
   },
   "computer.scroll: sign of dy is 0": {
-    "sessions": 2,
-    "times": 3
+    "sessions": 40,
+    "times": 113
   },
   "computer.scroll: sign of dy is 1": {
-    "sessions": 2,
-    "times": 3
+    "sessions": 7,
+    "times": 13
   },
   "computer.scroll: {dx int, dy int, type str}": {
-    "sessions": 14,
-    "times": 39
+    "sessions": 52,
+    "times": 172
   },
   "computer.sleep at once": {
-    "sessions": 9,
-    "times": 9
+    "sessions": 12,
+    "times": 26
   },
   "computer.sleep: {ms float, type str}": {
     "sessions": 9,
     "times": 9
   },
+  "computer.sleep: {ms int, type str}": {
+    "sessions": 3,
+    "times": 17
+  },
   "computer.text at once": {
-    "sessions": 20,
-    "times": 40
+    "sessions": 21,
+    "times": 41
   },
   "computer.text in pieces that add up to the text": {
-    "sessions": 12,
-    "times": 29
+    "sessions": 13,
+    "times": 32
   },
   "computer.text: {text str, type str}": {
-    "sessions": 24,
-    "times": 69
+    "sessions": 25,
+    "times": 73
   },
   "computer: {\"capabilities\": [\"pointer\", \"keyboard\", \"drawing\", \"timing\"], \"command_extensions\": [\"confirm\", \"hangup\"], \"drawing\": {\"colors\": [\"black\", \"blue\", \"cyan\", \"gray\", \"green\", \"orange\", \"primary\", \"purple\", \"red\", \"secondary\", \"white\", \"yellow\"], \"style_profile\": \"ink\", \"supported\": [\"ink\", \"annotations.clear\"]}, \"keyboard\": {\"keys\": [\"backspace\", \"cmd\", \"ctrl\", \"delete\", \"down\", \"end\", \"enter\", \"escape\", \"fn\", \"home\", \"left\", \"option\", \"pagedown\", \"pageup\", \"right\", \"shift\", \"space\", \"tab\", \"up\"], \"layout\": \"en-US\", \"symbolic_hotkeys\": [\"spotlight\"]}, \"platform\": \"macos\", \"previews\": [], \"reasoning_effort\": \"low\", \"timing\": {\"sleep_mode\": \"relative\"}}": {
     "sessions": 1,
     "times": 1
   },
+  "computer: {\"capabilities\": [\"pointer\", \"keyboard\", \"drawing\", \"timing\"], \"command_extensions\": [\"confirm\", \"hangup\"], \"drawing\": {\"colors\": [\"black\", \"blue\", \"cyan\", \"gray\", \"green\", \"orange\", \"primary\", \"purple\", \"red\", \"secondary\", \"white\", \"yellow\"], \"style_profile\": \"ink\", \"supported\": [\"ink\"]}, \"keyboard\": {\"keys\": [\"alt\", \"backspace\", \"ctrl\", \"delete\", \"down\", \"end\", \"enter\", \"escape\", \"home\", \"left\", \"pagedown\", \"pageup\", \"right\", \"shift\", \"space\", \"tab\", \"up\", \"win\"], \"layout\": \"en-US\", \"symbolic_hotkeys\": []}, \"platform\": \"windows\", \"previews\": [], \"reasoning_effort\": \"low\", \"timing\": {\"sleep_mode\": \"relative\"}}": {
+    "sessions": 29,
+    "times": 29
+  },
   "computer: {\"capabilities\": [\"pointer\", \"keyboard\", \"drawing\", \"timing\"], \"command_extensions\": [\"confirm\", \"hangup\"], \"drawing\": {\"colors\": [\"black\", \"blue\", \"cyan\", \"gray\", \"green\", \"orange\", \"primary\", \"purple\", \"red\", \"secondary\", \"white\", \"yellow\"], \"style_profile\": \"ink\", \"supported\": [\"ink\"]}, \"keyboard\": {\"keys\": [\"backspace\", \"cmd\", \"ctrl\", \"delete\", \"down\", \"end\", \"enter\", \"escape\", \"fn\", \"home\", \"left\", \"option\", \"pagedown\", \"pageup\", \"right\", \"shift\", \"space\", \"tab\", \"up\", \"f1\", \"f2\", \"f3\", \"f4\", \"f5\", \"f6\", \"f7\", \"f8\", \"f9\", \"f10\", \"f11\", \"f12\"], \"layout\": \"en-US\", \"symbolic_hotkeys\": [\"spotlight\", \"mission_control\", \"show_desktop\", \"space_left\", \"space_right\"]}, \"platform\": \"macos\", \"previews\": [], \"reasoning_effort\": \"low\", \"timing\": {\"sleep_mode\": \"relative\"}}": {
-    "sessions": 1,
-    "times": 1
+    "sessions": 24,
+    "times": 24
   },
   "computer: {\"capabilities\": [\"pointer\", \"keyboard\", \"drawing\", \"timing\"], \"command_extensions\": [\"confirm\", \"hangup\"], \"drawing\": {\"colors\": [\"black\", \"blue\", \"cyan\", \"gray\", \"green\", \"orange\", \"primary\", \"purple\", \"red\", \"secondary\", \"white\", \"yellow\"], \"style_profile\": \"ink\", \"supported\": [\"ink\"]}, \"keyboard\": {\"keys\": [\"backspace\", \"cmd\", \"ctrl\", \"delete\", \"down\", \"end\", \"enter\", \"escape\", \"fn\", \"home\", \"left\", \"option\", \"pagedown\", \"pageup\", \"right\", \"shift\", \"space\", \"tab\", \"up\"], \"layout\": \"en-US\", \"symbolic_hotkeys\": [\"spotlight\"]}, \"platform\": \"macos\", \"previews\": [], \"reasoning_effort\": \"high\", \"timing\": {\"sleep_mode\": \"relative\"}}": {
     "sessions": 1,
@@ -660,16 +760,16 @@
     "times": 234
   },
   "delta: {append [str], command_id str, field str, op str} of points": {
-    "sessions": 1,
-    "times": 3
+    "sessions": 3,
+    "times": 48
   },
   "delta: {append str, command_id str, field str, op str} of text": {
-    "sessions": 111,
-    "times": 459
+    "sessions": 117,
+    "times": 526
   },
   "event: computer.commands": {
-    "sessions": 133,
-    "times": 1124
+    "sessions": 185,
+    "times": 1446
   },
   "event: computer.safety.finished": {
     "sessions": 3,
@@ -680,20 +780,20 @@
     "times": 3
   },
   "event: input.accepted": {
-    "sessions": 240,
-    "times": 954
+    "sessions": 292,
+    "times": 1110
   },
   "event: session.closed": {
-    "sessions": 6,
-    "times": 6
+    "sessions": 43,
+    "times": 43
   },
   "event: session.created": {
-    "sessions": 240,
-    "times": 240
+    "sessions": 292,
+    "times": 292
   },
   "event: tool.call": {
-    "sessions": 152,
-    "times": 643
+    "sessions": 154,
+    "times": 647
   },
   "held keys: ['cmd', 'shift']": {
     "sessions": 1,
@@ -704,8 +804,8 @@
     "times": 8
   },
   "held keys: ['ctrl']": {
-    "sessions": 7,
-    "times": 7
+    "sessions": 8,
+    "times": 8
   },
   "held keys: ['fn']": {
     "sessions": 1,
@@ -724,44 +824,48 @@
     "times": 1
   },
   "held keys: []": {
-    "sessions": 133,
-    "times": 930
+    "sessions": 181,
+    "times": 1174
   },
   "input.accepted, then computer.commands": {
-    "sessions": 133,
-    "times": 212
+    "sessions": 185,
+    "times": 353
+  },
+  "input.accepted, then input.accepted": {
+    "sessions": 1,
+    "times": 1
   },
   "input.accepted, then input.text.append": {
-    "sessions": 4,
-    "times": 4
+    "sessions": 9,
+    "times": 11
   },
   "input.accepted, then session.close": {
     "sessions": 1,
     "times": 1
   },
   "input.accepted, then tool.call": {
-    "sessions": 149,
-    "times": 627
+    "sessions": 151,
+    "times": 631
   },
   "input.accepted: inference_transport": {
-    "sessions": 240,
-    "times": 954
+    "sessions": 292,
+    "times": 1110
   },
   "input.accepted: {client_event_id str, delivery str, event_id str, type str}": {
-    "sessions": 240,
-    "times": 954
+    "sessions": 292,
+    "times": 1110
   },
   "input.text.append, then input.accepted": {
-    "sessions": 240,
-    "times": 301
+    "sessions": 292,
+    "times": 447
   },
   "input.text.append: typed": {
-    "sessions": 240,
-    "times": 301
+    "sessions": 292,
+    "times": 447
   },
   "input.text.append: {event_id str, source str, submission_id str, text str, type str}": {
-    "sessions": 240,
-    "times": 301
+    "sessions": 292,
+    "times": 447
   },
   "problem, then computer.command.results": {
     "sessions": 2,
@@ -772,68 +876,76 @@
     "times": 2
   },
   "ready: {command_id str, input_video_capture_ntp_ms int, op str}": {
-    "sessions": 133,
-    "times": 1527
+    "sessions": 185,
+    "times": 1855
+  },
+  "results differ from the next batch": {
+    "sessions": 3,
+    "times": 10
   },
   "results match the next batch": {
-    "sessions": 133,
-    "times": 953
+    "sessions": 180,
+    "times": 1188
   },
   "results while later commands are unanswered": {
-    "sessions": 51,
-    "times": 103
+    "sessions": 59,
+    "times": 132
   },
   "sent: computer.command.results": {
-    "sessions": 133,
-    "times": 953
+    "sessions": 181,
+    "times": 1198
   },
   "sent: input.text.append": {
-    "sessions": 240,
-    "times": 301
+    "sessions": 292,
+    "times": 447
   },
   "sent: session.close": {
-    "sessions": 6,
-    "times": 6
+    "sessions": 43,
+    "times": 43
   },
   "sent: tool.result.submit": {
-    "sessions": 152,
-    "times": 643
+    "sessions": 154,
+    "times": 647
   },
   "session ends after computer.command.results": {
-    "sessions": 124,
-    "times": 124
+    "sessions": 133,
+    "times": 133
+  },
+  "session ends after computer.commands": {
+    "sessions": 3,
+    "times": 3
   },
   "session ends after input.accepted": {
-    "sessions": 110,
-    "times": 110
+    "sessions": 113,
+    "times": 113
   },
   "session ends after session.closed": {
-    "sessions": 6,
-    "times": 6
+    "sessions": 43,
+    "times": 43
   },
   "session without computer.commands": {
     "sessions": 107,
     "times": 107
   },
   "session without tool.call": {
-    "sessions": 88,
-    "times": 88
+    "sessions": 138,
+    "times": 138
   },
   "session.close, then session.closed": {
-    "sessions": 6,
-    "times": 6
+    "sessions": 43,
+    "times": 43
   },
   "session.close: {event_id str, type str}": {
-    "sessions": 6,
-    "times": 6
+    "sessions": 43,
+    "times": 43
   },
   "session.closed: {client_event_id str, event_id str, reason str, type str}": {
-    "sessions": 6,
-    "times": 6
+    "sessions": 43,
+    "times": 43
   },
   "session.created, then input.text.append": {
-    "sessions": 238,
-    "times": 238
+    "sessions": 290,
+    "times": 290
   },
   "session.created, then tool.call": {
     "sessions": 2,
@@ -844,12 +956,16 @@
     "times": 52
   },
   "session.created: {event_id str, session {computer {capabilities [str], command_extensions [str], drawing {colors [str], style_profile str, supported [str]}, keyboard {keys [str], layout str, symbolic_hotkeys []}, platform str, previews [], reasoning_effort str, timing {sleep_mode str}}, id str, tools [str]}, type str}": {
-    "sessions": 182,
-    "times": 182
+    "sessions": 211,
+    "times": 211
   },
   "session.created: {event_id str, session {computer {capabilities [str], command_extensions [str], drawing {colors [str], style_profile str, supported [str]}, keyboard {keys [str], layout str, symbolic_hotkeys [str]}, platform str, previews [], reasoning_effort str, timing {sleep_mode str}}, id str, tools [str]}, type str}": {
-    "sessions": 6,
-    "times": 6
+    "sessions": 29,
+    "times": 29
+  },
+  "tool ask_hermes: {request str}": {
+    "sessions": 1,
+    "times": 1
   },
   "tool failed: {app str, detail str, elements str, error str, reason str, warning str}": {
     "sessions": 2,
@@ -935,13 +1051,21 @@
     "sessions": 2,
     "times": 2
   },
-  "tool read_screen: {}": {
+  "tool open_app: {name str}": {
     "sessions": 1,
     "times": 1
   },
+  "tool open_link: {link str}": {
+    "sessions": 1,
+    "times": 1
+  },
+  "tool read_screen: {}": {
+    "sessions": 2,
+    "times": 2
+  },
   "tool succeeded: text": {
-    "sessions": 43,
-    "times": 219
+    "sessions": 45,
+    "times": 223
   },
   "tool succeeded: {app str, elements str, target NoneType, warning str}": {
     "sessions": 24,
@@ -960,32 +1084,32 @@
     "times": 1
   },
   "tool.call without the time of a picture": {
-    "sessions": 21,
-    "times": 21
+    "sessions": 22,
+    "times": 22
   },
   "tool.call, then computer.command.results": {
     "sessions": 1,
     "times": 1
   },
   "tool.call, then tool.result.submit": {
-    "sessions": 151,
-    "times": 642
+    "sessions": 153,
+    "times": 646
   },
   "tool.call: {call_id str, event_id str, input_video_capture_ntp_ms int, name str, type str}": {
-    "sessions": 152,
-    "times": 643
+    "sessions": 154,
+    "times": 647
   },
   "tool.result.submit, then input.accepted": {
-    "sessions": 152,
-    "times": 643
+    "sessions": 154,
+    "times": 647
   },
   "tool.result.submit: {call_id str, event_id str, output str, status str, type str}": {
-    "sessions": 152,
-    "times": 643
+    "sessions": 154,
+    "times": 647
   },
   "tools: ask_hermes, open_app, open_link, read_screen": {
-    "sessions": 6,
-    "times": 6
+    "sessions": 58,
+    "times": 58
   },
   "tools: mobile_look_at_screen, mobile_open_app, mobile_tap, mobile_type, mobile_scroll, mobile_swipe, mobile_press_key, mobile_perform_action": {
     "sessions": 182,

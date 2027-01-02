@@ -1,18 +1,18 @@
 # Recordings of Skydive sessions
 
-What Pilot's Skydive sends and gets, taken from 234 real sessions on an emulator in December 2026 and six with a drawn Mac in January 2027. Together these files contain every kind of message, command, field and order of events that occurred in any of them. `tests/calls/skydive_seen.json` lists those with their counts, and a test compares the two.
+What Pilot's Skydive sends and gets, taken from 234 real sessions on an emulator in December 2026 and 58 in January 2027: six with a drawn Mac, 15 with Pilot in Apollo's Android app on an emulator, and 37 with a drawn table to scroll. Together these files contain every kind of message, command, field and order of events that occurred in any of them. `tests/calls/skydive_seen.json` lists those with their counts, and a test compares the two.
 
 Each file is a list of entries, like the recordings of Live:
 
 | Field | Meaning |
 | --- | --- |
-| `at` | Seconds since the client got OpenAI's answer to its offer |
+| `at` | Seconds since the client got OpenAI's answer to its offer, or since `session.created` in the files of Apollo |
 | `kind` | `event` came from Skydive, `sent` came from the client, `problem` is the client's own reason for a failed command |
 | `data` | The whole message |
 
 ## Files
 
-The first three and those of a Mac are whole sessions. The others are excerpts, so most of them start in the middle, with a later `batch_seq`.
+The first three, those of a Mac, of Apollo and `windows-scroll-each-way` are whole sessions. The others are excerpts, so most of them start in the middle, with a later `batch_seq`.
 
 | File | Shows |
 | --- | --- |
@@ -37,7 +37,22 @@ The first three and those of a Mac are whole sessions. The others are excerpts, 
 | `mac-keys` | A Mac's shortcuts with Command, Option, Control and `fn`, Spotlight, and accents and emoji as text |
 | `mac-mouse` | Small buttons, right and middle clicks, double and triple clicks, and clicks with a key held |
 | `mac-results-that-fail` | What Skydive does after `stale_input`, `stale_context`, `user_took_over`, `not_allowed` and `secure_input` |
+| `mac-scroll-each-way` | Columns and rows hidden on each side of a table that shows them whatever the sign. In this session, a negative `dx` means right |
+| `mac-scroll-the-other-way` | The same table asked for in other words. Here, a positive `dx` means right, and the table follows that |
+| `mac-scroll-told-the-direction` | The instructions say which way `dx` goes, and the first guess is right |
+| `mac-scroll-turns-round` | The table moves the wrong way, and Skydive corrects it at once |
 | `mac-think-hard-and-erase` | Reasoning effort `high`, a background, an eraser, and a selection that is cut |
+| `apollo-ask-hermes` | `ask_hermes`, whose answer arrives later as typed text, and Skydive writes it on the screen |
+| `apollo-confirm` | "Send this message." makes Skydive ask with `computer.confirm`. The tap happens, and nobody tells Skydive |
+| `apollo-confirm-cancelled` | The same, but the user cancels and then asks again |
+| `apollo-drag` | A drag without an effect, tried again with a pause after `computer.drag` |
+| `apollo-draw-and-erase` | Ink that Skydive improves by itself with an eraser and a selection, which Apollo can't draw |
+| `apollo-scroll-the-wrong-way` | Apollo's Android app scrolls sideways against Skydive's `dx`. Skydive notices and then uses the opposite sign |
+| `apollo-stopped` | Skydive sends all of a long order at once, and the user stops Pilot after the first tap |
+| `apollo-tools` | `read_screen`, `open_link` and `open_app` |
+| `apollo-touched` | The user touches the screen in the middle of an order. The first `move` gets no result |
+| `apollo-turned` | The screen turns, and Apollo says so as typed text |
+| `windows-scroll-each-way` | Hidden columns and rows on each side of a table, one request for each |
 | `text-fails-then-single-keys` | Typing a text fails, so Skydive presses each key by itself |
 | `tool-element-is-gone` | A tool fails without naming a reason |
 | `tool-has-no-such-action` | A tool fails with `not_found` |
@@ -52,11 +67,18 @@ The first three and those of a Mac are whole sessions. The others are excerpts, 
 - The pieces of a text don't always add up to it. Only the `ready` command has all of it.
 - Skydive confirms a failed command result with `input.accepted`, but not a succeeded one.
 
+- A negative `dy` shows what is further down, on every platform.
+- On `windows`, also from Android, Skydive starts with a positive `dx` to show what is further right (12 of 12 sessions). On `macos` it guesses: a positive one in 6 of 15 sessions, a negative one in 9.
+- After that it keeps the sign that worked. When the picture moved the wrong way on a Mac, its next scroll had the opposite sign (7 of 7).
+- Told in its instructions that a positive `dx` shows what is further right, it got that right at once on a Mac in 10 of 10 sessions.
+- Skydive doesn't wait for results. If they take a few seconds, it may send the same click or text again.
+- The first pictures of Apollo still show its sheet, and Skydive keeps asking the user to close it, once 50 seconds after the start. The later pictures were right.
+
 ## What never occurred
 
 This is about the saved sessions. The next section names what other sessions showed.
 
-- `computer.confirm`, `computer.confirm.cancel`, `computer.stop`, and relative positions
+- `computer.confirm.cancel`, `computer.stop`, and relative positions
 - `error`, a refused safety check, or an end that came from Skydive. The client ended every session, the ones of a Mac with `session.close`
 
 The client didn't record `telemetry.frame` messages, sound, or the offer and answer. Its `mobile_…` tools were an experiment. Pilot has other ones.
@@ -66,7 +88,7 @@ The client didn't record `telemetry.frame` messages, sound, or the offer and ans
 Notes of earlier sessions add to the recordings:
 
 - Skydive rejects an event with `invalid_event`, and wants no `computer.input.nack`.
-- A confirmation is `{"type": "computer.confirm", "at": [550.0, 950.0], "ms": 5000.0, "action": "send message"}`. Skydive answers a `succeeded` result for it with `invalid_result`, and takes `skipped` if it has a `code`.
+- Skydive answers a `succeeded` result for a `computer.confirm` with `invalid_result`, and takes `skipped` if it has a `code`.
 - It answers a different second result for the same command with `invalid_result`, and a `skipped` one with `input.accepted`.
 
 More of the sessions of January 2027 with a drawn Mac showed this:

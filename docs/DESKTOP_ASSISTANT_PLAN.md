@@ -294,7 +294,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
   Move the pointer, click, type, share the screen and notice the user's own clicks and keys, all from the sandboxed app. List the permissions each needs and what macOS asks.
 - [x] **20. `spike` — Does Skydive accept a Mac?** `[Q]`
   So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. Only Task 115 waits for this.
-- [ ] **20a. `pilot` — Android's Pilot with the real Skydive** `[Q]` `[A]`
+- [x] **20a. `pilot` — Android's Pilot with the real Skydive** `[Q]` `[A]`
   Play the scenes of Task 12 with today's app against the real service, with made-up content on an emulator. Use an APK from before Task 92 (`b439bccf`), so the move of Pilot's logic doesn't have to wait. Keep the recordings and the app's behaviour as the baseline for Task 123, and add what differs to the fake. `voice real` no longer counts sessions and minutes in all, only the time of each session and the 80% limit.
 - [x] **21. `plan` — Go or change course** `[D]`
   The orchestrator reads every result, updates the decisions and rewrites the tasks they affect. Ask Jeph only if Pip can no longer have one implementation, the sandbox has to go or a feature would be lost.
