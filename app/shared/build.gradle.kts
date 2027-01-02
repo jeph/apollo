@@ -11,7 +11,11 @@ kotlin {
     jvm {
         compilerOptions.jvmTarget = JvmTarget.JVM_17
     }
-    macosArm64()
+    macosArm64 {
+        // Unoptimized, the motion tests take ten times as long, which is more than linking costs.
+        binaries.test(listOf(NativeBuildType.RELEASE))
+        testRuns["test"].setExecutionSourceFrom(binaries.getTest(NativeBuildType.RELEASE))
+    }
     mingwX64()
     targets.withType<KotlinNativeTarget>().configureEach {
         binaries.sharedLib { baseName = "apollo_shared" }
