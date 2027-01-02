@@ -42,6 +42,7 @@ from apollo_dev.pip import (
     pictures_android_adapter,
     pictures_domain,
     pictures_files_adapter,
+    pictures_mac_adapter,
 )
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import http_adapter as real_voice_http_adapter
@@ -323,8 +324,15 @@ class CliApp:
             )
             self._write_json(comparison)
             return _EXIT_OK if comparison.is_same else _EXIT_RUNTIME_ERROR
-        device = self._create_device().find(command.task_id)
         sdk = android_sdk.locate(os.environ, pathlib.Path.home())
+        if isinstance(command, parser.PipDrawMacCommand):
+            mac_artist = pictures_mac_adapter.MacArtist(sdk, default_app_folder())
+            mac_artist.draw(command.output)
+            pictures = len(folders.read_list(command.output))
+            return self._write_json(
+                {"output": str(command.output), "pictures": pictures}
+            )
+        device = self._create_device().find(command.task_id)
         artist = pictures_android_adapter.EmulatorArtist(
             sdk, adb_adapter.AdbDriver(sdk.adb), default_app_folder()
         )
@@ -715,6 +723,7 @@ def run_cli(
             stack_domain.HealthCheckError,
             device_domain.DeviceError,
             mac_domain.MacError,
+            pictures_domain.ArtistError,
             fakes_domain.TransportError,
             voice_domain.UnknownCallError,
             skydive_domain.UnknownSessionError,

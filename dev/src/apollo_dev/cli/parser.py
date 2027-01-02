@@ -419,6 +419,12 @@ class PipDrawCommand:
 
 
 @dataclasses.dataclass(frozen=True)
+class PipDrawMacCommand:
+    compose_file: pathlib.Path | None
+    output: pathlib.Path
+
+
+@dataclasses.dataclass(frozen=True)
 class PipCompareCommand:
     compose_file: pathlib.Path | None
     first: pathlib.Path
@@ -503,7 +509,13 @@ MacCommand = (
     | MacScreenCommand
 )
 LiveCommand = LiveListCommand | LiveRunCommand
-PipCommand = PipDrawCommand | PipCompareCommand | PipCostCommand | PipCompareCostCommand
+PipCommand = (
+    PipDrawCommand
+    | PipDrawMacCommand
+    | PipCompareCommand
+    | PipCostCommand
+    | PipCompareCostCommand
+)
 ParsedCommand = (
     StackCommand
     | DeviceCommand
@@ -1150,7 +1162,7 @@ def _build_pip_subcommands(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
     pip_parser = subparsers.add_parser(
-        "pip", help="Check that Android's Pip stays as he is."
+        "pip", help="Check that Pip stays as he is, and is the same on a Mac."
     )
     pip_sub = pip_parser.add_subparsers(dest="pip_action", required=True)
 
@@ -1160,6 +1172,14 @@ def _build_pip_subcommands(
     )
     draw_parser.add_argument("task_id", help="Task ID of the emulator.")
     draw_parser.add_argument(
+        "output", type=pathlib.Path, help="Folder to create for the pictures."
+    )
+
+    draw_mac_parser = pip_sub.add_parser(
+        "draw-mac",
+        help="Build this checkout and draw the same pictures with this Mac's Metal.",
+    )
+    draw_mac_parser.add_argument(
         "output", type=pathlib.Path, help="Folder to create for the pictures."
     )
 
@@ -1596,6 +1616,8 @@ def _parse_pip_command(namespace: argparse.Namespace) -> PipCommand:
         return PipDrawCommand(
             namespace.compose_file, namespace.task_id, namespace.output
         )
+    if namespace.pip_action == "draw-mac":
+        return PipDrawMacCommand(namespace.compose_file, namespace.output)
     if namespace.pip_action == "compare":
         return PipCompareCommand(
             namespace.compose_file,

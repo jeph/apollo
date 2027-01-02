@@ -430,6 +430,7 @@ To add a way to change hats, add an entry to `HatMove` in the same folder. `HatC
 4. Give it a name, search words and a group in `app/lib/assistant/presentation/pip_hat_page.dart`.
 5. Add its picture as `app/assets/bubbles/hats/<name>.webp`. The analyzer and `flutter test` fail while any of this is missing.
 6. Try it on a device or an emulator. `STEPS` in the hat's file counts most for how long it takes to draw.
+7. Check that the Mac draws it the same. See [Compare pictures of Pip](../README.md#compare-pictures-of-pip).
 
 ## Tested
 

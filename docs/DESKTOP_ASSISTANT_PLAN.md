@@ -348,7 +348,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   One Flutter painter for Mac and Windows. It knows the steps, not Pip.
 - [x] **47. `pip/drawing` — Keep the picture of a hat** `[M]`
   Hats are only drawn again when they turn or sway. Measure a frame with the slowest hat. A second engine without a window compiles new hats, because macOS keeps the result for the whole app. Task 42 saw the main engine wait 34 ms instead of 2.6 s. Start it once, and measure its memory.
-- [ ] **48. `dev` — Same Pip on both** `[M]`
+- [x] **48. `dev` — Same Pip on both** `[M]`
   Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. It also draws with every generated shader, all 141, on real Metal and fails if one doesn't load, because nothing else notices that. From now on this check runs for every change to Pip.
 - [x] **49. `desktop/domain` — What floats over other apps** `[U]`
   Ports for a floating window, the displays, power saving, reduced motion and the locked screen, in words that fit Mac and Windows. A window has a clickable shape, a position, whether it may take the focus, and whether it is left out of screen pictures.

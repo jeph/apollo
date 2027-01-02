@@ -749,6 +749,15 @@ Each picture is a PNG with a clear background, and its name stays the same when 
 
 `compare` prints every picture that differs, the largest difference first, and the largest of all. A difference is how far one colour or the opacity of a pixel is off, from 0 to 255. `pixels` counts how many are off. It exits with 1 if anything differs, including a picture that only one set has or that now shows something else. Add `--tolerance 2` to accept differences of up to 2.
 
+The Mac draws Pip with Flutter, from the same Kotlin and shaders. `apollo-dev pip draw-mac` draws the same pictures that way, on this Mac's own graphics chip and without opening a window. Compare them with Android's after every change to Pip:
+
+```bash
+uv run --project dev apollo-dev pip draw-mac /tmp/pip-mac
+uv run --project dev apollo-dev pip compare --tolerance 2 /tmp/pip-after /tmp/pip-mac
+```
+
+`draw-mac` needs Flutter, Xcode and an Apple silicon Mac, and takes a few minutes. It fails if a shader doesn't load or no picture shows it. Android and Flutter smooth the edges of stars, the wand and the mute badge differently. There, `compare` accepts a pixel whose value lies between those of its neighbours. The folder `shaders` in the Mac's pictures shows it where that is.
+
 ### Play Live calls and Pilot on the emulator
 
 `apollo-dev live run` plays Live calls and Pilot sessions on a task's emulator by itself and checks what the device shows, what the voice says and what Hermes gets. For Pilot, it opens a practice page in Chrome that reports each touch and what is typed, and also checks which results Skydive gets back. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. For a change to Pilot, those are all that start with `pilot-`. A release doesn't need a run of all of them, which takes over an hour.

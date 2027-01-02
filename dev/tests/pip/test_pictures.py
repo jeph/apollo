@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     type Rgba = tuple[int, int, int, int]
 
 _PINK = (240, 120, 200, 255)
+_GREEN = (0, 255, 0, 255)
 
 
 def _save_pictures(
@@ -43,6 +44,13 @@ def _change_pixel(folder: pathlib.Path, picture: str, color: Rgba) -> None:
     file = folder / f"{picture}.png"
     with Image.open(file) as image:
         image.putpixel((1, 2), color)
+        image.save(file)
+
+
+def _draw_stripe(file: pathlib.Path, edge: Rgba, left: int = 2) -> None:
+    with Image.open(file) as image:
+        image.paste(edge, (left, 0, left + 4, 9))
+        image.paste(_GREEN, (left + 1, 0, left + 3, 9))
         image.save(file)
 
 
@@ -97,6 +105,33 @@ class TestComparePictures:
         second = _save_pictures(tmp_path / "b", {"wink": (240, 120, 193, 255)})
 
         assert _compare(first, second, tolerance).is_same == is_same
+
+    def test_should_let_only_the_edges_of_shapes_be_smoothed_in_another_way(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        android = _save_pictures(tmp_path / "a", {"star": _PINK, "pip": _PINK}, size=9)
+        mac = _save_pictures(tmp_path / "b", {"star": _PINK, "pip": _PINK}, size=9)
+        for picture in ("star", "pip"):
+            _draw_stripe(android / f"{picture}.png", edge=(200, 180, 150, 255))
+            _draw_stripe(mac / f"{picture}.png", edge=(120, 200, 80, 255))
+        (mac / "shaders").mkdir()
+        Image.new("RGBA", (9, 9), _PINK).save(mac / "shaders/star.png")
+
+        found = _compare(android, mac)
+
+        assert [different.picture for different in found.different] == ["pip"]
+
+    def test_should_notice_a_shape_in_another_place(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        android = _save_pictures(tmp_path / "a", {"star": _PINK}, size=9)
+        mac = _save_pictures(tmp_path / "b", {"star": _PINK}, size=9)
+        _draw_stripe(android / "star.png", edge=_GREEN, left=1)
+        _draw_stripe(mac / "star.png", edge=_GREEN, left=4)
+        (mac / "shaders").mkdir()
+        Image.new("RGBA", (9, 9), _PINK).save(mac / "shaders/star.png")
+
+        assert _compare(android, mac).largest == 240
 
     def test_should_see_opacity_but_not_the_colour_of_clear_pixels(
         self, tmp_path: pathlib.Path

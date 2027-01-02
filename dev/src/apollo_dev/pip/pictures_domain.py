@@ -12,11 +12,17 @@ class PicturesError(ValueError):
     pass
 
 
+class ArtistError(RuntimeError):
+    pass
+
+
 @dataclasses.dataclass(frozen=True)
 class Difference:
     """How far apart two pictures are.
 
     The largest difference of a colour or the opacity of any pixel is from 0 to 255.
+    If one set says which pixels have shapes, whose edges every system smooths in its
+    own way, then such a pixel only has to fit in with those next to it.
     """
 
     largest: int
