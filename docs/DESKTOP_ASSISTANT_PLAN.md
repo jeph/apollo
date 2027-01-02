@@ -377,8 +377,10 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   A setting, off at first. Starts without a window.
 - [ ] **64. `assistant/data` — The sheet's window** `[M]`
   The assistant's sheet in a floating window on the display with the pointer, resting near the bottom as on a wide Android screen. Android keeps its single view.
-- [ ] **65. `assistant` — Open and close with Pip** `[M]`
-  The shortcut, a click on Pip, Esc and a click outside. Pip flies to his seat and back without a flicker or a second Pip.
+- [ ] **65. `assistant` — Open and close the sheet** `[M]`
+  The shortcut, Esc and a click outside, with an empty seat for Pip until Task 65a.
+- [ ] **65a. `assistant` — Open and close with Pip** `[M]`
+  A click on Pip opens the sheet. He flies to his seat and back without a flicker or a second Pip.
 - [ ] **66. `assistant` — Typing at once** `[M]`
   The text field has the focus when the sheet opens, input methods work, and the app you came from gets the focus back.
 - [ ] **67. `assistant` — Apollo's window beside the sheet** `[M]` `[A]`
@@ -531,7 +533,7 @@ Against the fake Skydive, until Task 115.
 
 The steps show what can run side by side. A task doesn't wait for its step, only for the tasks it needs.
 
-**The longest chain decides how long the plan takes,** so its tasks go first: 23, 35, 36, 37, 38, 40, 53, 54, 65, 66, 84, 85, 86, 89, 121, 122, 125, 126, 127, 128.
+**The longest chain decides how long the plan takes,** so its tasks go first: 35, 36, 37, 38, 40, 53, 54, 56, 74, 85, 86, 89, 121, 122, 125, 126, 127, 128.
 
 | Step | Tasks |
 | --- | --- |
@@ -540,24 +542,23 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 3 | 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 75, 77, 80 |
 | 4 | 12, 20, 21, 23, 24, 43, 49a, 50, 61, 78, 79, 108 |
 | 5 | 20a, 25, 26, 27, 34, 35, 51, 52, 62, 63, 64, 92, 102 |
-| 6 | 33, 36, 44, 45, 76, 81, 93, 94, 103, 104, 105, 106 |
-| 7 | 37, 46, 95, 97, 107 |
-| 8 | 38, 39, 96 |
-| 9 | 40, 47, 98, 99 |
-| 10 | 41, 53, 109, 110, 111, 113 |
+| 6 | 33, 36, 44, 45, 65, 76, 81, 93, 94, 103, 104, 105, 106 |
+| 7 | 37, 46, 66, 95, 97, 107 |
+| 8 | 38, 39, 67, 68, 70, 84, 96 |
+| 9 | 40, 47, 88, 90, 98, 99 |
+| 10 | 41, 53, 91, 109, 110, 111, 113 |
 | 11 | 48, 49d, 54 |
-| 12 | 55, 56, 65 |
-| 13 | 66, 69, 71, 74, 82, 112 |
-| 14 | 67, 68, 70, 83, 84 |
-| 15 | 72, 85, 88, 90, 114 |
-| 16 | 73, 86, 87, 91, 115 |
-| 17 | 89, 117 |
-| 18 | 116, 121 |
-| 19 | 118, 119, 120, 122, 123, 124 |
-| 20 | 125 |
-| 21 | 126 |
-| 22 | 127 |
-| 23 | 128 |
+| 12 | 55, 56, 65a |
+| 13 | 69, 71, 74, 82, 112 |
+| 14 | 72, 83, 85, 114 |
+| 15 | 73, 86, 87, 115 |
+| 16 | 89, 117 |
+| 17 | 116, 121 |
+| 18 | 118, 119, 120, 122, 123, 124 |
+| 19 | 125 |
+| 20 | 126 |
+| 21 | 127 |
+| 22 | 128 |
 
 ### What each task needs
 
@@ -626,16 +627,17 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 62: 61
 - 63: 61
 - 64: 49a, 49b, 50, 58
-- 65: 54, 62, 64
+- 65: 62, 64
+- 65a: 54, 65
 - 66: 65
 - 67: 49c, 66
 - 68: 59, 66
-- 69: 65
+- 69: 65a
 - 70: 66
-- 71: 65
+- 71: 65a
 - 72: 41, 67, 71
 - 73: 72
-- 74: 56, 65
+- 74: 56, 65a
 - 75: 4, 58
 - 76: 62, 75
 - 77: 5, 7, 58
@@ -646,7 +648,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 82: 55, 81
 - 83: 82
 - 84: 66, 78, 79, 80
-- 85: 74, 82, 84
+- 85: 65a, 74, 82, 84
 - 86: 85
 - 87: 83, 85
 - 88: 75, 84
@@ -705,3 +707,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Task 17: three windows of one app work on the Mac, and will on Windows. It also showed what breaks: streaming to two chats, freezing when a window closes, typing, VoiceOver, dropped files and drawing too much. Tasks 49a to 49d are new, and 49 no longer waits for the remaining experiments.
 - **2027-01-01.** An account reset ended the shortage. Real Skydive sessions are no longer counted, and Android's Pilot is recorded against the real service before its code moves (Task 20a).
 - **2027-01-01.** Two older faults with accessibility on a Mac became Task 60a.
+- **2027-01-01.** Opening the sheet no longer waits for Pip's drawing: Task 65 opens it, and Task 65a brings Pip into it.
