@@ -548,6 +548,7 @@ Against the fake Skydive, until Task 115.
   Start it from the sheet with its introduction and notices. Every scene of Task 12 that fits a computer runs against the fake, and every way to end it leaves nothing on the screen.
 - [ ] **115. `pilot` — First sessions with the real Skydive** `[Q]`
   In the VM with made-up content. One prepared session does as much as possible: click, type, scroll, draw, use every tool, ask Hermes, confirm and hang up. Turn what differs from the fake into a fake scene first, then fix it there.
+  On Android and the Mac, refuse commands still on their way that use a picture taken before the user took over. Tell Skydive `user_input`. Always let go of held keys and buttons. Orders without a picture time stay as before.
 
 ## Phase 11 — Finish
 
@@ -782,3 +783,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-02.** Jeph: the Mac's features and defaults match Android's. A comparison found Tasks 65b and 91a to 91d. These differences stay: Skydive gets bigger pictures from a Mac, because small text on a large display can't be read at 1568 pixels. Pip remembers his place over a restart, because there are several displays. He doesn't make way for Apollo's own text field, because Apollo is one window among many there. **Take photo** isn't in Apollo's Mac app at all.
 - **2027-01-02.** The final audit waits for Task 123 as well as Task 124, so turning on the Mac assistant requires the finished Pilot to have worked with real Skydive on both platforms.
 - **2027-01-02.** Task 87: on the Mac, changing a microphone or speaker can leave the call silent or crash the app. Even calling back automatically can leave the microphone silent. Live and Pilot end the call and offer **Try again** instead.
+- **2027-01-02.** Task 115: real Skydive sent commands just after the user took over. On both Android and the Mac, dropping the queue isn't enough: an order based on an earlier picture can still arrive and type into the field the user just touched. On Android, forget any drag or key saved for the next touch too, so letting go can't finish the old gesture.
