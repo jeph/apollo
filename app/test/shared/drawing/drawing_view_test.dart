@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/drawing/drawing_view.dart';
+import 'package:apollo/shared/drawing/kotlin_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -18,16 +19,19 @@ final class _Waker extends ChangeNotifier {
 
 void main() {
   late Echo echo;
+  late KotlinPlayer player;
   late _Waker waker;
   late List<Duration> drawn;
   double? rate;
 
   setUp(() {
     echo = Echo();
+    player = KotlinPlayer(drawing: echo, shaders: DrawingShaders());
     waker = _Waker();
     drawn = [];
     rate = null;
     addTearDown(echo.close);
+    addTearDown(player.dispose);
     addTearDown(waker.dispose);
   });
 
@@ -37,8 +41,7 @@ void main() {
     addTearDown(() => tester.pumpWidget(const SizedBox()));
     return tester.pumpWidget(
       DrawingView(
-        drawing: echo,
-        shaders: DrawingShaders(),
+        player: player,
         draw: (now, refreshRate) {
           drawn.add(now);
           echo.draw();

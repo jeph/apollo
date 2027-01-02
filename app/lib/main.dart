@@ -11,6 +11,7 @@ import 'package:apollo/app.dart';
 import 'package:apollo/appearance/data/shared_preferences_appearance_repository.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
+import 'package:apollo/assistant/data/pip.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_switch.dart';
@@ -27,6 +28,7 @@ import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_window.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
+import 'package:apollo/assistant/presentation/pip_view.dart';
 import 'package:apollo/assistant_parts.dart';
 import 'package:apollo/chat/data/copied_files.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
@@ -63,6 +65,7 @@ import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/presentation/app_windows.dart';
 import 'package:apollo/desktop/presentation/assistant_entrances.dart';
 import 'package:apollo/desktop/presentation/desktop_assistant_section.dart';
+import 'package:apollo/desktop/presentation/keyless_window.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/data/rpc_call_starter.dart';
@@ -380,12 +383,15 @@ Future<void> main() async {
   final microphone = Microphone();
   const window = MethodChannel('apollo/window');
   Future<void> openWindow() => window.invokeMethod('open');
+  final assistantBubble = SharedPreferencesAssistantBubble();
   final parts = assistantParts(
     preferences: preferences,
     microphone: microphone,
     pausePlayback: playback.pause,
     appName: config.appName,
     openWindow: openWindow,
+    bubble: assistantBubble,
+    agentName: () => agent.name,
   );
   final shelf = parts == null
       ? null
@@ -496,12 +502,31 @@ Future<void> main() async {
         fileDrags: sheet.fileDrags,
       );
     }
+    if (parts.desktop?.pip case final pip?) {
+      agent.addListener(pip.describe);
+      windowContent[AppWindow.pip] = (_) => KeylessWindow(
+        appearance: appearanceController,
+        child: PipView(
+          player: pip.player,
+          diameter: Pip.diameter,
+          description: pip.description,
+          onTap: pip.press,
+          draw: pip.draw,
+          repaint: pip.figure,
+          isShown: pip.isVisible,
+          onPointer: pip.onPointer,
+        ),
+      );
+    }
     await assistantController.initialize();
     DesktopAssistantPorts? desktopAssistant;
     if (parts.desktop case final desktop?) {
       final assistantSwitch = await AssistantSwitchController.load(
         SharedPreferencesAssistantSwitch(preferences),
       );
+      void followSwitch() => desktop.pip.turn(on: assistantSwitch.isOn);
+      assistantSwitch.addListener(followSwitch);
+      followSwitch();
       final entrances = AssistantEntrances(
         assistant: assistantSwitch,
         icon: desktop.statusIcon,
@@ -525,7 +550,7 @@ Future<void> main() async {
     assistant = (
       platform: platform,
       preferences: assistantPreferences,
-      bubble: SharedPreferencesAssistantBubble(),
+      bubble: assistantBubble,
       autoDismiss: autoDismiss,
       live: (
         settings: liveSettings,

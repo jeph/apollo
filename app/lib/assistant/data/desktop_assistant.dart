@@ -1,3 +1,4 @@
+import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
@@ -42,6 +43,7 @@ final Uri macScreenSettings = Uri.parse(
 final class const DesktopAssistant(
   @override final AssistantSystem system, {
   required final DesktopSheet sheet,
+  required final DesktopPip pip,
   required final DesktopMicrophone _microphone,
   required final DesktopScreen _screen,
   required final Uri _microphoneSettings,
@@ -94,13 +96,14 @@ final class const DesktopAssistant(
   Future<void> openControlSettings() => _fail();
 
   @override
-  Future<void> render(AssistantFrame frame) => _fail();
+  Future<void> render(AssistantFrame frame) async => pip.render(frame);
 
   @override
-  Future<void> showLoudness(CallLoudness loudness) => _fail();
+  Future<void> showLoudness(CallLoudness loudness) async =>
+      pip.figure.hear(user: loudness.user, voice: loudness.voice);
 
   @override
-  Future<void> touchBubble() => _fail();
+  Future<void> touchBubble() async => pip.figure.touch();
 
   @override
   Future<void> close() => sheet.close();

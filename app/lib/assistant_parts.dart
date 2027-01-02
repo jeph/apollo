@@ -3,8 +3,10 @@ import 'package:apollo/android_control/data/shared_preferences_android_control_p
 import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
+import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/desktop/data/mac_displays.dart';
 import 'package:apollo/desktop/data/mac_floating_windows.dart';
@@ -26,6 +28,7 @@ import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/pilot/data/android_pilot_device.dart';
 import 'package:apollo/pilot/data/desktop_pilot_device.dart';
 import 'package:apollo/pilot/domain/pilot_device.dart';
+import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -52,6 +55,7 @@ typedef AssistantParts = ({
 /// The assistant's own window on a computer, and how the user reaches it.
 typedef DesktopEntrances = ({
   DesktopSheet sheet,
+  DesktopPip pip,
   StatusIcon statusIcon,
   GlobalShortcut shortcut,
   KeyCombination usualShortcut,
@@ -66,6 +70,8 @@ AssistantParts? assistantParts({
   required Future<void> Function() pausePlayback,
   required String appName,
   required Future<void> Function() openWindow,
+  required AssistantBubbleRepository bubble,
+  required String Function() agentName,
   bool isDebugBuild = kDebugMode,
   bool isDesktopAskedFor = const bool.fromEnvironment(
     'APOLLO_DESKTOP_ASSISTANT',
@@ -78,6 +84,8 @@ AssistantParts? assistantParts({
   ),
   TargetPlatform.macOS when isDebugBuild && isDesktopAskedFor => _macParts(
     microphone,
+    bubble,
+    agentName: agentName,
     pausePlayback: pausePlayback,
     appName: appName,
     openWindow: openWindow,
@@ -94,20 +102,32 @@ Future<VoiceLine> _openVoiceLine({
 );
 
 AssistantParts _macParts(
-  Microphone microphone, {
+  Microphone microphone,
+  AssistantBubbleRepository bubble, {
+  required String Function() agentName,
   required Future<void> Function() pausePlayback,
   required String appName,
   required Future<void> Function() openWindow,
 }) {
   const device = DesktopMicrophone(AudioRecorder.new);
-  final sheet = DesktopSheet(
-    windows: MacFloatingWindows(const MethodChannel('apollo/floating-windows')),
-    displays: MacDisplays(const MethodChannel('apollo/displays')),
+  final windows = MacFloatingWindows(
+    const MethodChannel('apollo/floating-windows'),
+  );
+  final displays = MacDisplays(const MethodChannel('apollo/displays'));
+  final sheet = DesktopSheet(windows: windows, displays: displays);
+  final pip = DesktopPip(
+    windows: windows,
+    displays: displays,
+    bubble: bubble,
+    sheet: sheet,
+    shaders: DrawingShaders(compile: compileOnSecondEngine),
+    agentName: agentName,
   );
   return (
     platform: DesktopAssistant(
       macSystem,
       sheet: sheet,
+      pip: pip,
       microphone: device,
       microphoneSettings: macMicrophoneSettings,
       screen: const DesktopScreen(MethodChannel('apollo/screenshots')),
@@ -131,6 +151,7 @@ AssistantParts _macParts(
     callKinds: const [CallKind.live],
     desktop: (
       sheet: sheet,
+      pip: pip,
       statusIcon: MethodChannelStatusIcon(
         const MethodChannel('apollo/status-icon'),
         appName: appName,

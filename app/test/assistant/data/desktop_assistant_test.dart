@@ -1,12 +1,15 @@
 import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
+import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/data/fake_audio_recorder.dart';
+import '../../support/assistant_fakes.dart';
 import '../../support/desktop_fakes.dart';
 
 void main() {
@@ -28,11 +31,19 @@ void main() {
       system = FakeRecorderSystem();
       opened = [];
       opens = true;
+      windows = FakeFloatingWindows();
+      final displays = FakeDisplays();
+      final sheet = DesktopSheet(windows: windows, displays: displays);
       assistant = DesktopAssistant(
         macSystem,
-        sheet: DesktopSheet(
-          windows: windows = FakeFloatingWindows(),
-          displays: FakeDisplays(),
+        sheet: sheet,
+        pip: DesktopPip(
+          windows: windows,
+          displays: displays,
+          bubble: MemoryAssistantBubbleRepository(),
+          sheet: sheet,
+          shaders: DrawingShaders(),
+          agentName: () => 'Hermes',
         ),
         microphone: DesktopMicrophone(system.createRecorder),
         microphoneSettings: macMicrophoneSettings,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/birthday.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
@@ -9,6 +11,7 @@ import 'package:shared_preferences_android/shared_preferences_android.dart';
 
 const _alwaysKey = 'always';
 const _pipHatKey = 'pip.hat';
+const _pipHatChangedKey = 'pip.hat.changed';
 const _pipHatEveryKey = 'pip.hat.every';
 const _pipHatLeftOutKey = 'pip.hat.leftOut';
 const _pipHatHolidaysKey = 'pip.hat.holidays';
@@ -25,10 +28,6 @@ String _encode(ChatNews news) =>
     '${news.at.millisecondsSinceEpoch}:${news.messageId ?? 0}';
 
 /// As Java's `MonthDay` has it, such as `--03-07`.
-String _encodeBirthday(Birthday birthday) =>
-    '--${'${birthday.month}'.padLeft(2, '0')}'
-    '-${'${birthday.day}'.padLeft(2, '0')}';
-
 Birthday _decodeBirthday(String stored) => (
   month: int.parse(stored.substring(2, 4)),
   day: int.parse(stored.substring(5)),
@@ -48,8 +47,32 @@ SharedPreferencesAsync openAssistantFile() => SharedPreferencesAsync(
 final class SharedPreferencesAssistantBubble()
     implements AssistantBubbleRepository {
   final SharedPreferencesAsync _preferences = openAssistantFile();
+  final _stored = StreamController<void>.broadcast();
   Set<String> _reported = const {};
-  Future<void> _changes = Future.value();
+  Future<void> _reports = Future.value();
+
+  @override
+  Stream<void> get changes => _stored.stream;
+
+  Future<void> _store(Future<void> Function() change) async {
+    await change();
+    _stored.add(null);
+  }
+
+  @override
+  Future<BubbleNews> news() async {
+    final stored = await _preferences.getAll();
+    final last = stored[_lastKey];
+    if (last != null && stored[_questionKey] == last) return .question;
+    return stored.keys.any((key) => key.startsWith(_newsPrefix))
+        ? .something
+        : .none;
+  }
+
+  @override
+  Future<bool> stays() async =>
+      await isAlwaysShown() &&
+      (await _preferences.getBool(_pairedKey) ?? false);
 
   @override
   Future<bool> isAlwaysShown() async =>
@@ -57,7 +80,7 @@ final class SharedPreferencesAssistantBubble()
 
   @override
   Future<void> setAlwaysShown({required bool shown}) =>
-      _preferences.setBool(_alwaysKey, shown);
+      _store(() => _preferences.setBool(_alwaysKey, shown));
 
   @override
   Future<PipHat> pipHat() async =>
@@ -66,7 +89,21 @@ final class SharedPreferencesAssistantBubble()
 
   @override
   Future<void> setPipHat(PipHat hat) =>
-      _preferences.setString(_pipHatKey, hat.name);
+      _store(() => _preferences.setString(_pipHatKey, hat.name));
+
+  @override
+  Future<DateTime?> pipHatChanged() async =>
+      switch (await _preferences.getInt(_pipHatChangedKey)) {
+        null => null,
+        final time => DateTime.fromMillisecondsSinceEpoch(time, isUtc: true),
+      };
+
+  @override
+  Future<void> changePipHat(PipHat hat, {required DateTime at}) =>
+      _store(() async {
+        await _preferences.setString(_pipHatKey, hat.name);
+        await _preferences.setInt(_pipHatChangedKey, at.millisecondsSinceEpoch);
+      });
 
   @override
   Future<PipHatRotation> pipHatRotation() async {
@@ -82,14 +119,14 @@ final class SharedPreferencesAssistantBubble()
   }
 
   @override
-  Future<void> setPipHatRotation(PipHatRotation rotation) async {
+  Future<void> setPipHatRotation(PipHatRotation rotation) => _store(() async {
     final (:every, :leftOut) = rotation;
     await _preferences.setString(
       _pipHatLeftOutKey,
       leftOut.map((hat) => hat.name).join(','),
     );
     await _preferences.setMinutes(_pipHatEveryKey, every);
-  }
+  });
 
   @override
   Future<bool> overridesHatOnHolidays() async =>
@@ -97,7 +134,7 @@ final class SharedPreferencesAssistantBubble()
 
   @override
   Future<void> setOverridesHatOnHolidays({required bool overrides}) =>
-      _preferences.setBool(_pipHatHolidaysKey, overrides);
+      _store(() => _preferences.setBool(_pipHatHolidaysKey, overrides));
 
   @override
   Future<Birthday?> birthday() async =>
@@ -107,9 +144,11 @@ final class SharedPreferencesAssistantBubble()
       };
 
   @override
-  Future<void> setBirthday(Birthday? birthday) => birthday == null
-      ? _preferences.remove(_pipHatBirthdayKey)
-      : _preferences.setString(_pipHatBirthdayKey, _encodeBirthday(birthday));
+  Future<void> setBirthday(Birthday? birthday) => _store(
+    () => birthday == null
+        ? _preferences.remove(_pipHatBirthdayKey)
+        : _preferences.setString(_pipHatBirthdayKey, encodeBirthday(birthday)),
+  );
 
   @override
   Future<PipBedtime> pipBedtime() async => (
@@ -124,15 +163,15 @@ final class SharedPreferencesAssistantBubble()
   );
 
   @override
-  Future<void> setPipBedtime(PipBedtime bedtime) async {
+  Future<void> setPipBedtime(PipBedtime bedtime) => _store(() async {
     final (:awake, :sleepy) = bedtime;
     await _preferences.setMinutes(_pipAwakeKey, awake);
     await _preferences.setMinutes(_pipSleepyKey, sleepy);
-  }
+  });
 
   @override
   Future<void> report(AssistantBubbleReport report) =>
-      _changes = _changes.then((_) => _report(report));
+      _reports = _reports.then((_) => _store(() => _report(report)));
 
   Future<void> _report(AssistantBubbleReport report) async {
     final (:news, :lastChat, :needsAnswer, :complete) = report;
@@ -169,8 +208,9 @@ final class SharedPreferencesAssistantBubble()
   }
 
   @override
-  Future<void> addNews(String conversationId, ChatNews news) =>
-      _preferences.setString('$_newsPrefix$conversationId', _encode(news));
+  Future<void> addNews(String conversationId, ChatNews news) => _store(
+    () => _preferences.setString('$_newsPrefix$conversationId', _encode(news)),
+  );
 
   @override
   Future<void> markRead(String conversationId, int throughId) async {
@@ -178,19 +218,22 @@ final class SharedPreferencesAssistantBubble()
     final stored = await _preferences.getString(key);
     if (stored == null) return;
     final messageId = int.parse(stored.substring(stored.indexOf(':') + 1));
-    if (messageId <= throughId) await _preferences.remove(key);
+    if (messageId <= throughId) await _store(() => _preferences.remove(key));
   }
 
   @override
   Future<void> markAnswered(String conversationId) async {
     await markRead(conversationId, 0);
     if (await _preferences.getString(_questionKey) == conversationId) {
-      await _preferences.remove(_questionKey);
+      await _store(() => _preferences.remove(_questionKey));
     }
   }
 
   @override
-  Future<void> forgetChats() => _changes = _changes.then((_) async {
+  Future<void> forgetChats() =>
+      _reports = _reports.then((_) => _store(_forgetChats));
+
+  Future<void> _forgetChats() async {
     final stored = await _preferences.getKeys();
     for (final key in stored) {
       if (key.startsWith(_newsPrefix) ||
@@ -204,5 +247,5 @@ final class SharedPreferencesAssistantBubble()
       }
     }
     _reported = const {};
-  });
+  }
 }

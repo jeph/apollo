@@ -47,10 +47,12 @@ class HatChanger(
      * Whether [changeIfDue] would bring another hat, which it prepares. A new day or the only hat
      * that is left can be due without a change that anyone would see.
      */
-    fun prepareAnother(): Boolean {
+    fun prepareAnother() = nextHat() != recall(day).hat
+
+    /** The hat that [changeIfDue] would bring, which it prepares. */
+    fun nextHat(): PipHat? {
         val hats = recall(today())
-        val picked = hats.rotation?.takeIf { it.isDueNow }?.let(::prepareFrom)
-        return (picked ?: hats.hat) != recall(day).hat
+        return hats.rotation?.takeIf { it.isDueNow }?.let(::prepareFrom) ?: hats.hat
     }
 
     private fun prepareFrom(rotation: HatRotation) = next?.takeIf(rotation::canPick)

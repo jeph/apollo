@@ -283,8 +283,12 @@ final class MemoryAssistantViewRepository implements AssistantViewRepository {
 
 final class MemoryAssistantBubbleRepository
     implements AssistantBubbleRepository {
+  final _changes = StreamController<void>.broadcast(sync: true);
   bool alwaysShown = false;
+  bool isPaired = true;
+  BubbleNews waiting = BubbleNews.none;
   PipHat hat = PipHat.none;
+  DateTime? hatChanged;
   bool savesHat = true;
   PipHatRotation hatRotation = defaultPipHatRotation;
   bool savesHatRotation = true;
@@ -296,6 +300,20 @@ final class MemoryAssistantBubbleRepository
   bool savesBedtime = true;
   final List<AssistantBubbleReport> reports = [];
   bool hasChats = false;
+
+  void change(void Function() change) {
+    change();
+    _changes.add(null);
+  }
+
+  @override
+  Stream<void> get changes => _changes.stream;
+
+  @override
+  Future<BubbleNews> news() async => waiting;
+
+  @override
+  Future<bool> stays() async => alwaysShown && isPaired;
 
   @override
   Future<bool> isAlwaysShown() async => alwaysShown;
@@ -310,6 +328,16 @@ final class MemoryAssistantBubbleRepository
   @override
   Future<void> setPipHat(PipHat hat) async =>
       savesHat ? this.hat = hat : throw const FormatException();
+
+  @override
+  Future<DateTime?> pipHatChanged() async => hatChanged;
+
+  @override
+  Future<void> changePipHat(PipHat hat, {required DateTime at}) async =>
+      change(() {
+        this.hat = hat;
+        hatChanged = at;
+      });
 
   @override
   Future<PipHatRotation> pipHatRotation() async => hatRotation;

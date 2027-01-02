@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import 'support/assistant_fakes.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -30,6 +32,8 @@ void main() {
         pausePlayback: () async {},
         appName: 'Apollo',
         openWindow: () async {},
+        bubble: MemoryAssistantBubbleRepository(),
+        agentName: () => 'Hermes',
         isDebugBuild: isDebugBuild,
         isDesktopAskedFor: isDesktopAskedFor,
       );

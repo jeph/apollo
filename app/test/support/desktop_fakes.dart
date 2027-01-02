@@ -62,6 +62,7 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
   final _outsideClicks = StreamController<void>.broadcast(sync: true);
   final _fileDrags = StreamController<FileDrag>.broadcast(sync: true);
   late List<ClickableArea> clickable = setup.clickable;
+  late DisplayPlace center = setup.center;
   bool isShown = false;
   bool isClosed = false;
   bool hasDialog = false;
@@ -81,7 +82,7 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
   Stream<FileDrag> get fileDrags => _fileDrags.stream;
 
   @override
-  void moveTo(DisplayPlace center) {}
+  void moveTo(DisplayPlace center) => this.center = center;
 
   @override
   Future<void> setClickable(List<ClickableArea> areas) async =>

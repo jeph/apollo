@@ -366,9 +366,9 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Everything outside Pip reaches the app below, also while he moves, with a tall hat and while buttons are open. Use the second window, not mouse tracking, which was wrong in up to 39 of 100 clicks. Prove the buttons while Pip moves, and hiding both windows from pictures.
 - [x] **52. `desktop/data` — Displays, Spaces and full screen** `[M]`
   Pip shows over full-screen apps and in every Space. He finds a place when a display is added, removed or changes its size. Test what one VM display allows and cover the rest with unit tests.
-- [ ] **53. `pip` — Pip in his window** `[M]`
+- [x] **53. `pip` — Pip in his window** `[M]`
   Gets looks, news and loudness from the app, in the way that Task 17 settled. He starts and ends with the assistant.
-- [ ] **53a. `pip` — Pip's hats on the desktop** `[M]`
+- [x] **53a. `pip` — Pip's hats on the desktop** `[M]`
   He changes his hat by himself, by the shared rules from Task 33: the rotation, the holidays and the birthday.
 - [ ] **54. `pip` — Pip at the edge** `[M]`
   Pops up, looks to the middle, remembers his place and pops away.

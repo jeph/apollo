@@ -1,20 +1,14 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:apollo/shared/drawing/drawing_player.dart';
-import 'package:apollo/shared/drawing/drawing_shaders.dart';
-import 'package:apollo/shared/native/apollo_shared.dart';
+import 'package:apollo/shared/drawing/kotlin_player.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-/// Shows a [drawing], whose pixels are those of the display, and repaints
-/// nothing else. Keep it in the tree for as long as the [drawing] lives, since
-/// each frame builds on the ones before.
+/// Shows what a [player] plays, whose pixels are those of the display, and
+/// repaints nothing else.
 class const DrawingView({
-  required final KotlinDrawing drawing,
-
-  /// Has to hold every shader before Kotlin draws with it.
-  required final DrawingShaders shaders,
+  required final KotlinPlayer player,
 
   /// Draws the frame for a time in Kotlin. Returns how many frames a second it
   /// wants from here on, as an even part of the display's refresh rate, or null
@@ -29,9 +23,7 @@ class const DrawingView({
 }
 
 class _DrawingViewState extends State<DrawingView> {
-  late final _player = DrawingPlayer(shaders: _shader);
   final _picture = ValueNotifier<Picture?>(null);
-  List<String> _shaderNames = const [];
   Timer? _timer;
   int? _frame;
 
@@ -45,7 +37,6 @@ class _DrawingViewState extends State<DrawingView> {
   @override
   void didUpdateWidget(DrawingView old) {
     super.didUpdateWidget(old);
-    assert(widget.drawing == old.drawing, 'Another drawing needs another key');
     if (widget.repaint != old.repaint) {
       old.repaint.removeListener(_drawSoon);
       widget.repaint.addListener(_drawSoon);
@@ -57,17 +48,9 @@ class _DrawingViewState extends State<DrawingView> {
   void dispose() {
     _stop();
     widget.repaint.removeListener(_drawSoon);
-    _player.dispose();
     _picture.value?.dispose();
     _picture.dispose();
     super.dispose();
-  }
-
-  FragmentShader _shader(int number) {
-    if (number >= _shaderNames.length) {
-      _shaderNames = widget.drawing.shaderNames;
-    }
-    return widget.shaders[_shaderNames[number]];
   }
 
   void _stop() {
@@ -88,10 +71,9 @@ class _DrawingViewState extends State<DrawingView> {
     _frame = null;
     final refreshRate = View.of(context).display.refreshRate;
     final rate = widget.draw(now, refreshRate);
-    final recorder = PictureRecorder();
-    _player.play(widget.drawing.takeFrame(), Canvas(recorder));
+    final picture = widget.player.play();
     _picture.value?.dispose();
-    _picture.value = recorder.endRecording();
+    _picture.value = picture;
     if (rate != null) _drawAfter((refreshRate / rate).round(), refreshRate);
   }
 

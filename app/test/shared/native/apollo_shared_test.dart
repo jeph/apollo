@@ -164,11 +164,12 @@ void main() {
                 .whereType<File>()
                 .where((file) => file.path.endsWith('.dart')))
           for (final function in RegExp(
-            r"@Native<(.+?) Function\((.*?)\)>\(\s*symbol: '(\w+)'",
+            r"@Native<\s*(\S+) Function\(([^()]*)\)\s*>\(\s*symbol: '(\w+)'",
           ).allMatches(file.readAsStringSync()))
             function[3]!: [
               _type(function[1]!),
-              for (final parameter in function[2]!.split(', '))
+              for (final parameter
+                  in function[2]!.split(',').map((type) => type.trim()))
                 if (parameter.isNotEmpty) _type(parameter),
             ],
     };
