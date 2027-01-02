@@ -1,13 +1,15 @@
 import 'package:apollo/shared/value_equality.dart';
 
-/// [name] is the one the user sees, in the system's language. [id] is the
-/// system's own.
+/// The first of its [names] is the one the user sees, in the system's
+/// language. The others also mean this app, such as its English name. [id] is
+/// the system's own.
 final class const ComputerApp({
   required final String id,
-  required final String name,
+  required final List<String> names,
+  final bool isApollo = false,
 }) with ValueEquality {
   @override
-  List<Object?> get fields => [id, name];
+  List<Object?> get fields => [id, names, isApollo];
 }
 
 enum AppsFailure implements Exception {
@@ -20,8 +22,9 @@ enum AppsFailure implements Exception {
 abstract interface class ComputerApps() {
   Future<List<ComputerApp>> installed();
 
-  /// Starts the app, or brings it to the front.
+  /// Starts the app, or brings it to the front. Never opens Apollo.
   Future<void> open(ComputerApp app);
 
-  Future<void> openLink(Uri link);
+  /// Opens a link that is known to be safe, of any kind that Android opens.
+  Future<void> openLink(String link);
 }

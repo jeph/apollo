@@ -1,7 +1,5 @@
 package io.jeph.apollo.control
 
-import java.net.URI
-
 private const val UNSAFE_LINK =
     "Apollo only opens valid https, http, geo, tel, sms, smsto and mailto links, " +
         "without user info or dial codes."
@@ -121,9 +119,6 @@ private fun AndroidAction.OpenApp.unclear(closeNames: List<String>): String {
     val missing = "No single app matches \"$name\"."
     return if (closeNames.isEmpty()) missing else "$missing Close: ${closeNames.joinToString()}."
 }
-
-/** The host of a web link. */
-internal val SafeLink.host: String? get() = URI(uri).host
 
 private fun Sight.focusedField(): ListedElement =
     screen.listed.values.find { it.element.isEditable && it.element.node.isFocused }

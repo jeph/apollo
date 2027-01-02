@@ -481,7 +481,7 @@ Against the fake Skydive, until Task 115.
   Move, left and right click, double click, drag and scroll, at the right place on a Retina display. The port says what becomes visible, so the open question about `dx` (Task 95) is not decided here.
 - [ ] **104. `pilot/data` — Keyboard** `[M]`
   Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. Key codes are looked up in the layout in use, because a German one swaps Y and Z. No key stays down when a session ends.
-- [ ] **105. `pilot/data` — Open apps and links** `[M]`
+- [x] **105. `pilot/data` — Open apps and links** `[M]`
   By the name the user sees, from the sandbox, also in the system's language and without exact capitals. The same kinds of links as on Android.
 - [ ] **106. `pilot/data` — Read the screen** `[M]`
   Recognizes the text in a picture of the screen, because the sandbox can't use Accessibility. Task 19 took about half a second, nearly without mistakes. It doesn't run in a VM, so the exact text needs a check on a real Mac with a saved picture.

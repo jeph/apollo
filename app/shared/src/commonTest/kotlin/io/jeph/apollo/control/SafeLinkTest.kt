@@ -1,7 +1,7 @@
 package io.jeph.apollo.control
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class SafeLinkTest {
     @Test
@@ -25,6 +25,18 @@ class SafeLinkTest {
             SafeLink(LinkScheme.HTTPS, "https://Example.com/Path"),
             parseSafeLink("HTTPS://Example.com/Path")
         )
+    }
+
+    @Test
+    fun shouldTellTheHostOfAWebLink() {
+        val hosts = mapOf(
+            "https://Example.com:8080/a?b#c" to "Example.com",
+            "http://192.168.0.1" to "192.168.0.1",
+            "http://[fd00::1]:8123/home" to "[fd00::1]",
+            "mailto:sam@example.com" to null
+        )
+
+        assertEquals(hosts, hosts.mapValues { (link) -> parseSafeLink(link)?.host })
     }
 
     @Test
@@ -63,8 +75,13 @@ class SafeLinkTest {
             "https:example.com",
             "https:///path",
             "https://",
+            "https://[::1",
+            "https://example.com/%4",
+            "https://k\u00F6ln.example",
             "sms://+4930123456",
-            "tel:"
+            "\u017Fms:+4930123456",
+            "tel:",
+            "tel"
         )
     }
 
