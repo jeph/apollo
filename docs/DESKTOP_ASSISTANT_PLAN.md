@@ -555,7 +555,7 @@ Against the fake Skydive, until Task 115.
 
 - [ ] **116. `app` — Every flow on the Mac** `[M]`
   Everything in [What you get](#what-you-get) from start to end in a release build where possible, in light and dark, with screenshots and a recording.
-- [ ] **117. `app` — Every flow on Android** `[A]`
+- [x] **117. `app` — Every flow on Android** `[A]`
   Tasks 1 and 2 again, the Live and Pilot scenes, the sheet, the settings, hats, both edges and a restart, in a release build where possible.
 - [x] **118. `app` — Accessibility** `[M]` `[A]`
   VoiceOver and TalkBack reach every button beside Pip, in the sheet, the banner and the cards. Large text and reduced motion work.
