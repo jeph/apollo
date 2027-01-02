@@ -8,7 +8,6 @@ import android.view.View
 import android.view.animation.AnimationUtils
 import kotlin.math.floor
 
-internal const val FRAME_RATE = 30
 private const val MILLIS_PER_SECOND = 1_000L
 private const val VSYNC_LEAD_MS = 4L
 

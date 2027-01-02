@@ -418,14 +418,14 @@ A [Live call](#the-bubble) has looks of its own.
 - A tap on the hat counts as a tap on Pip.
 - Pip draws as few frames with a hat as without one. Apollo keeps a picture of the hat and only draws it again when it turns or sways, so a hat uses a little more battery mostly while you move Pip.
 
-To add a move, add an entry to `IdleMove` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/`. A raised hand, a hand at the chin or the ear and covered ears already mean something, so no move may look like them.
+To add a move, add an entry to `IdleMove` in `app/shared/src/commonMain/kotlin/io/jeph/apollo/assistant/orb/pip/`. A raised hand, a hand at the chin or the ear and covered ears already mean something, so no move may look like them.
 
 To add a way to change hats, add an entry to `HatMove` in the same folder. `HatChangeTest` checks that no hat is cut off in it.
 
 ### Add a hat
 
 1. Write its shape and colours in `app/android/app/src/main/res/raw/hat_<name>.agsl`. `hat` returns the distance to it from a point in the space of the head and the number of its material, and `dye` returns the colour. `hat_shapes.agsl` has shapes to build it from.
-2. Add it to `PipHat` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/hat/`, with how it sits. What sways is a `SoftPart`, and a hat with a soft brim or top `isLimp`. A hat whose pieces don't touch each other isn't `isOnePiece`, so Pip doesn't toss it.
+2. Add it to `PipHat` in `app/shared/src/commonMain/kotlin/io/jeph/apollo/assistant/orb/pip/hat/`, with how it sits, and its shader to `HatShader.kt` in `app/android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/`. What sways is a `SoftPart`, and a hat with a soft brim or top `isLimp`. A hat whose pieces don't touch each other isn't `isOnePiece`, so Pip doesn't toss it.
 3. Add the same name to `PipHat` in `app/lib/assistant/domain/pip_hat.dart`. The analyzer then asks for its name and search words in `pip_hat_page.dart`. Put it in a group there.
 4. Add its picture as `app/assets/bubbles/hats/<name>.webp`.
 5. Run `dart run tool/generate_pip_shaders.dart` in `app/` for the Mac and Windows, and commit what it writes. See [Pip's shaders](../README.md#pips-shaders).

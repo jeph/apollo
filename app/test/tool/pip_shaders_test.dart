@@ -437,7 +437,7 @@ enum class HatUniform(val key: String, val offset: Int, val size: Int, val count
           .allMatches(
             File(
               'android/app/src/main/kotlin/io/jeph/apollo/assistant/orb/pip/'
-              'hat/PipHat.kt',
+              'HatShader.kt',
             ).readAsStringSync(),
           )
           .map((match) => match[1]);

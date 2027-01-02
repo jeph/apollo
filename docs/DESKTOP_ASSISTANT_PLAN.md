@@ -296,7 +296,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 
 Each task moves code with its tests and changes no behaviour. Android's pictures must stay the same.
 
-- [ ] **27. `pip` — Pip's whole movement** `[K]` `[A]`
+- [x] **27. `pip` — Pip's whole movement** `[K]` `[A]`
   Everything that moves him without drawing: curves, wobble, idle moves, sleep, hands, mouth, wand, how hats sit and sway, hat changes, moods and looks. `PipHat` loses Android's resource numbers. Task 14 already moved this as a trial, and its 114 tests passed, so it is one move and not six.
 - [ ] **33. `pip` — Which hat is due** `[K]` `[A]`
   Random changes, holidays and the birthday. The caller passes in the date and time.
