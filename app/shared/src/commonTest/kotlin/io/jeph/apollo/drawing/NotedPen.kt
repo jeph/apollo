@@ -118,6 +118,8 @@ internal class NotedStudio : Studio {
 
     override fun path(build: PathBuilder.() -> Unit) = object : Path {}
 
+    override fun forget(path: Path) = Unit
+
     override fun icon(side: Float, lineWidth: Float, build: PathBuilder.() -> Unit) =
         object : Icon {}
 

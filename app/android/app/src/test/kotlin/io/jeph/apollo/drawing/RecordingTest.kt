@@ -74,13 +74,13 @@ class RecordingTest {
         override val key = name
     }
 
-    private fun Recording.record(draw: Pen.() -> Unit): String {
-        pen.draw()
+    private fun Recording.record(draw: InkPen.() -> Unit): String {
+        inkPen.draw()
         return steps.take(size).joinToString(" ", prefix = "frame ").also { startAgain() }
     }
 
     /** One thing in each of the squares of 10 pixels, from left to right. */
-    private fun Studio.drawing(): Pen.() -> Unit {
+    private fun Studio.drawing(): InkPen.() -> Unit {
         val square = path {
             moveTo(-3f, -3f)
             lineTo(3f, -3f)
@@ -98,9 +98,13 @@ class RecordingTest {
             moveTo(3f, 3f)
             lineTo(21f, 21f)
         }
+        val slash = path {
+            moveTo(-3f, 3f)
+            lineTo(3f, -3f)
+        }
         val sideways = linear(-5f, 0f, 5f, 0f, from = RED, to = BLUE)
         val glow = radial(5f, from = GREEN, to = 0)
-        val things = listOf<Pen.() -> Unit>(
+        val things = listOf<InkPen.() -> Unit>(
             { rectangle(-5f, -5f, 5f, 5f, RED) },
             { rectangle(-5f, -5f, 5f, 5f, sideways) },
             { circle(5f, BLUE) },
@@ -113,7 +117,9 @@ class RecordingTest {
                 rotate(degrees = 90f)
                 scale(1f, 0.5f)
                 rectangle(0f, -5f, 5f, 5f, GREEN)
-            }
+            },
+            { roundedRectangle(-5f, -5f, 5f, 5f, corner = 5f, RED) },
+            { line(slash, width = 4f, BLUE) }
         )
         return {
             things.forEachIndexed { index, draw ->

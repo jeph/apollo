@@ -478,7 +478,7 @@ Each task moves code with its tests. Android keeps its behaviour.
   The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done. Which way a positive `dx` scrolls is open until the real service has shown it, so Android keeps its direction until then.
 - [ ] **96. `pilot` — Tools and limits** `[K]` `[A]`
   `open_app`, `open_link` and `read_screen`, and what Skydive may not touch.
-- [ ] **97. `pilot` — Draw ink with the drawing steps** `[K]` `[A]`
+- [x] **97. `pilot` — Draw ink with the drawing steps** `[K]` `[A]`
   Including written text. Android uses it too.
 - [ ] **98. `pilot` — Android's Pilot is as good as before** `[A]`
   All scenes of Task 12, in debug and release, and the time from a command to the touch.

@@ -50,7 +50,7 @@ interface Pen : Place {
     fun picture(picture: Picture)
 }
 
-inline fun Pen.saved(crossinline steps: Pen.() -> Unit) {
+inline fun <P : Pen> P.saved(crossinline steps: P.() -> Unit) {
     save()
     steps()
     restore()
@@ -59,6 +59,9 @@ inline fun Pen.saved(crossinline steps: Pen.() -> Unit) {
 /** What a [Pen] can use again in every frame. Make it once, because that takes longer. */
 interface Studio {
     fun path(build: PathBuilder.() -> Unit): Path
+
+    /** This [path] isn't drawn any more. */
+    fun forget(path: Path)
 
     /** The shader of this [name]. */
     fun program(name: String): Program

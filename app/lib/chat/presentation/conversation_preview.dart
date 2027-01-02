@@ -3,6 +3,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/markdown/markdown_blocks.dart';
+import 'package:apollo/shared/text_direction.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 
@@ -33,7 +34,8 @@ class _ConversationPreviewState() extends State<ConversationPreview> {
   @override
   Widget build(BuildContext context) {
     final text = widget.text;
-    final direction = _directionOf(text);
+    // A long text loses its end, and not its start.
+    final direction = textDirectionOf(text);
     if (widget.plain || !_markup.hasMatch(text)) {
       return Text(
         widget.prefix.isEmpty ? text : '${widget.prefix}$text',
@@ -62,22 +64,6 @@ class _ConversationPreviewState() extends State<ConversationPreview> {
       overflow: TextOverflow.ellipsis,
     );
   }
-}
-
-final _letter = RegExp(r'\p{L}', unicode: true);
-final _rightToLeft = RegExp(
-  '[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF'
-  '\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]',
-  unicode: true,
-);
-
-/// Follows the first letter, so that a long text loses its end and not its
-/// start.
-TextDirection _directionOf(String text) {
-  final first = _letter.firstMatch(text)?[0];
-  return first != null && _rightToLeft.hasMatch(first)
-      ? TextDirection.rtl
-      : TextDirection.ltr;
 }
 
 final _blockMarker = RegExp('^(#{1,6}|[-+*>]) ');

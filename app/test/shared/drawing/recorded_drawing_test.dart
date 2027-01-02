@@ -26,10 +26,10 @@ Future<String Function(int x, int y)> _play(
     Float32List.fromList([for (final step in steps) double.parse(step)]),
     Canvas(recorder),
   );
-  final image = await recorder.endRecording().toImage(90, 10);
+  final image = await recorder.endRecording().toImage(110, 10);
   final bytes = (await image.toByteData())!;
   String colorAt(int x, int y) =>
-      bytes.getUint32(4 * (90 * y + x)).toRadixString(16).padLeft(8, '0');
+      bytes.getUint32(4 * (110 * y + x)).toRadixString(16).padLeft(8, '0');
   return colorAt;
 }
 
@@ -65,6 +65,8 @@ void main() {
             'leaf below its edge': colorAt(65, 8),
             'icon': [colorAt(75, 5), colorAt(78, 1)],
             'turned': [colorAt(85, 8), colorAt(85, 1), colorAt(81, 8)],
+            'rounded rectangle': [colorAt(95, 5), colorAt(90, 0)],
+            'line': [colorAt(105, 5), colorAt(101, 1)],
           },
           {
             'rectangle': [red, red],
@@ -74,6 +76,8 @@ void main() {
             'leaf below its edge': clear,
             'icon': [blue, clear],
             'turned': [green, clear, clear],
+            'rounded rectangle': [red, clear],
+            'line': [blue, clear],
           },
         );
         // Halfway out it is half as bright and half as opaque, but not darker.

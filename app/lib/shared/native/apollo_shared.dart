@@ -7,8 +7,11 @@
 /// - Bindings wrap every call in [callKotlin].
 library;
 
-import 'dart:ffi';
+import 'dart:ffi' hide Size;
 import 'dart:typed_data';
+import 'dart:ui';
+
+import 'package:apollo/shared/drawing/drawing_player.dart';
 
 /// Names the library in the [Native] annotations of other files.
 const apolloShared = 'package:apollo/shared/native/apollo_shared.dart';
@@ -37,6 +40,28 @@ external int _shaderName(
   int number,
   Pointer<Uint16> into,
   int room,
+);
+
+@Native<Int32 Function(Pointer<Void>, Pointer<Float>, Int32)>(
+  symbol: 'apollo_words_look',
+  isLeaf: true,
+)
+external int _wordsLook(Pointer<Void> drawing, Pointer<Float> into, int room);
+
+@Native<Int32 Function(Pointer<Void>, Pointer<Uint16>, Int32)>(
+  symbol: 'apollo_words_text',
+  isLeaf: true,
+)
+external int _wordsText(Pointer<Void> drawing, Pointer<Uint16> into, int room);
+
+@Native<Void Function(Pointer<Void>, Float, Float)>(
+  symbol: 'apollo_words_measured',
+  isLeaf: true,
+)
+external void _wordsMeasured(
+  Pointer<Void> drawing,
+  double width,
+  double height,
 );
 
 @Native<Void Function(Pointer<Void>)>(symbol: 'apollo_release', isLeaf: true)
@@ -109,6 +134,19 @@ abstract base class KotlinDrawing extends KotlinObject {
       );
       if (name.isEmpty) return _shaderNames;
       _shaderNames.add(name);
+    }
+  }
+
+  /// Has all new text measured, which has to happen before it is drawn.
+  void measure(Size Function(DrawnWords words) size) {
+    final look = Float32List(5);
+    while (callKotlin(() => _wordsLook(handle, look.address, look.length)) >
+        0) {
+      final text = readKotlinText(
+        (into) => _wordsText(handle, into.address, into.length),
+      );
+      final Size(:width, :height) = size(DrawnWords(look, text));
+      callKotlin(() => _wordsMeasured(handle, width, height));
     }
   }
 

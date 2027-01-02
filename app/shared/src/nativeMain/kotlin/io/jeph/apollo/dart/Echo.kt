@@ -3,6 +3,7 @@
 package io.jeph.apollo.dart
 
 import io.jeph.apollo.drawing.Recording
+import io.jeph.apollo.drawing.Words
 import io.jeph.apollo.drawing.saved
 import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.COpaquePointer
@@ -26,12 +27,19 @@ private class Echo(val text: String) : Drawing {
         return FloatArray(text.length) { value * it }
     }
 
+    var words: Words? = null
+
     /** A disc for each character, next to each other. */
     fun draw() = text.indices.forEach {
         recording.pen.saved {
             translate(RADIUS * (2 * it + 1), RADIUS)
             circle(RADIUS, glow)
         }
+    }
+
+    /** As large as Dart said that the text is. */
+    fun drawWords() {
+        words?.let { recording.pen.rectangle(0f, 0f, it.width, it.height, RED) }
     }
 }
 
@@ -47,8 +55,18 @@ fun echoText(echo: COpaquePointer, into: CPointer<UShortVar>, room: Int): Int =
 fun echoNumbers(echo: COpaquePointer, value: Float, into: CPointer<FloatVar>, room: Int): Int =
     forDart(otherwise = 0) { echo.kept<Echo>().numbers(value).writeTo(into, room) }
 
+@CName("apollo_echo_write")
+fun writeEcho(echo: COpaquePointer, room: Float) = forDart(otherwise = Unit) {
+    echo.kept<Echo>().run { words = recording.writer.write(text, 2 * RADIUS, RED, room) }
+}
+
 @CName("apollo_echo_draw")
-fun drawEcho(echo: COpaquePointer) = forDart(otherwise = Unit) { echo.kept<Echo>().draw() }
+fun drawEcho(echo: COpaquePointer) = forDart(otherwise = Unit) {
+    echo.kept<Echo>().run {
+        draw()
+        drawWords()
+    }
+}
 
 private const val RED = 0xFFFF0000.toInt()
 private const val RADIUS = 5f

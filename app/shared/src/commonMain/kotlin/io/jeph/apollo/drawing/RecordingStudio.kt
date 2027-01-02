@@ -3,6 +3,8 @@ package io.jeph.apollo.drawing
 internal class RecordingStudio(private val to: Recording) : Studio {
     override fun path(build: PathBuilder.() -> Unit): Path = Recorded(to.nextNumber()).record(build)
 
+    override fun forget(path: Path) = to.forget(path.number)
+
     override fun icon(side: Float, lineWidth: Float, build: PathBuilder.() -> Unit): Icon =
         Recorded(to.nextNumber(), side, lineWidth).record(build)
 

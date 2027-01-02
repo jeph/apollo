@@ -161,6 +161,52 @@ void main() {
       );
     });
 
+    test('should round the corners of a rectangle', () async {
+      expect(
+        await _play(
+          player,
+          [
+            _step(.roundedRectangle, [0, 0, 10, 10, 5, ..._color(_green)]),
+          ],
+          [(5, 5), (1, 5), (0, 0)],
+        ),
+        [green, green, clear],
+      );
+    });
+
+    test('should write words until they are forgotten', () async {
+      // Every letter of the font in tests is a square.
+      DrawnWords words(int number, String text, int color) => DrawnWords(
+        Float32List.fromList([
+          for (final value in [number, 4, ..._color(color), 9])
+            value.toDouble(),
+        ]),
+        text,
+      );
+
+      expect(player.measure(words(7, 'a', _red)), const Size(4, 4));
+      expect(player.measure(words(8, 'bb cc', _blue)), const Size(9, 8));
+      expect(
+        await _play(
+          player,
+          [
+            _step(.words, [7]),
+            _step(.forget, [7]),
+            _step(.translate, [0, 4]),
+            _step(.words, [8]),
+          ],
+          [(1, 1), (5, 1), (6, 5), (9, 5)],
+        ),
+        [red, clear, blue, clear],
+      );
+      await expectLater(
+        _play(player, [
+          _step(.words, [7]),
+        ], []),
+        throwsA(isA<TypeError>()),
+      );
+    });
+
     test('should fill with gradients', () async {
       final colors = await _play(
         player,

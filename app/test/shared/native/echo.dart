@@ -36,6 +36,13 @@ external int _numbers(
 )
 external void _draw(Pointer<Void> echo);
 
+@Native<Void Function(Pointer<Void>, Float)>(
+  symbol: 'apollo_echo_write',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external void _write(Pointer<Void> echo, double room);
+
 final class Echo extends KotlinDrawing {
   new([String text = 'Pip']) : this._(kotlinText(text));
 
@@ -48,4 +55,6 @@ final class Echo extends KotlinDrawing {
       callKotlin(() => _numbers(handle, value, into.address, into.length));
 
   void draw() => callKotlin(() => _draw(handle));
+
+  void write({required double room}) => callKotlin(() => _write(handle, room));
 }

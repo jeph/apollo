@@ -11,7 +11,10 @@ class Recording {
     var size = 0
         private set
     val pen: Pen = RecordingPen(this)
+    val inkPen: InkPen = RecordingInkPen(this)
     val studio: Studio = RecordingStudio(this)
+    val writer: Writer get() = words
+    internal val words = RecordingWriter(this)
 
     /** The names of the shaders. The steps have their places in this list. */
     val programs: List<String> field = mutableListOf<String>()
@@ -37,8 +40,7 @@ class Recording {
 
     private fun RecordedPicture.isForgotten(): Boolean {
         if (!isUnseen()) return false
-        add(Step.FORGET)
-        add(number)
+        forget(number)
         return true
     }
 
@@ -50,8 +52,7 @@ class Recording {
     }
 
     /** A float can't hold a whole colour exactly. */
-    internal fun add(color: Int) =
-        add((color ushr HALF).toFloat(), (color and LOWER_HALF).toFloat())
+    internal fun add(color: Int) = add(color.upperHalf, color.lowerHalf)
 
     internal fun add(value: Float) {
         if (size == steps.size) steps = steps.copyOf(2 * size)
@@ -71,6 +72,14 @@ class Recording {
     }
 }
 
+internal val Int.upperHalf get() = (this ushr HALF).toFloat()
+internal val Int.lowerHalf get() = (this and LOWER_HALF).toFloat()
+
+internal fun Recording.forget(number: Float) {
+    add(Step.FORGET)
+    add(number)
+}
+
 /** Dart's `DrawingStep` has the same ones in the same order, and says what follows each. */
 enum class Step {
     MAKE_PATH,
@@ -84,9 +93,11 @@ enum class Step {
     ROTATE,
     SHADE,
     RECTANGLE,
+    ROUNDED_RECTANGLE,
     CIRCLE,
     PATH,
     LINE,
+    WORDS,
     REDRAW,
     PICTURE
 }

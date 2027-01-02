@@ -79,6 +79,35 @@ void main() {
     });
   }
 
+  test('should have text measured before it is drawn', () {
+    final echo = Echo('Pip’s hat');
+    addTearDown(echo.close);
+    final seen = <Object>[];
+
+    echo.write(room: 70);
+    expect(echo.draw, throwsA(isA<KotlinError>()));
+    echo
+      ..takeFrame()
+      ..measure((words) {
+        seen.add((words.text, words.fontSize, words.color, words.room));
+        return const Size(44, 12);
+      })
+      ..measure((_) => fail('There is no more text'))
+      ..draw();
+
+    expect(seen, [('Pip’s hat', 10.0, const Color(0xFFFF0000), 70.0)]);
+    expect(echo.takeFrame().reversed.take(8).toList().reversed, [
+      DrawingStep.rectangle.index,
+      0,
+      0,
+      44,
+      12,
+      0,
+      0xFFFF,
+      0,
+    ]);
+  });
+
   test('should name the shaders of a drawing by their numbers', () {
     final echo = Echo('hat');
     addTearDown(echo.close);
@@ -128,8 +157,12 @@ void main() {
         ],
     };
     final dart = {
-      for (final folder in ['lib/shared/native', 'test/shared/native'])
-        for (final file in Directory(folder).listSync().whereType<File>())
+      for (final folder in ['lib', 'test/shared/native'])
+        for (final file
+            in Directory(folder)
+                .listSync(recursive: true)
+                .whereType<File>()
+                .where((file) => file.path.endsWith('.dart')))
           for (final function in RegExp(
             r"@Native<(.+?) Function\((.*?)\)>\(\s*symbol: '(\w+)'",
           ).allMatches(file.readAsStringSync()))
@@ -150,6 +183,7 @@ String _type(String name) =>
       'void*' => 'Pointer',
       'void' => 'Void',
       'Int32' => 'Int',
+      'Int64' => 'Long',
       'Boolean' => 'Bool',
       final type when type.startsWith('Pointer<') => 'Pointer',
       final type => type,

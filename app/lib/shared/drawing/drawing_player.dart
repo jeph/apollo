@@ -1,6 +1,10 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui';
+import 'dart:ui' hide TextStyle;
+
+import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/shared/text_direction.dart';
+import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle;
 
 /// The steps of a drawing. In a frame, each is its place in this list, followed
 /// by its numbers. Kotlin writes the same ones.
@@ -16,7 +20,8 @@ enum DrawingStep {
   /// colour.
   makeRadial,
 
-  /// Number of a path, a gradient or a picture that isn't used any more.
+  /// Number of a path, a gradient, a text or a picture that isn't used any
+  /// more.
   forget,
 
   save,
@@ -38,6 +43,9 @@ enum DrawingStep {
   /// and blue, because a float can't hold all four exactly.
   rectangle,
 
+  /// Left, top, right, bottom, the radius of its corners, and a colour.
+  roundedRectangle,
+
   /// The radius around 0 and an ink.
   circle,
 
@@ -47,6 +55,9 @@ enum DrawingStep {
 
   /// Number of the path, the width of the line and an ink. The ends are round.
   line,
+
+  /// Number of the [DrawnWords], whose top left corner is at 0.
+  words,
 
   /// Number of the picture, 0 to cover what is below it or 1 to multiply the
   /// colours, its width and height, and its shader with the values, as [shade]
@@ -60,9 +71,30 @@ enum DrawingStep {
 
 enum PathPart { move, line, quadratic, conic, close }
 
+/// A text in a drawing. Kotlin has its number, the size of its font, its colour
+/// and how wide it may get.
+final class DrawnWords._(
+  final int number,
+  final double fontSize,
+  final Color color,
+  final double room,
+  final String text,
+) {
+  factory(Float32List look, String text) {
+    final numbers = _Numbers(look);
+    return ._(
+      numbers.whole(),
+      numbers.next(),
+      numbers.color(),
+      numbers.next(),
+      text,
+    );
+  }
+}
+
 /// Draws what the shared Kotlin writes down. It knows the steps, but not what
-/// they show. Paths, gradients and pictures stay until they are forgotten, so
-/// every frame has to be played once, in order.
+/// they show. Paths, gradients, texts and pictures stay until they are
+/// forgotten, so every frame has to be played once, in order.
 final class DrawingPlayer {
   /// The given function returns a shader by its number.
   new({required this._shaders});
@@ -70,6 +102,7 @@ final class DrawingPlayer {
   final FragmentShader Function(int number) _shaders;
   final _paths = <int, Path>{};
   final _gradients = <int, Gradient>{};
+  final _words = <int, TextPainter>{};
   final _pictures = <int, _KeptPicture>{};
   final _smooth = Paint();
 
@@ -79,6 +112,24 @@ final class DrawingPlayer {
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
+
+  /// Lays out [words] for the next frames, and returns their size.
+  Size measure(DrawnWords words) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: words.text,
+        style: TextStyle(
+          fontFamily: apolloSansFontFamily,
+          fontWeight: .w600,
+          fontSize: words.fontSize,
+          color: words.color,
+        ),
+      ),
+      textDirection: textDirectionOf(words.text),
+    )..layout(maxWidth: words.room);
+    _words[words.number] = painter;
+    return painter.size;
+  }
 
   void play(Float32List frame, Canvas canvas) {
     final numbers = _Numbers(frame);
@@ -92,6 +143,10 @@ final class DrawingPlayer {
       picture.image?.dispose();
     }
     _pictures.clear();
+    for (final words in _words.values) {
+      words.dispose();
+    }
+    _words.clear();
   }
 
   void _playStep(DrawingStep step, _Numbers numbers, Canvas canvas) {
@@ -126,6 +181,13 @@ final class DrawingPlayer {
         canvas.drawRect(numbers.rect(), _readShader(numbers));
       case .rectangle:
         canvas.drawRect(numbers.rect(), _readInk(numbers, _smooth));
+      case .roundedRectangle:
+        canvas.drawRRect(
+          .fromRectAndRadius(numbers.rect(), .circular(numbers.next())),
+          _smooth
+            ..shader = null
+            ..color = numbers.color(),
+        );
       case .circle:
         canvas.drawCircle(
           Offset.zero,
@@ -141,6 +203,8 @@ final class DrawingPlayer {
         final path = _paths[numbers.whole()]!;
         _line.strokeWidth = numbers.next();
         canvas.drawPath(path, _readInk(numbers, _line));
+      case .words:
+        _words[numbers.whole()]!.paint(canvas, .zero);
       case .redraw:
         _redraw(
           _pictures.putIfAbsent(numbers.whole(), _KeptPicture.new),
@@ -154,6 +218,7 @@ final class DrawingPlayer {
   void _forget(int number) {
     _paths.remove(number);
     _gradients.remove(number);
+    _words.remove(number)?.dispose();
     _pictures.remove(number)?.image?.dispose();
   }
 

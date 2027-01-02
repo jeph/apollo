@@ -120,9 +120,9 @@ private fun Recording.add(program: RecordedProgram) {
     addCounted { add(program.values) }
 }
 
-private fun Recording.addInk(color: Int) {
+internal fun Recording.addInk(color: Int) {
     add(0f)
     add(color)
 }
 
-private fun Recording.addInk(gradient: Gradient) = add(1f, gradient.number)
+internal fun Recording.addInk(gradient: Gradient) = add(1f, gradient.number)

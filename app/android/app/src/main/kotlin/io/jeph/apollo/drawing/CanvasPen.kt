@@ -83,6 +83,8 @@ internal class CanvasStudio(private val source: (name: String) -> String) : Stud
 
     override fun path(build: PathBuilder.() -> Unit): Path = CanvasPath().apply(build)
 
+    override fun forget(path: Path) = Unit
+
     override fun icon(side: Float, lineWidth: Float, build: PathBuilder.() -> Unit): Icon =
         CanvasIcon(side, lineWidth, CanvasPath().apply(build).real)
 
@@ -106,12 +108,7 @@ private class CanvasIcon(
     lineWidth: Float,
     private val path: android.graphics.Path
 ) : Icon {
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        strokeWidth = lineWidth
-    }
+    private val line = linePaint().apply { strokeWidth = lineWidth }
     private val showing = Paint(Paint.FILTER_BITMAP_FLAG)
     private var picture: Bitmap? = null
 
@@ -191,6 +188,12 @@ private class CanvasPath :
     override fun close() = real.close()
 }
 
+internal fun linePaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeCap = Paint.Cap.ROUND
+    strokeJoin = Paint.Join.ROUND
+}
+
 private fun Paint.spread(by: Float) = apply {
     style = if (by == 0f) Paint.Style.FILL else Paint.Style.FILL_AND_STROKE
     strokeWidth = by
@@ -206,6 +209,6 @@ private fun Paint.with(gradient: Gradient) = apply {
     color = OPAQUE
 }
 
-private val Path.real get() = (this as CanvasPath).real
+internal val Path.real get() = (this as CanvasPath).real
 
 private const val OPAQUE = 0xFF000000.toInt()

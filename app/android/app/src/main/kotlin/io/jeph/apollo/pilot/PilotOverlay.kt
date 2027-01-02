@@ -86,13 +86,9 @@ internal class PilotOverlay(
     /** Shows that Skydive does something. */
     fun castMagic() = wand.cast()
 
-    override fun point(at: PicturePoint) {
-        ink.pointer = at
-    }
+    override fun point(at: PicturePoint) = ink.point(at)
 
-    override fun show(marks: List<InkMark>) {
-        ink.marks = marks
-    }
+    override fun show(marks: List<InkMark>) = ink.show(marks)
 
     override suspend fun confirm(confirm: SkydiveCommand.Confirm, at: PicturePoint): Boolean {
         val answer = CompletableDeferred<Boolean>().also { answer = it }
