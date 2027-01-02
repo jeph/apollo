@@ -1,6 +1,6 @@
 # Desktop assistant plan
 
-Status: planned. Nothing is built yet.
+Status: in progress on `dev`. The Mac assistant stays hidden in releases until Task 127.
 
 **The goal.** The assistant, Pip, Live and Pilot work on the Mac as they do on Android, over any app. Windows can follow without a redesign. Android doesn't get slower, use more battery or lose anything.
 
@@ -142,7 +142,7 @@ Work lands on `dev`. The assistant stays hidden on desktop until Task 127. Only 
 - **Ask the real service early.** Tasks 20 and 20a compare it with the fake before any Pilot code moves. Tasks 115 and 123 run the finished Pilot with it.
 - **Still fix bugs against the fake.** It answers the same each time and costs nothing. When the real service does something new, record the messages, add a fake scene, fix it there, then try it for real again.
 - **One session at a time,** each ending by itself after at most 5 minutes. No retries by a script.
-- **Stay below 80% of the weekly allowance.** `voice real` refuses above that. Note sessions, minutes and percent in the [working file](#the-working-file).
+- **Track weekly use.** For this plan, if a required test needs more than the default 80%, run `voice real` with `--max-used-percent 100`. Note sessions, minutes and percent in the [working file](#the-working-file).
 - **Show only made-up content,** in the VM or an emulator. Skydive sees the whole screen, so never use Jeph's own desktop or phone.
 
 ### The ChatGPT login
@@ -297,7 +297,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 - [x] **20. `spike` — Does Skydive accept a Mac?** `[Q]`
   So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. Only Task 115 waits for this.
 - [x] **20a. `pilot` — Android's Pilot with the real Skydive** `[Q]` `[A]`
-  Play the scenes of Task 12 with today's app against the real service, with made-up content on an emulator. Use an APK from before Task 92 (`b439bccf`), so the move of Pilot's logic doesn't have to wait. Keep the recordings and the app's behaviour as the baseline for Task 123, and add what differs to the fake. `voice real` no longer counts sessions and minutes in all, only the time of each session and the 80% limit.
+  Play the scenes of Task 12 with today's app against the real service, with made-up content on an emulator. Use an APK from before Task 92 (`b439bccf`), so the move of Pilot's logic doesn't have to wait. Keep the recordings and the app's behaviour as the baseline for Task 123, and add what differs to the fake. `voice real` limits the time of each session and checks [weekly use](#real-skydive), without a cap on the number of sessions.
 - [x] **21. `plan` — Go or change course** `[D]`
   The orchestrator reads every result, updates the decisions and rewrites the tasks they affect. Ask Jeph only if Pip can no longer have one implementation, the sandbox has to go or a feature would be lost.
 
@@ -720,7 +720,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 123: 20a, 115, 116, 117
 - 124: 115, 116
 - 125: 116, 117, 122
-- 126: 118, 119, 120, 124, 125
+- 126: 118, 119, 120, 123, 124, 125
 - 127: 126
 - 128: 127
 
@@ -742,3 +742,5 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Task 18 showed that Live's sound works on the Mac with the package Apollo already has. Loudness needs a little native code on each system.
 - **2027-01-01.** Task 21: every experiment worked, so the plan goes on as it was. Skydive accepts a Mac with its own keys (Task 101a), which ends the plan to translate a PC's. Pilot's tasks on the Mac now say what Task 19 found about permissions, keys and pictures.
 - **2027-01-02.** The real sessions of Task 20a showed two faults in today's Android Pilot: it loses the results of finished steps when the user touches the screen, and it scrolls sideways the wrong way round. Both are fixed on purpose in Task 95, in commits of their own.
+- **2027-01-02.** Jeph allowed the remaining real-service tests to go past 80% of the weekly allowance. The command's default stays the same.
+- **2027-01-02.** The final audit waits for Task 123 as well as Task 124, so turning on the Mac assistant requires the finished Pilot to have worked with real Skydive on both platforms.
