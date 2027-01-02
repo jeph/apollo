@@ -5,11 +5,13 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PilotRunnerTest {
@@ -57,6 +59,67 @@ class PilotRunnerTest {
             listOf("0 Skipped(why=TAKEN_OVER)", "1 Skipped(why=TAKEN_OVER)", "0 Done"),
             reports.log
         )
+    }
+
+    @Test
+    fun shouldTellWhatWasDoneBeforeTheUserTookOver() = runnerTest { runner ->
+        runner.take(
+            orders(
+                SkydiveCommand.Type("a"),
+                SkydiveCommand.Sleep(1_000),
+                SkydiveCommand.Type("b")
+            )
+        )
+        runCurrent()
+        runner.interrupt()
+        runner.take(listOf(Order("new", null, SkydiveCommand.Type("c"))))
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                "0 Done",
+                "1 Skipped(why=TAKEN_OVER)",
+                "2 Skipped(why=TAKEN_OVER)",
+                "new Done"
+            ),
+            reports.log
+        )
+    }
+
+    @Test
+    fun shouldReportAStepOnlyOnceThatEndsAfterTheUserTookOver() = runnerTest { runner ->
+        hands.takesMs = 100
+        hands.isUnstoppable = true
+        runner.take(orders(SkydiveCommand.Scroll(0, -400), SkydiveCommand.Sleep(1_000)))
+        runCurrent()
+        runner.interrupt()
+        testScheduler.advanceTimeBy(101)
+        runner.take(listOf(Order("new", null, SkydiveCommand.Type("c"))))
+        testScheduler.advanceTimeBy(101)
+
+        assertEquals(
+            listOf("0 Skipped(why=TAKEN_OVER)", "1 Skipped(why=TAKEN_OVER)", "new Done"),
+            reports.log
+        )
+    }
+
+    @Test
+    fun shouldNotHoldAKeyWhoseReleaseIsSkipped() = runnerTest { runner ->
+        val hold = SkydiveCommand.HoldKey("cmd")
+        val quit = arrayOf(SkydiveCommand.Press("q"), SkydiveCommand.Release)
+        canvas.answer.complete(false)
+        runner.take(orders(confirm, hold, *quit))
+        runCurrent()
+        runner.take(orders(hold, confirm, *quit))
+        runCurrent()
+        assertEquals(listOf("$hold"), hands.log)
+        assertEquals(emptySet(), hands.held)
+
+        hands.miss = Miss.BLOCKED
+        runner.take(orders(SkydiveCommand.Click(MouseButton.LEFT), hold, *quit))
+        runCurrent()
+        assertEquals(2, hands.log.size)
+        assertEquals(emptySet(), hands.held)
     }
 
     @Test
@@ -247,19 +310,21 @@ class PilotRunnerTest {
         val log = mutableListOf<String>()
         var miss: Miss? = null
         var takesMs = 0L
+        var isUnstoppable = false
         override var pointer = PicturePoint(0, 0)
         override var movedAt = 0L
-        override val held = emptySet<String>()
+        override val held = mutableSetOf<String>()
 
         private suspend fun note(what: String): Miss? {
             log += what
-            delay(takesMs)
+            if (isUnstoppable) withContext(NonCancellable) { delay(takesMs) } else delay(takesMs)
             return miss
         }
 
         override suspend fun act(command: SkydiveCommand.OnScreen) = when (command) {
             is SkydiveCommand.Type -> note("type ${command.text}")
             is SkydiveCommand.Press -> note("press ${command.key}")
+            is SkydiveCommand.HoldKey -> note("$command").also { held += command.key }
             else -> note("$command")
         }
 
@@ -275,7 +340,7 @@ class PilotRunnerTest {
             movedAt++
         }
 
-        override fun letGo() = Unit
+        override fun letGo() = held.clear()
     }
 
     private class Canvas : PilotCanvas {

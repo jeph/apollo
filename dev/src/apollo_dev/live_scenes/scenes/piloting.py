@@ -525,6 +525,7 @@ def _touching(play: stage.Stage) -> None:
 @domain.scene(
     "pilot-user-touch-mid-batch",
     "A touch between the steps of one order drops the steps that are left",
+    "Skydive also hears which steps were done",
 )
 def _touching_mid_batch(play: stage.Stage) -> None:
     pilot = _board(play)
@@ -532,8 +533,9 @@ def _touching_mid_batch(play: stage.Stage) -> None:
     pilot.start(orders.order(first, orders.CLICK, orders.sleep(9000), orders.CLICK))
     pilot.wait_for_report("click")
     play.touch(pilot.point("second"))
-    dropped = [("sleep", "skipped user_input"), ("click", "skipped user_input")]
-    play.wait_until("that the rest is dropped", lambda: pilot.results()[2:] == dropped)
+    pilot.see_results(
+        _MOVE, _CLICK, ("sleep", "skipped user_input"), ("click", "skipped user_input")
+    )
     play.pause(9)
     pilot.see_clicks("first", "second")
 
@@ -602,11 +604,6 @@ CHAPTER = domain.Chapter(
         _stopping,
         _touching,
         _touching_mid_batch,
-        domain.OpenScene(
-            "pilot-user-touch-results",
-            ("After such a touch, Skydive also hears which steps were done",),
-            "Apollo throws these results away. Waits for a fix in PilotRunner.",
-        ),
         _hanging_up,
         _lost_by_openai,
         _offline,

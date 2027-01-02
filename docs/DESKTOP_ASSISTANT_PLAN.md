@@ -474,7 +474,7 @@ Each task moves code with its tests. Android keeps its behaviour.
   The queue, the picture clock, sizes, and commands that came too late.
 - [x] **94. `pilot` — Ink** `[K]` `[A]`
   Strokes, colours and the board.
-- [ ] **95. `pilot` — Carry out commands** `[K]` `[A]`
+- [x] **95. `pilot` — Carry out commands** `[K]` `[A]`
   The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done. Fix a second one the same way: sideways scrolling goes the wrong way round today. In 20a's real sessions, a positive `dx` showed what is further right on Android and Windows and what is further left on a Mac. `dy` is the same everywhere. The direction belongs to each platform's hands, not to the runner.
 - [x] **96. `pilot` — Tools and limits** `[K]` `[A]`
   `open_app`, `open_link` and `read_screen`, and what Skydive may not touch.

@@ -3,7 +3,9 @@ package io.jeph.apollo.pilot
 import io.jeph.apollo.control.PicturePoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private const val LONGEST_SLEEP_MS = 10_000L
@@ -43,6 +45,9 @@ class PilotRunner(
 
     /** What the user declined, along with everything that was ordered before they did. */
     private val declined = HashSet<String>()
+
+    /** What became of the orders that Skydive hasn't heard about yet. */
+    private val results = mutableListOf<OrderResult>()
     private var worker: Job? = null
     val isBusy get() = queue.ids.isNotEmpty()
 
@@ -71,8 +76,8 @@ class PilotRunner(
     private fun drop(why: Miss) {
         worker?.cancel()
         hands.letGo()
-        val dropped = queue.clear().map { OrderResult(it, Verdict.Skipped(why)) }
-        if (dropped.isNotEmpty()) reports.report(dropped, emptySet())
+        queue.clear().mapTo(results) { OrderResult(it, Verdict.Skipped(why)) }
+        report(held = emptySet())
         declined.clear()
         start()
     }
@@ -85,21 +90,30 @@ class PilotRunner(
 
     private suspend fun run(batch: List<Order>) {
         var hasMissed = false
-        val results = batch.mapNotNull { order ->
+        batch.forEach { order ->
             val verdict = when {
                 !order.command.actsOnScreen -> carryOut(order)
                 order.id in declined -> Verdict.Skipped(Miss.DECLINED)
                 hasMissed -> Verdict.Skipped(Miss.EARLIER_FAILED)
                 else -> carryOut(order)
             }
+            // What can't be interrupted ends after everything was dropped and reported.
+            currentCoroutineContext().ensureActive()
+            if (verdict is Verdict.Skipped) hands.letGo()
             queue.finish(order.id)
             declined -= order.id
             hasMissed = hasMissed || verdict is Verdict.Missed
             // Skydive refuses to hear that a confirmed click was done. It sees that in the picture.
             val isKnown = order.command is SkydiveCommand.Confirm && verdict == Verdict.Done
-            if (isKnown) null else OrderResult(order.id, verdict)
+            if (!isKnown) results += OrderResult(order.id, verdict)
         }
-        if (results.isNotEmpty()) reports.report(results, hands.held.toSet())
+        report(hands.held.toSet())
+    }
+
+    private fun report(held: Set<String>) {
+        if (results.isEmpty()) return
+        reports.report(results.toList(), held)
+        results.clear()
     }
 
     private suspend fun carryOut(order: Order): Verdict {
@@ -167,7 +181,8 @@ private val SkydiveCommand.worksOnApp
         this is SkydiveCommand.Press || this is SkydiveCommand.Shortcut
 
 private val SkydiveCommand.actsOnScreen
-    get() = worksOnApp || this == SkydiveCommand.Release || this is SkydiveCommand.Confirm
+    get() = worksOnApp || this is SkydiveCommand.HoldKey || this == SkydiveCommand.Release ||
+        this is SkydiveCommand.Confirm
 
 /** At once, unlike a confirmation. */
 private val SkydiveCommand.changesScreen get() = worksOnApp || this is SkydiveCommand.Draw
