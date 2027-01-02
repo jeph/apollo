@@ -5,6 +5,7 @@ import Foundation
 class MainFlutterWindow: NSWindow {
   private var updates: MacUpdates?
   private var states: WindowStateReporter?
+  private var displays: Displays?
   private var floatingWindows: FloatingWindows?
   private var frameBeforeFullScreen: NSRect?
 
@@ -46,6 +47,7 @@ class MainFlutterWindow: NSWindow {
 
   private func connectServices(messenger: FlutterBinaryMessenger, views: AppViews) {
     VoiceWaveform.register(with: messenger)
+    displays = Displays(messenger: messenger)
     floatingWindows = FloatingWindows(messenger: messenger, views: views)
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     answerTimeZone(through: messenger)

@@ -28,6 +28,13 @@ struct DisplayPlace {
   }
 }
 
+extension CGRect {
+  /// This area as Dart counts, seen from the top left corner of another.
+  func fromTopLeft(of other: CGRect) -> CGRect {
+    CGRect(x: minX - other.minX, y: other.maxY - maxY, width: width, height: height)
+  }
+}
+
 extension NSScreen {
   /// Stays the same when the display is unplugged and comes back.
   var displayID: String? {
