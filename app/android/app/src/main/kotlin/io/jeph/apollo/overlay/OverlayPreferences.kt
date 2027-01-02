@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.graphics.PointF
 import androidx.core.content.edit
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import io.flutter.embedding.engine.FlutterEngine
@@ -195,6 +196,9 @@ class OverlayPreferences(context: Context) : SharedPreferences.OnSharedPreferenc
     internal var onBubbleChanged: (() -> Unit)? = null
     internal var collapsedBubble: DockedBubble? = null
     internal val dock = DockPlace(rightEdge = true, verticalPosition = 0.47f)
+
+    /** The chats open out of their bubble from here on the screen. */
+    internal val dockAnchor by lazy { PointF() }
     internal var threads = emptyList<BubbleFace>()
     internal var front = BubbleFace.LAUNCHER
     internal var collapseTarget: String? = null

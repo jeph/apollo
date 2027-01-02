@@ -1,10 +1,10 @@
 package io.jeph.apollo.overlay
 
 import kotlin.math.abs
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class GlideTest {
     private val leftDock = 27f
@@ -43,7 +43,7 @@ class GlideTest {
         val firm = arrival(speed = 1500f)
         val hard = arrival(speed = 3000f)
 
-        assertTrue("$gentle, $firm, $hard", gentle > 1.4f * firm && firm > 1.8f * hard)
+        assertTrue(gentle > 1.4f * firm && firm > 1.8f * hard, "$gentle, $firm, $hard")
     }
 
     @Test

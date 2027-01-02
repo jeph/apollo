@@ -6,33 +6,22 @@ import android.graphics.PointF
 import android.graphics.Rect
 import android.hardware.input.InputManager
 import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Button
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-internal class DockPlace(rightEdge: Boolean, verticalPosition: Float) {
-    var rightEdge = rightEdge
-        private set
-    var verticalPosition = verticalPosition
-        private set
-    val anchor by lazy { PointF() }
-
-    /** The user dropped the bubble here. */
-    fun moveTo(rightEdge: Boolean, verticalPosition: Float) {
-        this.rightEdge = rightEdge
-        this.verticalPosition = verticalPosition
-    }
-}
-
 internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
-    protected lateinit var dock: BubbleDock
+    protected lateinit var docking: Docking
+    private val dock get() = docking.dock
     private val window = DockWindow()
-    protected val busy get() = dock.busy
-    val center get() = dock.center
+    protected val busy get() = dock.isBusy
+    val center: PointF
+        get() {
+            window.measure()
+            return PointF(window.screen.left + dock.dockX, window.screen.top + dock.dockY)
+        }
 
     protected open val ignoresTouch get() = false
     protected open val hangsUp get() = false
@@ -42,7 +31,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
     /** How much it can draw on above that centre. */
     protected open val headroom get() = DOCK_INSET
-    val dragged get() = dock.dragging
+    val dragged get() = dock.isDragged
 
     /** Not with animations turned off in Android's settings or while the screen is off. */
     val isAnimated get() = frames.enabled
@@ -57,11 +46,18 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     protected open fun onTouched() = Unit
 
     /** Where the bubble is on the screen right now, also while it is dragged. */
-    protected val spot get() = dock.spot
+    protected val spot get() = window.spot
 
-    open fun show() = dock.attach()
+    open fun show() {
+        if (busy) return
+        dock.reposition()
+        window.show()
+    }
 
-    fun hide() = dock.hide()
+    fun hide() {
+        dock.stop()
+        window.hide()
+    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -77,13 +73,13 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
 
     override fun performClick(): Boolean {
-        dock.captureAnchor()
+        docking.onPressed()
         return super.performClick()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (ignoresTouch) event.action = MotionEvent.ACTION_CANCEL
-        return if (dock.detectTap(event)) onTap(event) else true
+        return if (docking.detectTap(event)) onTap(event) else true
     }
 
     override fun glide(flight: Flight) = window.glide(flight)
@@ -91,172 +87,69 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     /** A tap that ended with [release]. */
     protected open fun onTap(release: MotionEvent) = super.performClick()
 
-    protected inner class BubbleDock(
-        private val home: () -> DockPlace,
-        private val dismissAll: Boolean,
+    /**
+     * Keeps the bubble at its [home], beside the [avoided] bubble if that is there too. A tap may
+     * open something out of it, from where it is [onPressed].
+     */
+    protected inner class Docking(
+        home: () -> DockPlace,
+        dismissAll: Boolean,
         private val dismiss: () -> Unit,
-        private val avoided: () -> DockPlace? = { null }
-    ) {
-        private val slop = ViewConfiguration.get(context).scaledTouchSlop
-        private var downX = 0f
-        private var downY = 0f
-        private var startX = 0f
-        private var startY = 0f
-        private var tracking = false
-        var dragging = false
-            private set
-        private var moved = false
-
-        /** The user stopped the bubble in flight. */
-        private var caught = false
-        private val inset get() = DOCK_INSET * density
-        private val travel get() = (window.screen.height() - 2 * inset).coerceAtLeast(1f)
-        private val dockY: Float
-            get() {
-                val place = home()
-                val other = avoided()?.takeIf { it.rightEdge == place.rightEdge }
-                val free = if (other == null) {
-                    place.verticalPosition
-                } else {
-                    val spacing = 2 * inset / travel
-                    clearPosition(place.verticalPosition, other.verticalPosition, spacing)
-                }
-                return dockY(window.screen.height(), inset, free)
-            }
-        val isAtRightEdge get() = home().rightEdge
-        val busy get() = dragging || tracking
-        val center: PointF
-            get() {
-                window.measureScreen()
-                return PointF(window.screen.left + window.dockX, window.screen.top + dockY)
-            }
-        val spot get() = window.spot
+        avoided: () -> DockPlace? = { null },
+        val onPressed: () -> Unit = {}
+    ) : DockStage {
+        val dock = BubbleDock(touch, drag, this, home, avoided)
+        private val removal = DropPurpose.removing(dismissAll)
+        override val width get() = window.screen.width().toFloat()
+        override val height get() = window.screen.height().toFloat()
+        override val bubbleX get() = window.spotX - window.screen.left
+        override val bubbleY get() = window.spotY - window.screen.top
 
         init {
+            touch.whenHeld(dock::held)
             // Its window never gets key presses, but Android would still highlight it.
             isFocusable = false
             enableDismissal(if (dismissAll) "Remove all bubbles" else "Remove bubble", dismiss)
         }
 
-        fun attach() {
-            if (busy) return
-            reposition()
-            window.show()
-        }
-
-        fun hide() {
-            stopTracking()
-            window.hide()
-        }
-
-        private fun stopTracking() {
-            tracking = false
-            dragging = false
-            reset()
-        }
-
-        fun reposition() {
-            stopTracking()
-            window.measureScreen()
-            window.wrapBubble(spare = 0)
-            window.moveTo(window.dockX, dockY)
-            onPlaced()
-        }
-
-        fun captureAnchor() = home().anchor.set(spot)
-
         fun detectTap(event: MotionEvent): Boolean {
-            if (dragging && !tracking && !window.isGrabbedBy(event)) return false
+            val phase = event.phase
+            val isOurs = phase != null &&
+                dock.takes(phase, event.rawX - window.spotX, event.rawY - window.spotY)
+            if (!isOurs) return false
             touch.track(event)
-            var tapped = false
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    onTouched()
-                    downX = event.rawX
-                    downY = event.rawY
-                    stopFlight()
-                    tracking = true
-                    moved = false
-                    captureAnchor()
-                    touch.awaitHold(event) { if (!dragging) startDrag() }
-                }
-
-                MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                    tapped = tracking && moveOrRelease(event)
-                }
-
-                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
-                    tracking = false
-                    if (dragging || caught) dockAt(event)
-                }
-            }
-            return tapped
+            if (phase == TouchPhase.DOWN) onTouched()
+            val isTap = dock.touch(phase, event.rawX, event.rawY, touch.speedX, touch.speedY)
+            if (phase == TouchPhase.DOWN) onPressed()
+            return isTap
         }
 
-        /** Holds the bubble where it is, or docks it at once if it has nearly landed. */
-        private fun stopFlight() {
-            val x = spot.x - window.screen.left
-            val y = spot.y - window.screen.top
-            caught = flying && hypot(x - window.dockX, y - dockY) >= NEAR_DOCK * density
-            if (flying && !caught) reposition()
-            startX = if (caught) x else window.dockX
-            startY = if (caught) y else dockY
-            if (!caught) return
-            reset()
-            dragging = false
-        }
+        override fun measure() = window.measure()
 
-        private fun moveOrRelease(event: MotionEvent): Boolean {
-            val dx = event.rawX - downX
-            val dy = event.rawY - downY
-            if (exceedsSlop(dx, dy, slop)) moved = true
-            if (moved && !dragging) {
-                startDrag()
-                if (event.actionMasked == MotionEvent.ACTION_MOVE) touch.awaitHold(event) {}
-            }
-            if (dragging) window.drag(startX + dx, startY + dy)
-            if (event.actionMasked != MotionEvent.ACTION_UP) return false
-            tracking = false
-            when {
-                moved -> throwBubble(event, dx)
-                caught -> dockAt(event)
-                dragging -> reposition()
-            }
-            return !moved && !caught
-        }
+        override fun stop() = reset()
 
-        private fun startDrag() {
-            dragging = true
-            window.spanScreen(startX, startY)
-            val purpose = if (hangsUp) DropPurpose.HANG_UP else DropPurpose.removing(dismissAll)
-            begin(window.middle, window.bottom, purpose)
+        override fun rest(x: Float, y: Float) {
+            window.wrapBubble(spare = 0)
+            window.moveTo(x, y)
             onPlaced()
         }
 
-        private fun throwBubble(event: MotionEvent, dx: Float) {
-            val release = window.release(event)
-            val right = release.goesRight(window.screen.width() / density, dx / density)
-            val position = (release.stopY * density - inset) / travel
-            dockAt(event, DockPlace(right, position.coerceIn(0f, 1f)))
+        override fun lift(x: Float, y: Float) {
+            window.spanScreen(x, y)
+            begin(window.middle, window.bottom, if (hangsUp) DropPurpose.HANG_UP else removal)
+            onPlaced()
         }
 
-        private fun dockAt(event: MotionEvent, place: DockPlace = home()) {
-            dragging = true
-            val release = window.release(event)
-            val landed = { remove: Boolean ->
-                dragging = false
-                if (remove) dismiss() else show()
-            }
-            finish(event, place.rightEdge, landed) {
-                home().moveTo(place.rightEdge, place.verticalPosition)
-                val height = window.screen.height()
-                release.toEdge(
-                    window.dockX / density,
-                    dockY / density,
-                    place.rightEdge,
-                    dockY(height, inset, 0f) / density..dockY(height, inset, 1f) / density
-                )
-            }
+        override fun drag(x: Float, y: Float) = window.drag(x, y)
+
+        override fun fly(flight: Flight) = finish(flight, dock.isAtRightEdge) {
+            dock.stop()
+            show()
+        }
+
+        override fun sink(right: Boolean) = finish(flight = null, right) {
+            dock.stop()
+            dismiss()
         }
     }
 
@@ -271,7 +164,6 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         private var spansScreen = false
         var screen = Rect()
             private set
-        val dockX get() = dockX(screen.width(), density, dock.isAtRightEdge)
 
         /** Where the bubble is in a window that wraps it. */
         private var seatX = 0f
@@ -282,11 +174,9 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         /** Of the safe area, seen from the window. */
         val middle get() = screen.width() / 2f - params.x
         val bottom get() = (screen.height() - params.y).toFloat()
-        val spot
-            get() = PointF(
-                screen.left + params.x + centerX * density,
-                screen.top + params.y + centerY * density
-            )
+        val spotX get() = screen.left + params.x + centerX * density
+        val spotY get() = screen.top + params.y + centerY * density
+        val spot get() = PointF(spotX, spotY)
 
         var letsTouchesPass = false
             set(value) {
@@ -298,7 +188,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
                 if (parent != null) windows.updateViewLayout(this@DockedBubble, params)
             }
 
-        fun measureScreen() {
+        fun measure() {
             screen = windows.safeArea()
         }
 
@@ -315,7 +205,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             spansScreen = false
             val room = spare * density
             val side = reach * density + room
-            seatX = seatIn(dockX, side)
+            seatX = seatIn(dock.dockX, side)
             seatY = seatIn(DOCK_INSET * density, above + room)
             params.width = ceil(seatX + side).toInt()
             params.height = ceil(seatY + below + room).toInt()
@@ -357,28 +247,23 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
             val x = flight.x.position
             val y = flight.y.position
             if (spansScreen) {
-                centerX = x - params.x / density
-                centerY = y - params.y / density
+                drag.moveTo(x - params.x / density, y - params.y / density)
             } else {
                 moveTo(x * density, y * density)
             }
             invalidate()
         }
-
-        fun release(event: MotionEvent) = touch.release(
-            event,
-            (spot.x - screen.left) / density,
-            (spot.y - screen.top) / density
-        )
-
-        fun isGrabbedBy(event: MotionEvent) = flying &&
-            event.actionMasked == MotionEvent.ACTION_DOWN &&
-            hypot(event.rawX - spot.x, event.rawY - spot.y) <= DOCK_INSET * density
     }
 }
 
-/** In dp. From here on, a touch is a tap on a docked bubble. */
-private const val NEAR_DOCK = 12f
+private val MotionEvent.phase
+    get() = when (actionMasked) {
+        MotionEvent.ACTION_DOWN -> TouchPhase.DOWN
+        MotionEvent.ACTION_MOVE -> TouchPhase.MOVE
+        MotionEvent.ACTION_UP -> TouchPhase.UP
+        MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> TouchPhase.CANCEL
+        else -> null
+    }
 
 /** In dp per second. A faster bubble stretches out of its own window. */
 private const val MAX_WINDOW_SPEED = 300f

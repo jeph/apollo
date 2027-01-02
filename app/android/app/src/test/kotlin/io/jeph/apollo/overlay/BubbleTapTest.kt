@@ -29,14 +29,4 @@ class BubbleTapTest {
     fun shouldStartANewConversationEvenWhenNoBubbleCollapsesThePanel() {
         assertFalse(collapsesPanel(tapped = null, target = null))
     }
-
-    @Test
-    fun shouldTreatAReleaseInsideTheTouchSlopAsATap() {
-        assertFalse(exceedsSlop(dx = 6f, dy = -5f, slop = 8))
-    }
-
-    @Test
-    fun shouldTreatADiagonalMoveBeyondTheTouchSlopAsADrag() {
-        assertTrue(exceedsSlop(dx = 6f, dy = -6f, slop = 8))
-    }
 }

@@ -29,7 +29,7 @@ private fun spring(frequency: Float, damping: Float = 1f) = Pull { distance, spe
  * The way of a released bubble along one axis, in dp and seconds. Beyond the [goal] in the direction
  * [outward], a cushion sends it back.
  */
-internal class Glide(
+class Glide internal constructor(
     position: Float,
     speed: Float,
     private val goal: Float,
@@ -49,7 +49,7 @@ internal class Glide(
     }
 }
 
-internal class Flight(val x: Glide, val y: Glide) {
+class Flight(val x: Glide, val y: Glide) {
     val speed get() = hypot(x.speed, y.speed)
     val distance get() = hypot(x.distance, y.distance)
     val hasLanded get() = distance < LANDED_DISTANCE && speed < LANDED_SPEED
@@ -64,7 +64,7 @@ internal class Flight(val x: Glide, val y: Glide) {
 }
 
 /** In dp from the top left corner, and in dp per second. */
-internal class Release(val x: Float, val y: Float, speedX: Float, speedY: Float) {
+class Release(val x: Float, val y: Float, speedX: Float, speedY: Float) {
     val speedX = speedX.coerceIn(-MAX_SPEED, MAX_SPEED)
     val speedY = speedY.coerceIn(-MAX_SPEED, MAX_SPEED)
 

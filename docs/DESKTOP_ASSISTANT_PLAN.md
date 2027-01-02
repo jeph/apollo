@@ -302,7 +302,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Everything that moves him without drawing: curves, wobble, idle moves, sleep, hands, mouth, wand, how hats sit and sway, hat changes, moods and looks. `PipHat` loses Android's resource numbers. Task 14 already moved this as a trial, and its 114 tests passed, so it is one move and not six.
 - [ ] **33. `pip` — Which hat is due** `[K]` `[A]`
   Random changes, holidays and the birthday. The caller passes in the date and time.
-- [ ] **34. `bubble` — How the bubble flies** `[K]` `[A]`
+- [x] **34. `bubble` — How the bubble flies** `[K]` `[A]`
   Drag, flick, glide, docking at an edge and the side that buttons open on.
 - [ ] **35. `pip/drawing` — Drawing steps** `[K]`
   The few things a platform has to be able to draw: a shader, a path, a circle, a gradient, text, a kept picture, and moving and scaling. No step knows about Pip.
@@ -360,6 +360,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Pops up, looks to the middle, remembers his place and pops away.
 - [ ] **55. `pip` — Drag, flick, catch and the X** `[M]`
   With a mouse and a trackpad, by the shared rules from Task 34.
+  Give a flight the real time between frames. Android counts at least 8 ms for each, which would make Pip too fast on a display above 120 Hz. Pass in the speed at release from Flutter's `VelocityTracker`, which works like Android's.
 - [ ] **56. `pip` — Rest and save power** `[M]`
   Sleep, Low Power Mode, reduced motion, a locked screen and a sleeping display. Count frames as on Android.
 

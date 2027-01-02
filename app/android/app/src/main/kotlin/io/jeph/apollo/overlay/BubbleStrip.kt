@@ -222,8 +222,13 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
             val bubble = bubbleAt(downX, downY) ?: return false
             candidate = bubble.takeIf { it.tag != null }
             trail.touch.track(event)
+            trail.drag.hold.cancel()
             if (candidate != null) {
-                trail.touch.awaitHold(event) { if (trail.visibility != VISIBLE) start(bubble) }
+                trail.touch.whenHeld {
+                    trail.drag.hold.end()
+                    if (trail.visibility != VISIBLE) start(bubble)
+                }
+                trail.drag.hold.await(event.rawX, event.rawY)
             }
             return true
         }
@@ -238,6 +243,8 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
         fun handle(event: MotionEvent): Boolean {
             val bubble = candidate ?: return false
             trail.touch.track(event)
+            val moves = event.actionMasked == MotionEvent.ACTION_MOVE
+            trail.drag.hold.track(event.rawX, event.rawY, moves)
             if (exceedsSlop(event.x - downX, event.y - downY, slop)) moved = true
             if (trail.visibility != VISIBLE && shouldDrag(event)) start(bubble)
             val dragging = trail.isVisible
@@ -290,18 +297,30 @@ class BubbleStrip(context: Context) : FrameLayout(context) {
                 bubble.performClick()
                 return
             }
+            letGo(bubble, event, x, y)
+        }
+
+        /** The bubble goes into the X or back to its place in the row. */
+        private fun letGo(bubble: View, event: MotionEvent, x: Float, y: Float) {
             returning = true
             val id = bubble.tag as String
-            val released = trail.touch.release(event, trail.centerX, trail.centerY)
-            val back = { remove: Boolean ->
-                end()
-                if (remove && id.isEmpty()) onClose(id)
+            val right = x > width / 2
+            val isThrown = event.actionMasked == MotionEvent.ACTION_UP
+            val speedX = if (isThrown) trail.touch.speedX else 0f
+            val speedY = if (isThrown) trail.touch.speedY else 0f
+            if (isThrown && trail.drag.letGo(event.rawY, speedX, speedY)) {
+                trail.finish(flight = null, right) {
+                    end()
+                    if (id.isEmpty()) onClose(id)
+                }
+                if (id.isNotEmpty()) onClose(id)
+                return
             }
-            val removed = trail.finish(event, x > width / 2, back) {
-                val density = resources.displayMetrics.density
-                released.backTo(x / density, y / density)
-            }
-            if (removed && id.isNotEmpty()) onClose(id)
+            trail.drag.cancel()
+            val density = resources.displayMetrics.density
+            val release =
+                Release(trail.centerX, trail.centerY, speedX / density, speedY / density)
+            trail.finish(release.backTo(x / density, y / density), right, ::end)
         }
 
         fun cancelPendingDrag() {

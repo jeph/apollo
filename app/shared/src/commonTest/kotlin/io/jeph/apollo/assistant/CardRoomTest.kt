@@ -1,7 +1,7 @@
 package io.jeph.apollo.assistant
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class CardRoomTest {
     @Test
@@ -14,8 +14,8 @@ class CardRoomTest {
 
                 val tops = listOf(-300, 400, 2_000).map { room.top(wanted = it, height) }
 
-                assertEquals("$dpi dpi", areaHeight - 2 * margin, height)
-                assertEquals("$dpi dpi", listOf(margin, margin, margin), tops)
+                assertEquals(areaHeight - 2 * margin, height, "$dpi dpi")
+                assertEquals(listOf(margin, margin, margin), tops, "$dpi dpi")
             }
         }
     }

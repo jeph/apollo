@@ -311,9 +311,10 @@ private class OverlayPanel(
         val density = row.resources.displayMetrics.density
         val width = row.width - safe.left - safe.right
         val height = row.height - safe.top - safe.bottom
-        val x = safe.left + dockX(width, density, preferences.dock.rightEdge)
-        val y = safe.top + dockY(height, DOCK_INSET * density, preferences.dock.verticalPosition)
-        preferences.dock.anchor.set(location[0] + x, location[1] + y)
+        val x = safe.left + dockX(width.toFloat(), density, preferences.dock.rightEdge)
+        val inset = DOCK_INSET * density
+        val y = safe.top + dockY(height.toFloat(), inset, preferences.dock.verticalPosition)
+        preferences.dockAnchor.set(location[0] + x, location[1] + y)
     }
 
     private fun animate(row: BubbleStrip, opening: Boolean) {
@@ -321,7 +322,7 @@ private class OverlayPanel(
         val location = IntArray(2)
         container.getLocationOnScreen(location)
         if (!opening) updateDock(row, location)
-        val anchor = preferences.dock.anchor
+        val anchor = preferences.dockAnchor
         val dx = anchor.x - location[0] - row.selectedX
         val dy = anchor.y - location[1] - row.selectedY
         surface.pivotX = row.selectedX

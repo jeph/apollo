@@ -276,7 +276,7 @@ internal class AssistantBubble(
             }
 
             init {
-                dock = BubbleDock(::home, dismissAll = false, ::remove, ::chats)
+                docking = Docking(::home, dismissAll = false, ::remove, ::chats)
                 drawLeader = draw@{ canvas ->
                     if (app.assistant.sheet?.landing == true) return@draw
                     val isLocked = keyguard.isKeyguardLocked

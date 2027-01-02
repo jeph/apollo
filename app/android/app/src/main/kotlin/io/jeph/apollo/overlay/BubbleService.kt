@@ -77,7 +77,12 @@ class BubbleService : Service() {
 
     private inner class ChatBubble(context: Context) : DockedBubble(context) {
         init {
-            dock = BubbleDock(preferences::dock, dismissAll = true, ::stopSelf)
+            docking = Docking(
+                preferences::dock,
+                dismissAll = true,
+                ::stopSelf,
+                onPressed = { preferences.dockAnchor.set(spot) }
+            )
             setOnClickListener { expand(context) }
         }
 

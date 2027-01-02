@@ -9,7 +9,7 @@ private const val MAX_HEIGHT_SHARE = 0.75f
 private const val MARGIN = 8
 
 /** The room beside the bubble in an area of the screen, in whole pixels so that sums are exact. */
-internal data class CardRoom(
+data class CardRoom(
     private val areaWidth: Int,
     private val areaHeight: Int,
     private val density: Float
