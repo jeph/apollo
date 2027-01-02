@@ -193,7 +193,7 @@ On a computer, Live doesn't pause when another app plays sound, because macOS do
 
 ## Decisions
 
-Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then these are assumptions.
+Tasks 14 to 20 tried the risky parts in small experiments. All of them worked, so nothing had to be dropped (Task 21).
 
 - **Pip's code** is Kotlin Multiplatform in `app/shared/`. Task 14 built it on this Mac for Android (as `jvm()`), for the Mac and for Windows, and ran Pip's whole movement as a Mac program. Android includes it like any other module. The desktop app builds it alone with its own Gradle wrapper, so it needs Java but not Android's SDK.
 - **The library gets into the desktop app** through a Dart build hook, `app/hook/build.dart`, which is the same for Mac and Windows. A call from Dart takes about 15 nanoseconds and writing a whole frame about a microsecond. Kotlin has no Windows version for ARM, so a PC with an ARM chip runs Apollo in emulation.
@@ -207,7 +207,9 @@ Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then t
 - **The Mac's sandbox stays.** Apple says that sandboxed apps may post mouse and keyboard input but can't use Accessibility, so Pilot reads text from a picture.
 - **Live's sound** is the package Apollo already has, `flutter_webrtc`. Task 18 made calls to the fake voice from a sandboxed Mac build. The mute Android uses sends real silence on the Mac and turns the orange dot off. On Windows it does nothing, so a small native processor has to blank the sound there. The package reports loudness too slowly for Pip's mouth (every 130 ms, Android measures every 30), so each system measures it with a little native code at the same two points.
 - **Skydive's call** runs in Dart on desktop, with the WebRTC package that Live uses. Android keeps its own, because the screen and the microphone are tied to Android there.
-- **Skydive's keys on a Mac.** Skydive only knows a PC's keys. Its Ctrl is Command, its Alt is Option, and its Win opens Spotlight. The Mac's own Control key is out of its reach. Swapping the keys alone would be dangerous: Ctrl+Backspace would become ⌘Delete, which moves files to the Trash in Finder. So shortcuts that mean something else on a Mac are translated by what they do: Ctrl+Backspace, Ctrl with an arrow, Alt+Tab, Home and End. Alt with a letter does nothing instead of typing “ƒ”. Tasks 102 and 104 implement this. Task 20 can change it.
+- **Skydive's keys on a Mac.** Nothing is translated. In 28 real sessions (Task 20) Skydive accepted `macos` and used ⌘C, ⌘Tab, ⌥⌫, `fn` and Spotlight by itself. Some keys only come if they are offered: F1 to F12, Mission Control, Show Desktop, moving between Spaces, and the screenshot.
+- **Skydive's limits.** A picture may have at most 16,384 blocks of 16 by 16 pixels, about 2720x1536. Above that, Skydive closes the channel without a word. After "Stop" it still sends commands it had already decided on, so Apollo has to drop those itself. A session ends with `session.close`, and after Skydive's own hang-up Apollo has to close it.
+- **Permissions for Pilot on a Mac** (Task 19): controlling the computer, and screen recording, which asks a second time at the first picture. Noticing the user's clicks needs none. Noticing keys without a further permission works through the system's idle counters. Without the permission to control, macOS drops clicks and keys silently, so Apollo has to check first. A mark on Apollo's own events tells them apart from the user's.
 - **The Mac app needs macOS 27,** which only runs on Apple silicon, so there is no Intel version to build.
 
 ## Not in this plan
@@ -270,13 +272,13 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
   Apollo's window, a sheet and Pip as three views of one app, in a release build. Type in the sheet while the chat in Apollo's window goes on, with an input method, the clipboard, dialogs and every plugin that needs a window. Compare the memory with an engine for each. Say how Windows would do it, and what happens when a Flutter update changes the private switch.
 - [x] **18. `spike` — Live's sound on a computer** `[M]`
   Call the fake voice from a plain Mac build. Find a mute that sends silence on Mac and Windows, and a loudness that needs no native code. Try whether the VM has a microphone at all.
-- [ ] **19. `spike` — Use the computer from the sandbox** `[M]`
+- [x] **19. `spike` — Use the computer from the sandbox** `[M]`
   Move the pointer, click, type, share the screen and notice the user's own clicks and keys, all from the sandboxed app. List the permissions each needs and what macOS asks.
 - [x] **20. `spike` — Does Skydive accept a Mac?** `[Q]`
   So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. Only Task 115 waits for this.
 - [ ] **20a. `pilot` — Android's Pilot with the real Skydive** `[Q]` `[A]`
   Play the scenes of Task 12 with today's app against the real service, with made-up content on an emulator. Keep the recordings and the app's behaviour as the baseline for Task 123, and add what differs to the fake. `voice real` no longer counts sessions and minutes in all, only the time of each session and the 80% limit.
-- [ ] **21. `plan` — Go or change course** `[D]`
+- [x] **21. `plan` — Go or change course** `[D]`
   The orchestrator reads every result, updates the decisions and rewrites the tasks they affect. Ask Jeph only if Pip can no longer have one implementation, the sandbox has to go or a feature would be lost.
 
 ## Phase 3 — The shared Kotlin module (`app/shared/`)
@@ -467,25 +469,27 @@ Each task moves code with its tests. Android keeps its behaviour.
   `start_pilot` takes `android`, `macos` or `windows`. Regenerate the protocol files. App and plugin are updated together, as always.
 - [x] **101. `plugin` — Instructions per platform** `[U]`
   A computer gets its own text about the mouse, keys, windows and tools. It says `windows` to Skydive until Task 20 has an answer. Android's request to OpenAI stays the same, byte for byte.
+- [ ] **101a. `plugin` — Tell Skydive it is a Mac** `[U]`
+  `start_pilot` from a Mac says `macos`, with the Mac's keys and its own text. A PC stays `windows`, and Android's request stays the same, byte for byte.
 
 ## Phase 10 — Pilot on the Mac
 
 Against the fake Skydive, until Task 115.
 
 - [ ] **102. `pilot/domain` — What a computer's hands can do** `[U]`
-  Move, click, drag, scroll, type and press, open an app or link, read the screen, and notice the user. Fits Mac and Windows.
+  Move, click with three buttons, drag, hold with pauses, scroll, type, press and shortcuts with `fn`, open an app or link, read the screen, and notice the user. Fits Mac and Windows.
 - [ ] **103. `pilot/data` — Mouse** `[M]`
   Move, left and right click, double click, drag and scroll, at the right place on a Retina display.
 - [ ] **104. `pilot/data` — Keyboard** `[M]`
-  Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. Skydive's PC shortcuts are translated as the [decisions](#decisions) say. No key stays down when a session ends.
+  Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. Key codes are looked up in the layout in use, because a German one swaps Y and Z. No key stays down when a session ends.
 - [ ] **105. `pilot/data` — Open apps and links** `[M]`
-  By the name the user sees, from the sandbox. The same kinds of links as on Android.
+  By the name the user sees, from the sandbox, also in the system's language and without exact capitals. The same kinds of links as on Android.
 - [ ] **106. `pilot/data` — Read the screen** `[M]`
-  Recognizes the text in a picture of the screen, because the sandbox can't use Accessibility.
+  Recognizes the text in a picture of the screen, because the sandbox can't use Accessibility. Task 19 took about half a second, nearly without mistakes. It doesn't run in a VM, so the exact text needs a check on a real Mac with a saved picture.
 - [ ] **107. `pilot/data` — Notice the user** `[M]`
-  A click, a scroll, a key or a real movement of the mouse stops what Skydive is about to do. Its own input never counts as the user's.
+  A click, a scroll, a key or a real movement of the mouse stops what Skydive is about to do. Its own input carries a mark and never counts as the user's. In password fields the keys are invisible, so the idle counters decide. Commands that Skydive had already sent are dropped too.
 - [ ] **108. `pilot/data` — Share the screen** `[M]`
-  The permission, which display, and the size of the picture. Says so when macOS refuses or the user stops it.
+  Which display, and at most 16,384 blocks of 16 by 16 pixels. Explains both of macOS's questions before they appear. Says so when macOS refuses or the user stops sharing from the menu bar. Apollo's own windows are left out, except what Skydive has to see.
 - [ ] **109. `pilot/data` — The call to Skydive** `[M]`
   Sends the screen and the microphone, and matches the time of each picture to Skydive's commands.
 - [ ] **110. `pilot` — Ink over the screen** `[M]`
@@ -545,7 +549,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 60a, 101 |
 | 3 | 7a, 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 75, 77, 80 |
 | 4 | 12, 20, 21, 23, 24, 43, 49a, 50, 61, 78, 79, 108 |
-| 5 | 20a, 25, 26, 27, 34, 35, 51, 52, 62, 63, 64, 92, 102 |
+| 5 | 20a, 25, 26, 27, 34, 35, 51, 52, 62, 63, 64, 92, 101a, 102 |
 | 6 | 33, 36, 44, 45, 65, 76, 81, 93, 94, 103, 104, 105, 106 |
 | 7 | 37, 46, 66, 95, 97, 107 |
 | 8 | 38, 39, 67, 68, 70, 84, 96 |
@@ -670,6 +674,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 99: 25, 96
 - 100: nothing
 - 101: 100
+- 101a: 20, 101
 - 102: 21
 - 103: 102
 - 104: 102
@@ -682,7 +687,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 111: 51, 99
 - 112: 56, 99
 - 113: 99, 107
-- 114: 84, 101, 105, 106, 109, 110, 111, 112, 113
+- 114: 84, 101a, 105, 106, 109, 110, 111, 112, 113
 - 115: 20, 114
 - 116: 44, 48, 49d, 63, 67, 68, 69, 71, 76, 88, 89, 91, 114
 - 117: 48, 68, 73, 75, 78, 81, 98, 101
@@ -714,3 +719,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Two older faults with accessibility on a Mac became Task 60a.
 - **2027-01-01.** Opening the sheet no longer waits for Pip's drawing: Task 65 opens it, and Task 65a brings Pip into it.
 - **2027-01-01.** Task 18 showed that Live's sound works on the Mac with the package Apollo already has. Loudness needs a little native code on each system.
+- **2027-01-01.** Task 21: every experiment worked, so the plan goes on as it was. Skydive accepts a Mac with its own keys (Task 101a), which ends the plan to translate a PC's. Pilot's tasks on the Mac now say what Task 19 found about permissions, keys and pictures.
