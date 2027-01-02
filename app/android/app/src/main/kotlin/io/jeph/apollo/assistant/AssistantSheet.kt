@@ -155,7 +155,7 @@ internal fun Window.setTouchable(touchable: Boolean, focusable: Boolean = toucha
     )
 }
 
-private val Window.insets get() = WindowCompat.getInsetsController(this, decorView)
+internal val Window.insets get() = WindowCompat.getInsetsController(this, decorView)
 
 // Android ignores Dart's request for the keyboard, which comes before the window has focus.
 private fun Window.opensWithKeyboard(opens: Boolean) = setSoftInputMode(

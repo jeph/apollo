@@ -15,6 +15,7 @@ import io.flutter.embedding.engine.systemchannels.PlatformChannel
 import io.flutter.plugin.platform.PlatformPlugin
 import io.jeph.apollo.assistant.AssistantPrompts
 import io.jeph.apollo.assistant.InAppSheet
+import io.jeph.apollo.assistant.insets
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.FILE_PICKER
 import io.jeph.apollo.overlay.OverlayHost
@@ -140,6 +141,14 @@ class MainActivity :
         if (isFinishing) return
         overlay?.resume()
         app.shares.deliver()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        // Dart tells each icon color only once, maybe before this activity showed its pages.
+        val look = app.assistant.bubble.look ?: return
+        window.insets.isAppearanceLightStatusBars =
+            !look.appearance.isDark(resources.configuration)
     }
 
     override fun onStop() {
