@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/android_control/domain/android_control.dart';
+import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
@@ -359,6 +360,33 @@ void main() {
 
       expect(notice.text, 'Pilot needs to see your screen');
       expect(kinds, [CallKind.pilot, CallKind.pilot]);
+    });
+
+    test('should lead to where a Mac lets Apollo see the screen', () async {
+      platform.system = macSystem;
+      await tapPilot();
+      await hear(const CallEnded(ScreenNotShared()));
+      final notice = assistant.liveNotice;
+
+      await assistant.remedyLive(notice!.remedy!);
+
+      expect(
+        notice.text,
+        'Pilot needs to see your screen. Turn on Apollo in System Settings, '
+        'under Privacy & Security, Screen & System Audio Recording.',
+      );
+      expect(platform.screenSettingsOpenings, 1);
+    });
+
+    test('should say why it ended when sharing was stopped', () async {
+      await tapPilot();
+
+      await hear(const CallEnded(ScreenSharingStopped()));
+
+      expect(
+        assistant.liveNotice?.text,
+        'Pilot ended because you stopped sharing your screen',
+      );
     });
 
     test('should say its own name when it could not start', () async {

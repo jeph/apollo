@@ -15,7 +15,13 @@ extension AppViews: WindowViews {}
 final class FloatingWindows: NSObject, NSWindowDelegate {
   private let channel: FlutterMethodChannel
   private let views: WindowViews
-  private var panels: [String: FloatingPanel] = [:]
+  private var panels: [String: FloatingPanel] = [:] { didSet { onPicturesChanged() } }
+  var onPicturesChanged: () -> Void = {}
+
+  /// The windows that pictures of the screen may show.
+  var inPictures: [CGWindowID] {
+    panels.values.filter { !$0.isHiddenFromPictures }.map { CGWindowID($0.windowNumber) }
+  }
 
   init(messenger: FlutterBinaryMessenger, views: WindowViews) {
     channel = FlutterMethodChannel(name: "apollo/floating-windows", binaryMessenger: messenger)
@@ -48,6 +54,7 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
     case "setClickable": ClickableShape(arguments["clickable"]).map(panel.setShape)
     case "setHiddenFromPictures":
       (arguments["hidden"] as? Bool).map { panel.isHiddenFromPictures = $0 }
+      onPicturesChanged()
     case "show": panel.show()
     case "hide": panel.hide()
     case "takeFocus": panel.takeFocus()
@@ -60,8 +67,8 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
     guard let setup, panels[window] == nil else { return Self.failed }
     let panel = FloatingPanel(
       size: setup.size, order: setup.order, shape: setup.shape, mayTakeFocus: setup.mayTakeFocus)
-    panels[window] = panel
     panel.isHiddenFromPictures = setup.isHiddenFromPictures
+    panels[window] = panel
     panel.center()
     move(panel, to: setup.center)
     let isShown = await views.showView(for: window, in: panel)

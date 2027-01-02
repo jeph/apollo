@@ -515,6 +515,8 @@ final class AssistantController({
         await startLive(kind: callKind, allowsBubble: true);
       case LiveRemedy.openSettings:
         await _request(_platform.openMicrophoneSettings);
+      case LiveRemedy.allowScreen:
+        await _request(_platform.openScreenSettings);
       case LiveRemedy.turnOnControl:
         await _openControlSettings();
     }

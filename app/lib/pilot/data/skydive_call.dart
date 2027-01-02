@@ -134,6 +134,8 @@ final class SkydiveCall({
         _begin();
       case PilotRefused():
         _end(const ScreenNotShared());
+      case PilotUnshared():
+        _end(const ScreenSharingStopped());
       case PilotConnected():
         _isConnected = true;
         _watchConnection();

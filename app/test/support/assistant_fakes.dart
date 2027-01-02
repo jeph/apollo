@@ -42,6 +42,7 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
   void Function()? onMicrophoneRequest;
   int microphoneSettingsOpenings = 0;
   int controlSettingsOpenings = 0;
+  int screenSettingsOpenings = 0;
   bool showsBubble = true;
   void Function()? onBubbleRequest;
   AssistantEntrance entrance = (bubble: 7, from: null);
@@ -110,6 +111,12 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
   Future<void> openMicrophoneSettings() async {
     _throwFailure();
     microphoneSettingsOpenings++;
+  }
+
+  @override
+  Future<void> openScreenSettings() async {
+    _throwFailure();
+    screenSettingsOpenings++;
   }
 
   @override

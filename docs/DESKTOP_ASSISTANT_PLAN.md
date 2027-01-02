@@ -481,7 +481,7 @@ Each task moves code with its tests. Android keeps its behaviour.
 - [ ] **98. `pilot` — Android's Pilot is as good as before** `[A]`
   All scenes of Task 12, in debug and release, and the time from a command to the touch.
 - [ ] **99. `pilot` — Pilot in the desktop library** `[K]`
-  Commands in, orders for the hands and drawing steps out, without blocking the app.
+  Commands in, orders for the hands and drawing steps out, without blocking the app. It also hands out the times of Kotlin's `SendTimes`, which replace `_times` in `mac_screen_share.dart`.
 - [x] **100. `plugin` — Say which computer it is** `[U]`
   `start_pilot` takes `android`, `macos` or `windows`. Regenerate the protocol files. App and plugin are updated together, as always.
 - [x] **101. `plugin` — Instructions per platform** `[U]`
@@ -505,7 +505,7 @@ Against the fake Skydive, until Task 115.
   Recognizes the text in a picture of the screen, because the sandbox can't use Accessibility. Task 19 took about half a second, nearly without mistakes. It doesn't run in a VM, so the exact text needs a check on a real Mac with a saved picture.
 - [ ] **107. `pilot/data` — Notice the user** `[M]`
   A click, a scroll, a key or a real movement of the mouse stops what Skydive is about to do. Its own input carries a mark and never counts as the user's. In password fields the keys are invisible, so the idle counters decide. Commands that Skydive had already sent are dropped too.
-- [ ] **108. `pilot/data` — Share the screen** `[M]`
+- [x] **108. `pilot/data` — Share the screen** `[M]`
   Which display, and at most 16,384 blocks of 16 by 16 pixels. Explains both of macOS's questions before they appear. Says so when macOS refuses or the user stops sharing from the menu bar. Apollo's own windows are left out, except what Skydive has to see.
 - [ ] **109. `pilot/data` — The call to Skydive** `[M]`
   Sends the screen and the microphone, and matches the time of each picture to Skydive's commands.

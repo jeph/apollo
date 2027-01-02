@@ -60,7 +60,7 @@ class _LiveQuestionState() extends State<_LiveQuestion> {
       ),
       null => LiveIntroduction(
         kind: assistant.callKind,
-        pointing: assistant.system.pointing,
+        system: assistant.system,
         onStart: () => unawaited(assistant.acceptLiveIntroduction()),
         onDecline: assistant.dismissLiveQuestion,
       ),

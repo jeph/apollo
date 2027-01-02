@@ -24,6 +24,7 @@ const AssistantSystem androidSystem = (
     name: 'Mobile control',
     help: 'Turn on Apollo in Android’s accessibility settings.',
   ),
+  screenAccess: null,
 );
 
 final class AndroidAssistant(
@@ -70,6 +71,9 @@ final class AndroidAssistant(
 
   @override
   Future<void> openMicrophoneSettings() => _invoke('openAppSettings');
+
+  @override
+  Future<void> openScreenSettings() => _invoke('openAppSettings');
 
   /// Hermes and Pilot use the device through the same accessibility service.
   @override

@@ -105,6 +105,7 @@ AssistantParts _macParts(
       sheet: sheet,
       microphone: device,
       microphoneSettings: macMicrophoneSettings,
+      screenSettings: macScreenSettings,
       launch: launchUrl,
       openApp: openWindow,
     ),

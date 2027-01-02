@@ -33,6 +33,9 @@ final class const DeviceControlOff() extends CallEnd;
 /// The user didn't let Pilot see the screen.
 final class const ScreenNotShared() extends CallEnd;
 
+/// The user stopped sharing the screen in the system's own menu.
+final class const ScreenSharingStopped() extends CallEnd;
+
 sealed class const CallFailure() extends CallEnd implements Exception;
 
 final class const NotSignedIn() extends CallFailure;

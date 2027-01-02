@@ -157,6 +157,15 @@ void main() {
       expect(device.closings, 1);
     });
 
+    test('should say that the user stopped sharing the screen', () async {
+      await start();
+
+      await hear(const PilotUnshared());
+
+      expect(events, const [CallEnded(ScreenSharingStopped())]);
+      expect(device.closings, 1);
+    });
+
     test('should give up when nobody answers that question', () async {
       await start();
       device

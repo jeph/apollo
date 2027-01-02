@@ -191,6 +191,9 @@ abstract interface class AssistantPlatform() {
   /// sheet.
   Future<void> openMicrophoneSettings();
 
+  /// Shows where the system lets Apollo see the screen. The sheet stays open.
+  Future<void> openScreenSettings();
+
   /// Shows where the system lets Pilot use the device. The sheet stays open.
   Future<void> openControlSettings();
 

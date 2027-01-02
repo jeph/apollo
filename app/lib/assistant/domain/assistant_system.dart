@@ -21,4 +21,8 @@ typedef AssistantSystem = ({
   /// What lets Pilot use the device, or null where it needs no permission. No
   /// call ends with `DeviceControlOff` there.
   ({String name, String help})? deviceControl,
+
+  /// Where the system remembers whether Apollo may see the screen, instead of
+  /// asking for each Pilot call. `question` prepares the user for how it asks.
+  ({String question, String help})? screenAccess,
 });

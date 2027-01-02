@@ -29,6 +29,7 @@ void main() {
         microphone: DesktopMicrophone(system.createRecorder),
         microphoneSettings: macMicrophoneSettings,
         openApp: () async {},
+        screenSettings: macScreenSettings,
         launch: (uri) async {
           opened.add(uri);
           return opens;
@@ -77,6 +78,12 @@ void main() {
       opens = true;
       expect(await assistant.openLink(Uri.https('example.com')), isTrue);
       expect(windows.opened.single.isClosed, isTrue);
+    });
+
+    test("should open the system's page for seeing the screen", () async {
+      await assistant.openScreenSettings();
+
+      expect(opened, [macScreenSettings]);
     });
 
     test('should tell that the settings did not open', () async {

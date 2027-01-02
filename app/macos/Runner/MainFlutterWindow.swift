@@ -6,11 +6,11 @@ class MainFlutterWindow: NSWindow {
   private var updates: MacUpdates?
   private var states: WindowStateReporter?
   private var displays: Displays?
-  private var floatingWindows: FloatingWindows?
   private var computerApps: ComputerApps?
   private var statusIcon: StatusIcon?
   private var shortcut: GlobalShortcut?
   private var loginItem: LoginItem?
+  private var screenShare: ScreenShare?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -61,8 +61,9 @@ class MainFlutterWindow: NSWindow {
     MicrophoneMute.register(with: messenger)
     CallLoudness.register(with: messenger)
     displays = Displays(messenger: messenger)
-    floatingWindows = FloatingWindows(messenger: messenger, views: views)
     computerApps = ComputerApps(messenger: messenger)
+    screenShare = ScreenShare(
+      messenger: messenger, windows: FloatingWindows(messenger: messenger, views: views))
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     answerTimeZone(through: messenger)
     statusIcon = StatusIcon(messenger: messenger)

@@ -17,6 +17,14 @@ const AssistantSystem macSystem = (
     name: 'control of your Mac',
     help: 'Allow Apollo under Privacy & Security in System Settings.',
   ),
+  screenAccess: (
+    question:
+        'macOS asks twice whether Apollo may see your screen. First turn on '
+        'Apollo in System Settings, then choose Allow.',
+    help:
+        'Turn on Apollo in System Settings, under Privacy & Security, '
+        'Screen & System Audio Recording.',
+  ),
 );
 
 /// Windows has `ms-settings:privacy-microphone`.
@@ -24,11 +32,17 @@ final Uri macMicrophoneSettings = Uri.parse(
   'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
 );
 
+final Uri macScreenSettings = Uri.parse(
+  'x-apple.systempreferences:com.apple.preference.security?'
+  'Privacy_ScreenCapture',
+);
+
 final class const DesktopAssistant(
   @override final AssistantSystem system, {
   required final DesktopSheet sheet,
   required final DesktopMicrophone _microphone,
   required final Uri _microphoneSettings,
+  required final Uri _screenSettings,
   required final Future<bool> Function(Uri uri) _launch,
   required final Future<void> Function() _openApp,
 }) implements AssistantPlatform {
@@ -64,10 +78,10 @@ final class const DesktopAssistant(
   Future<bool> requestBubble() async => true;
 
   @override
-  Future<void> openMicrophoneSettings() async {
-    final isOpen = await _attempt(() => _launch(_microphoneSettings));
-    if (!isOpen) throw AssistantFailure.failed;
-  }
+  Future<void> openMicrophoneSettings() => _openSettings(_microphoneSettings);
+
+  @override
+  Future<void> openScreenSettings() => _openSettings(_screenSettings);
 
   @override
   Future<void> openControlSettings() => _fail();
@@ -108,6 +122,11 @@ final class const DesktopAssistant(
 
   @override
   Future<ScreenCapture> capture() async => throw ScreenCaptureFailure.failed;
+
+  Future<void> _openSettings(Uri page) async {
+    final isOpen = await _attempt(() => _launch(page));
+    if (!isOpen) throw AssistantFailure.failed;
+  }
 
   Future<T> _attempt<T>(Future<T> Function() action) async {
     try {

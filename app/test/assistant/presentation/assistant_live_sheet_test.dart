@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/assistant/data/android_assistant.dart';
+import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
@@ -430,6 +432,23 @@ void main() {
       expect(find.bySemanticsLabel('Pilot call'), findsOneWidget);
       expect(find.bySemanticsLabel('Live call'), findsNothing);
     });
+
+    for (final (system, isExplained) in [
+      (androidSystem, findsNothing),
+      (macSystem, findsOneWidget),
+    ]) {
+      testWidgets('should prepare for the questions of ${system.name}', (
+        tester,
+      ) async {
+        introduction.isAccepted = false;
+        platform.system = system;
+        await open(tester);
+
+        await tap(tester, pilot);
+
+        expect(find.textContaining('asks twice'), isExplained);
+      });
+    }
 
     testWidgets('should first explain Pilot instead of Live', (tester) async {
       introduction.isAccepted = false;

@@ -14,6 +14,7 @@ enum LiveRemedy(final String label) {
   allowBubble('Allow'),
   openSettings('Open settings'),
   turnOnControl('Open settings'),
+  allowScreen('Open settings'),
 }
 
 typedef LiveNotice = ({
@@ -150,6 +151,14 @@ LiveNotice? liveNotice(
   ScreenNotShared() => (
     icon: Icons.screen_share_outlined,
     title: '${kind.label} needs to see your screen',
+    detail: system.screenAccess?.help,
+    remedy: system.screenAccess == null
+        ? LiveRemedy.retry
+        : LiveRemedy.allowScreen,
+  ),
+  ScreenSharingStopped() => (
+    icon: Icons.stop_screen_share_outlined,
+    title: '${kind.label} ended because you stopped sharing your screen',
     detail: null,
     remedy: LiveRemedy.retry,
   ),

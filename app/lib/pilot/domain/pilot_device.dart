@@ -24,6 +24,9 @@ final class const PilotShared() extends PilotEvent;
 /// The user keeps the screen to themselves.
 final class const PilotRefused() extends PilotEvent;
 
+/// The user stopped sharing the screen in the system's own menu.
+final class const PilotUnshared() extends PilotEvent;
+
 /// Also reported when an interrupted connection is back.
 final class const PilotConnected() extends PilotEvent;
 

@@ -2,15 +2,14 @@ import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/live/domain/call_kind.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Says once, before the first call, where the user's voice and screen go.
 class const LiveIntroduction({
   required final CallKind kind,
-
-  /// What Pilot does with things on the screen.
-  required final String pointing,
+  required final AssistantSystem system,
   required final VoidCallback onStart,
   required final VoidCallback onDecline,
   super.key,
@@ -70,10 +69,16 @@ class const LiveIntroduction({
                     CallKind.pilot => _Point(
                       icon: Icons.touch_app_rounded,
                       text:
-                          'Pilot $pointing and types by itself until you stop '
-                          'it.',
+                          'Pilot ${system.pointing} and types by itself until '
+                          'you stop it.',
                     ),
                   },
+                  if (system.screenAccess case final access?
+                      when kind == CallKind.pilot)
+                    _Point(
+                      icon: Icons.screen_share_outlined,
+                      text: access.question,
+                    ),
                 ],
               ),
             ),

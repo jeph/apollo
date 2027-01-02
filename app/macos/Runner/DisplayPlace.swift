@@ -38,11 +38,15 @@ extension CGRect {
 extension NSScreen {
   /// Stays the same when the display is unplugged and comes back.
   var displayID: String? {
-    let key = NSDeviceDescriptionKey("NSScreenNumber")
-    guard let number = deviceDescription[key] as? CGDirectDisplayID,
+    guard let number = displayNumber,
       let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue()
     else { return nil }
     return CFUUIDCreateString(nil, uuid) as String
+  }
+
+  /// Only for the system's own functions, because it can change.
+  var displayNumber: CGDirectDisplayID? {
+    deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
   }
 
   static func named(_ display: String) -> NSScreen? {
