@@ -497,10 +497,10 @@ Against the fake Skydive, until Task 115.
 
 - [x] **102. `pilot/domain` — What a computer's hands can do** `[U]`
   Move, click with three buttons, drag, hold with pauses, scroll, type, press and shortcuts with `fn`, open an app or link, read the screen, and notice the user. Fits Mac and Windows.
-- [ ] **103. `pilot/data` — Mouse** `[M]`
+- [x] **103. `pilot/data` — Mouse** `[M]`
   Move, left and right click, double click, drag and scroll, at the right place on a Retina display. On a Mac, a positive `dx` shows what is further left (Task 95).
-- [ ] **104. `pilot/data` — Keyboard** `[M]`
-  Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. Key codes are looked up in the layout in use, because a German one swaps Y and Z. No key stays down when a session ends.
+- [x] **104. `pilot/data` — Keyboard** `[M]`
+  Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. Key codes are looked up in the layout in use, because a German one swaps Y and Z. No key stays down when a session ends. macOS's own shortcuts are only pressed while they have their usual keys.
 - [x] **105. `pilot/data` — Open apps and links** `[M]`
   By the name the user sees, from the sandbox, also in the system's language and without exact capitals. The same kinds of links as on Android.
 - [x] **106. `pilot/data` — Read the screen** `[M]`

@@ -15,6 +15,7 @@ class MainFlutterWindow: NSWindow {
   private var screenReader: ScreenReader?
   private var screenshots: Screenshots?
   private var shaderCompiler: ShaderCompiler?
+  private var computerHands: ComputerHands?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -80,6 +81,8 @@ class MainFlutterWindow: NSWindow {
     MicrophoneMute.register(with: messenger)
     CallLoudness.register(with: messenger)
     displays = Displays(messenger: messenger)
+    let input = OwnInput()
+    computerHands = ComputerHands(messenger: messenger, input: input)
     computerApps = ComputerApps(messenger: messenger)
     screenShare = ScreenShare(
       messenger: messenger, windows: FloatingWindows(messenger: messenger, views: views))

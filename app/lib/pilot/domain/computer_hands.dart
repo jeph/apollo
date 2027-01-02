@@ -77,7 +77,7 @@ enum HandsFailure implements Exception {
   /// The place or the app in front is off limits, as the locked screen is.
   blocked,
 
-  /// This computer has no such key or shortcut.
+  /// This computer has no such key or shortcut, or the user has changed it.
   unsupported,
   failed,
 }
@@ -118,7 +118,8 @@ abstract interface class ComputerHands() {
   Future<void> useShortcut(SystemShortcut shortcut);
 
   /// Writes [text] into the focused field, whatever the keyboard layout and the
-  /// input method are. Keys that are down don't change it.
+  /// input method are. Keys that are down don't change it. Fails as soon as
+  /// another app comes to the front, so that the rest doesn't land there.
   Future<void> type(String text);
 
   /// Lets go of every button and key that these hands hold. A command that is

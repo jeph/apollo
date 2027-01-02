@@ -1,0 +1,29 @@
+import CoreGraphics
+
+/// The mouse and keyboard events that Apollo makes. They carry a mark, which tells them apart from
+/// the user's.
+@MainActor
+final class OwnInput {
+  private static let releases: Set<CGEventType> = [.leftMouseUp, .rightMouseUp, .otherMouseUp]
+
+  nonisolated static let mark: Int64 = 0x41_70_6F_6C_6C_6F
+
+  /// A password field only protects the keyboard a moment after the click into it.
+  private static let pauseAfterClick = Duration.milliseconds(300)
+
+  let source = CGEventSource(stateID: .privateState)
+  private var canTypeFrom = ContinuousClock.now
+
+  func post(_ event: CGEvent?, flags: CGEventFlags) throws(HandsProblem) {
+    guard let event else { throw .failed }
+    event.flags = flags
+    event.setIntegerValueField(.eventSourceUserData, value: Self.mark)
+    event.post(tap: .cghidEventTap)
+    if Self.releases.contains(event.type) { canTypeFrom = .now + Self.pauseAfterClick }
+  }
+
+  func waitForFocus() async throws(HandsProblem) {
+    try? await Task.sleep(until: canTypeFrom)
+    guard !Task.isCancelled else { throw .failed }
+  }
+}

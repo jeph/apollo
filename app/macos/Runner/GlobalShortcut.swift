@@ -38,7 +38,10 @@ final class GlobalShortcut: NSObject {
 
   private func claim(keyCode: UInt32, modifiers: UInt32) -> Bool {
     release()
-    guard listen(), !isUsedByMac(keyCode: keyCode, modifiers: modifiers) else { return false }
+    // macOS registers the shortcut anyway, but acts on its own one first.
+    let isUsedByMac = MacShortcuts.current?.isAnyOn(
+      keyCode: Int(keyCode), modifiers: Int(modifiers))
+    guard listen(), isUsedByMac != true else { return false }
     let identifier = EventHotKeyID(signature: OSType(0x4150_4C4F), id: 1)
     return RegisterEventHotKey(
       keyCode, modifiers, identifier, GetApplicationEventTarget(),
@@ -67,20 +70,5 @@ final class GlobalShortcut: NSObject {
 
   private func press() {
     channel.invokeMethod("pressed", arguments: nil)
-  }
-
-  // macOS registers the shortcut anyway, but acts on its own one first.
-  private func isUsedByMac(keyCode: UInt32, modifiers: UInt32) -> Bool {
-    var list: Unmanaged<CFArray>?
-    guard CopySymbolicHotKeys(&list) == noErr,
-      let shortcuts = list?.takeRetainedValue() as? [[String: Any]]
-    else { return false }
-    // Arrows and function keys, which only macOS lists with fn.
-    let ownModifiers = keyCode < kVK_F5 ? modifiers : modifiers | UInt32(kEventKeyModifierFnMask)
-    return shortcuts.contains {
-      $0[kHISymbolicHotKeyEnabled] as? Bool == true
-        && $0[kHISymbolicHotKeyCode] as? UInt32 == keyCode
-        && $0[kHISymbolicHotKeyModifiers] as? UInt32 == ownModifiers
-    }
   }
 }
