@@ -509,7 +509,7 @@ Against the fake Skydive, until Task 115.
   A click, a scroll, a key or a real movement of the mouse stops what Skydive is about to do. Its own input carries a mark and never counts as the user's. In password fields the keys are invisible, so the idle counters decide. Commands that Skydive had already sent are dropped too.
 - [x] **108. `pilot/data` — Share the screen** `[M]`
   Which display, and at most 16,384 blocks of 16 by 16 pixels. Explains both of macOS's questions before they appear. Says so when macOS refuses or the user stops sharing from the menu bar. Apollo's own windows are left out, except what Skydive has to see.
-- [ ] **109. `pilot/data` — The call to Skydive** `[M]`
+- [x] **109. `pilot/data` — The call to Skydive** `[M]`
   Sends the screen and the microphone, and matches the time of each picture to Skydive's commands.
 - [ ] **110. `pilot` — Ink over the screen** `[M]`
   Above every app, and clicks go through it.
