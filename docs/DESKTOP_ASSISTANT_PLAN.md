@@ -469,9 +469,9 @@ Test with the fake voice as much as you like. It costs nothing.
   Sign-in status, voice, quiet time and **Open in Live**. No headset button.
 - [ ] **89. `dev` — Live scenes on the Mac** `[T]` `[M]`
   `apollo-dev live run` plays the scenes that apply in the VM too, from the same list. It adds three for the Mac, in which the fake voice's recording must be silent: a call that starts muted, a mute right after the start, and another microphone while muted.
-- [ ] **90. `screen/data` — A picture of the screen for Hermes** `[M]`
+- [x] **90. `screen/data` — A picture of the screen for Hermes** `[M]`
   With **Hermes can see my screen** on, by the same rules as on Android: only while it works on your question, and never Apollo itself.
-- [ ] **91. `plugin` — Tell Hermes it is a computer** `[U]` `[M]`
+- [x] **91. `plugin` — Tell Hermes it is a computer** `[U]` `[M]`
   The screen tool's name and text fit phones, tablets and computers, and the app says which one it runs on. This is done and proven on Android. Once Tasks 84 and 90 are in, ask about the Mac's screen in a chat and in a Live call.
 - [ ] **91a. `live` — A call in the menu bar** `[M]`
   The menu bar icon shows a running call or Pilot and can end it, as Android's notification does. Also when Pip isn't there.
