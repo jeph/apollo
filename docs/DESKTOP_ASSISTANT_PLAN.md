@@ -334,7 +334,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. From now on this check runs for every change to Pip.
 - [x] **49. `desktop/domain` — What floats over other apps** `[U]`
   Ports for a floating window, the displays, power saving, reduced motion and the locked screen, in words that fit Mac and Windows. A window has a clickable shape, a position, whether it may take the focus, and whether it is left out of screen pictures.
-- [ ] **49a. `desktop/data` — Several windows from one app** `[M]`
+- [x] **49a. `desktop/data` — Several windows from one app** `[M]`
   Dart opens and closes further windows of the running app, in words that fit Windows. Typing always lands in the window that has the keyboard, VoiceOver reads the right one, and Apollo's own window behaves as before while the assistant is off. A check fails when Flutter's private switch is gone. Start from Task 17's code.
 - [ ] **49b. `app` — Which of Apollo's windows is open** `[U]` `[A]` `[M]`
   Dart knows for each window whether it is open and has the focus, instead of taking it from the whole app's state. Replies are read only where they are seen, recordings stop, and nothing freezes or loses typed text while another window is open. This replaces what Task 60 did for one window. Shared places: `chat_visibility`, `notice_host`, `voice_button`, `voice_memo`, `video_preview`, `inbox_screen` and `app.dart`. Nothing changes on a phone.
@@ -509,6 +509,7 @@ Against the fake Skydive, until Task 115.
   Task 26 on the finished code. The assistant is hidden there and chat works as before.
 - [ ] **122. `docs` — What Windows still needs** `[D]`
   One list in `DESKTOP.md`: each port without a Windows side, what to use, and what has never been tried. Transparent windows come first. A reviewer checks it against the code.
+  For Task 49a's windows: the runner sends `focus` on `apollo/windows` before Flutter itself reports the new focus, or the cursor doesn't come back to where it was.
 - [ ] **123. `pilot` — The finished Pilot with the real Skydive** `[Q]`
   On the Mac and on the Android emulator, because Android's code has moved too. Compare Android with Task 20a. The plan isn't done without this.
 - [ ] **124. `live` — Live with the real voice** `[Q]`

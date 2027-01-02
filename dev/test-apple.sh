@@ -9,6 +9,7 @@ xcodebuild test -quiet -workspace macos/Runner.xcworkspace -scheme dev \
   -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath build/macos-tests \
   -clonedSourcePackagesDirPath build/macos/SourcePackages \
   -parallel-testing-enabled NO
+bash ../dev/check-flutter-windows.sh build/macos-tests/Build/Products/Debug-dev/FlutterMacOS.framework
 
 flutter build ios --config-only --simulator --debug --flavor dev --no-pub
 (

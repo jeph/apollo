@@ -28,6 +28,8 @@
 		A60000000000000000000003 /* WindowPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000001 /* WindowPresence.swift */; };
 		A60000000000000000000005 /* WindowPresenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000004 /* WindowPresenceTests.swift */; };
 		A60000000000000000000007 /* MainWindowEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000006 /* MainWindowEngine.swift */; };
+		A49A00000000000000000002 /* AppViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49A00000000000000000001 /* AppViews.swift */; };
+		A49A00000000000000000004 /* FlutterWindowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49A00000000000000000003 /* FlutterWindowSupport.swift */; };
 		A55000000000000000000014 /* VoiceWaveform.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55000000000000000000004 /* VoiceWaveform.swift */; };
 		D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55449E0359241519B591582 /* MacUpdates.swift */; };
 		77407B1578E6426D85924581 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B3952473ED5D4003BBF52B8D /* Sparkle */; };
@@ -68,6 +70,8 @@
 		A60000000000000000000001 /* WindowPresence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowPresence.swift; sourceTree = "<group>"; };
 		A60000000000000000000004 /* WindowPresenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/WindowPresenceTests.swift; sourceTree = "<group>"; };
 		A60000000000000000000006 /* MainWindowEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowEngine.swift; sourceTree = "<group>"; };
+		A49A00000000000000000001 /* AppViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViews.swift; sourceTree = "<group>"; };
+		A49A00000000000000000003 /* FlutterWindowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlutterWindowSupport.swift; sourceTree = "<group>"; };
 		A44000000000000000000007 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A55000000000000000000004 /* VoiceWaveform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VoiceWaveform.swift; path = ../ios/Runner/Voice/VoiceWaveform.swift; sourceTree = SOURCE_ROOT; };
 		A55449E0359241519B591582 /* MacUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUpdates.swift; sourceTree = "<group>"; };
@@ -166,6 +170,8 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				A44000000000000000000003 /* PasteShortcut.swift */,
 				A60000000000000000000006 /* MainWindowEngine.swift */,
+				A49A00000000000000000001 /* AppViews.swift */,
+				A49A00000000000000000003 /* FlutterWindowSupport.swift */,
 				A60000000000000000000001 /* WindowPresence.swift */,
 				A55000000000000000000004 /* VoiceWaveform.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
@@ -347,6 +353,8 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				A44000000000000000000002 /* PasteShortcut.swift in Sources */,
 				A60000000000000000000007 /* MainWindowEngine.swift in Sources */,
+				A49A00000000000000000002 /* AppViews.swift in Sources */,
+				A49A00000000000000000004 /* FlutterWindowSupport.swift in Sources */,
 				A60000000000000000000002 /* WindowPresence.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */,

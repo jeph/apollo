@@ -50,6 +50,8 @@ import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/presentation/copy_logs_button.dart';
+import 'package:apollo/desktop/data/app_window_views.dart';
+import 'package:apollo/desktop/presentation/app_windows.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/data/rpc_call_starter.dart';
@@ -494,6 +496,35 @@ Future<void> main() async {
     );
   }
 
+  final windows = isDesktop && parts != null
+      ? (AppWindowViews(
+          const MethodChannel('apollo/windows'),
+          find: PlatformDispatcher.instance.view,
+        )..start())
+      : null;
+  final app = ApolloApp(
+    config: config,
+    appearanceController: appearanceController,
+    windowBuilder: isDesktop ? desktopTitleBar(window) : null,
+    pairingController: pairingController,
+    chatController: chatController,
+    sharedContentReceiver: sharedContentReceiver,
+    push: isDesktop
+        ? null
+        : _startPush(
+            gateway: pairingController.currentGateway,
+            client: gatewayClient,
+            chat: chatService,
+            connections: gatewayConnectionService,
+            preferences: preferences,
+            sha256: sha256,
+          ),
+    bubbles: bubbles,
+    assistant: assistant,
+    assistantController: assistantController,
+    updates: updates,
+  );
+
   runApp(
     AttachmentScope(
       files: files,
@@ -534,28 +565,13 @@ Future<void> main() async {
                 '${Platform.operatingSystemVersion}',
             child: AgentNameScope(
               notifier: agent,
-              child: ApolloApp(
-                config: config,
-                appearanceController: appearanceController,
-                windowBuilder: isDesktop ? desktopTitleBar(window) : null,
-                pairingController: pairingController,
-                chatController: chatController,
-                sharedContentReceiver: sharedContentReceiver,
-                push: isDesktop
-                    ? null
-                    : _startPush(
-                        gateway: pairingController.currentGateway,
-                        client: gatewayClient,
-                        chat: chatService,
-                        connections: gatewayConnectionService,
-                        preferences: preferences,
-                        sha256: sha256,
-                      ),
-                bubbles: bubbles,
-                assistant: assistant,
-                assistantController: assistantController,
-                updates: updates,
-              ),
+              child: windows == null
+                  ? app
+                  : AppWindows(
+                      open: windows.open,
+                      content: const {},
+                      child: app,
+                    ),
             ),
           ),
         ),

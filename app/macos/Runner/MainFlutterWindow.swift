@@ -37,7 +37,9 @@ class MainFlutterWindow: NSWindow {
     lifecycle = MainWindowLifecycle(window: self, messenger: engine.binaryMessenger)
     engine.lifecycle = lifecycle
     isExcludedFromWindowsMenu = true
-    let flutterViewController = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
+    let flutterViewController = MainViewController(engine: engine, nibName: nil, bundle: nil)
+    let views = AppViews(engine: engine)
+    flutterViewController.views = views
     contentViewController = flutterViewController
     contentMinSize = NSSize(width: 420, height: 480)
     let visible = screen?.visibleFrame.size ?? frame.size
