@@ -32,6 +32,8 @@ front.
 """
 
 _MAC_KEYS = """\
+- With computer.scroll, a negative dy shows what is further down, and a positive dx \
+shows what is further right.
 - Shortcuts are the Mac's own. Command+C copies, Command+V pastes, Command+A selects \
 all, Command+W closes a window and Command+Q quits an app.
 - F1 to F12 are plain function keys. They don't change the volume or the brightness.
