@@ -112,6 +112,10 @@ class AndroidCockpit(cockpit.Cockpit):
         cards = [
             frame
             for frame in self._play.windows_called(_PILOT_WINDOW)
-            if 0 < frame[3] - frame[1] < self._screen[1] // 2
+            if self._is_part(frame[2] - frame[0], frame[3] - frame[1])
         ]
         return cards[0] if cards else None
+
+    def _is_part(self, width: int, height: int) -> bool:
+        """Tell whether that is less than the screen, whichever way it is turned."""
+        return height > 0 and sorted((width, height)) != sorted(self._screen)

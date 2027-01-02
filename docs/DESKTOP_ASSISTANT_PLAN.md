@@ -494,7 +494,7 @@ Each task moves code with its tests. Android keeps its behaviour.
   The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done. Fix a second one the same way: sideways scrolling goes the wrong way round today. A positive `dx` shows what is further right and a negative `dy` what is further down, on every platform.
 - [ ] **95a. `pilot` — Android's first picture waits for the sheet** `[A]`
   Send Skydive nothing until Apollo's own sheet has left the screen, as on the Mac. Don't wait for ever. Real sessions asked to close a sheet that was already gone.
-- [ ] **95b. `pilot` — A question cut off means no on Android** `[A]`
+- [x] **95b. `pilot` — A question cut off means no on Android** `[A]`
   If a confirmation doesn't fit on the screen, its countdown ends in a no, as on the Mac. Questions that fit stay as they are.
 - [x] **96. `pilot` — Tools and limits** `[K]` `[A]`
   `open_app`, `open_link` and `read_screen`, and what Skydive may not touch.

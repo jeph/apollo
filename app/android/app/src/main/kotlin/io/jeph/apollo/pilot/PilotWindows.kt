@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
-import android.view.View.MeasureSpec
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import io.jeph.apollo.R
@@ -31,19 +30,23 @@ internal class PilotWindows(private val context: Context, private val windows: W
         if (windows.tryToAdd(view, place)) ink = view
     }
 
-    /** At the [edge] of the [free] area if it fits in there. Returns false if Android refuses. */
-    fun showCard(view: View, edge: Int, free: ScreenArea): Boolean {
+    /**
+     * At the [edge] of the [free] area if it fits in there. Returns what the user can read of it,
+     * which is nothing if Android refuses.
+     */
+    fun showCard(card: ConfirmCard, edge: Int, free: ScreenArea): QuestionView {
         val place = layout(LayoutParams.WRAP_CONTENT, edge)
         val display = windows.maximumWindowMetrics.bounds
         place.width = free.width.coerceAtMost((MAX_OVERLAY_WIDTH_DP * density).toInt())
-        view.measure(
-            MeasureSpec.makeMeasureSpec(place.width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        )
-        val area = free.takeIf { view.measuredHeight <= it.height }
-            ?: windows.safeArea().toScreenArea()
+        val whole = card.measure(place.width)
+        val area = free.takeIf { whole <= it.height } ?: windows.safeArea().toScreenArea()
+        val view = if (whole <= area.height) {
+            QuestionView.WHOLE
+        } else {
+            card.shorten(place.width, area.height)
+        }
         place.y = if (edge == Gravity.TOP) area.top - display.top else display.bottom - area.bottom
-        return showControl(view, place)
+        return if (showControl(card.view, place)) view else QuestionView.NOTHING
     }
 
     fun remove(control: View) {

@@ -90,12 +90,11 @@ internal class PilotOverlay(
 
     override suspend fun confirm(confirm: SkydiveCommand.Confirm, at: PicturePoint): Boolean {
         val answer = CompletableDeferred<Boolean>().also { answer = it }
-        val card = ConfirmCard(themed, confirm.what) { answer.complete(it) }
+        val card = ConfirmCard(themed, confirm) { answer.complete(it) }
         val edge = if (picture.isInLowerHalf(at)) Gravity.TOP else Gravity.BOTTOM
-        if (!windows.showCard(card.view, edge, bar.clearArea)) return false
+        val view = windows.showCard(card, edge, bar.clearArea)
         return try {
-            // It could be cut off on a small screen with a large font, which nothing notices yet.
-            awaitConsent(confirm.ms, QuestionView.WHOLE, answer, card::say)
+            awaitConsent(confirm.ms, view, answer, card::say)
         } finally {
             this.answer = null
             windows.remove(card.view)

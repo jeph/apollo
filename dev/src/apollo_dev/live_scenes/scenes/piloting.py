@@ -302,6 +302,21 @@ def _cancelling(play: shared_stage.SharedStage) -> None:
     pilot.see_clicks("second")
 
 
+@domain.scene(
+    "pilot-confirm-too-long",
+    "A question that doesn't fit says so, and no answer means no",
+    "It offers only Cancel",
+    not_on_mac="mac-pilot-confirm-too-long asks it there.",
+)
+def _asking_too_much(play: stage.Stage) -> None:
+    pilot = play.pilot().open_page()
+    pilot.ask_first(20, action="send " + "a very long message " * 120)
+    play.shoot("asked")
+    pilot.see_no_question()
+    pilot.see_results(("confirm", "skipped review_cancelled"))
+    pilot.see_clicks()
+
+
 @domain.shared_scene(
     "pilot-confirm-withdrawn", "The card goes without a tap when Skydive cancels it"
 )
@@ -510,6 +525,8 @@ def _touching_mid_batch(play: shared_stage.SharedStage) -> None:
     first = orders.move(pilot.spot("first"))
     pilot.start(orders.order(first, orders.CLICK, orders.sleep(9000), orders.CLICK))
     pilot.wait_for_report("click")
+    # The system tells Pilot a little later than the page that the click is done.
+    play.pause(1)
     play.touch(pilot.point("second"))
     pilot.see_results(
         cockpit.MOVED,
@@ -578,6 +595,7 @@ CHAPTER = domain.Chapter(
         _confirming_in_time,
         _confirming_now,
         _cancelling,
+        _asking_too_much,
         _withdrawing,
         _using_tools,
         _leaving,
