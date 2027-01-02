@@ -133,13 +133,16 @@ AssistantParts _macParts(
   );
   final displays = MacDisplays(const MethodChannel('apollo/displays'));
   final sheet = DesktopSheet(windows: windows, displays: displays);
+  final computer = MacComputerState(
+    const MethodChannel('apollo/computer-state'),
+  );
   final pip = DesktopPip(
     windows: windows,
     displays: displays,
     bubble: bubble,
     sheet: sheet,
     place: PipPlaceStore(preferences),
-    computer: MacComputerState(const MethodChannel('apollo/computer-state')),
+    computer: computer,
     shaders: DrawingShaders(compile: compileOnSecondEngine),
     agentName: agentName,
   );
@@ -166,6 +169,7 @@ AssistantParts _macParts(
       sheet: sheet,
       pip: pip,
       callSide: callSide,
+      computer: computer,
       microphone: device,
       microphoneSettings: macMicrophoneSettings,
       screen: const DesktopScreen(MethodChannel('apollo/screenshots')),

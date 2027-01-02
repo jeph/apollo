@@ -1,6 +1,7 @@
 package io.jeph.apollo.assistant
 
-private const val MAX_EDGE = 1568
+/** In pixels. */
+const val MAX_EDGE = 1568
 
 data class PictureSize(val width: Int, val height: Int)
 

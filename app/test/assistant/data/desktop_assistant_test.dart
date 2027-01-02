@@ -25,6 +25,7 @@ void main() {
     late List<Uri> opened;
     late bool opens;
     late FakeFloatingWindows windows;
+    late FakeComputer computer;
     late DesktopAssistant assistant;
 
     void answerScreen(Future<Object?> Function(MethodCall call) answer) =>
@@ -39,6 +40,7 @@ void main() {
       opened = [];
       opens = true;
       windows = FakeFloatingWindows();
+      computer = FakeComputer();
       final displays = FakeDisplays();
       final sheet = DesktopSheet(windows: windows, displays: displays);
       final pip = DesktopPip(
@@ -47,7 +49,7 @@ void main() {
         bubble: MemoryAssistantBubbleRepository(),
         sheet: sheet,
         place: PipPlaceStore(SharedPreferencesAsync()),
-        computer: FakeComputer(),
+        computer: computer,
         shaders: DrawingShaders(),
         agentName: () => 'Hermes',
       );
@@ -61,6 +63,7 @@ void main() {
           seat: pip.seat,
           tell: sheet.tell,
         ),
+        computer: computer,
         microphone: DesktopMicrophone(system.createRecorder),
         microphoneSettings: macMicrophoneSettings,
         openApp: () async {},
@@ -78,7 +81,7 @@ void main() {
       final displays = <Object?>[];
       answerScreen((call) async {
         if (call.method == 'take') {
-          displays.add(call.arguments);
+          displays.add((call.arguments as Map)['display']);
           windows.opened.single.clickOutside();
         }
         return call.method == 'take'
@@ -99,10 +102,10 @@ void main() {
       expect(windows.opened.single.isClosed, isFalse);
     });
 
-    test('should not show Hermes the screen yet', () async {
-      answerScreen((_) async => true);
+    test('should tell whether it may see the screen', () async {
+      answerScreen((call) async => call.method == 'isAllowed');
 
-      expect((await assistant.requestScreenAccess()).screenAccess, isFalse);
+      expect((await assistant.state()).screenAccess, isTrue);
     });
 
     test('should take no picture once the sheet is closed', () async {
@@ -114,6 +117,68 @@ void main() {
         throwsA(ScreenCaptureFailure.closed),
       );
     });
+
+    test('should keep a picture to itself if the sheet closes '
+        'meanwhile', () async {
+      answerScreen((_) async {
+        await assistant.close();
+        return {
+          'image': Uint8List.fromList([1]),
+          'frontApp': null,
+        };
+      });
+      await assistant.openSheet();
+
+      await expectLater(
+        assistant.capture(),
+        throwsA(ScreenCaptureFailure.closed),
+      );
+    });
+
+    for (final (name, isLocked, isScreenOff) in [
+      ('locked', true, false),
+      ('off or saved', false, true),
+    ]) {
+      final state = (
+        savesPower: false,
+        reducesMotion: false,
+        isLocked: isLocked,
+        isScreenOff: isScreenOff,
+      );
+
+      test('should take no picture while the screen is $name', () async {
+        final calls = <String>[];
+        answerScreen((call) async {
+          calls.add(call.method);
+          return null;
+        });
+        await assistant.openSheet();
+        computer.change(state);
+
+        await expectLater(
+          assistant.capture(),
+          throwsA(ScreenCaptureFailure.closed),
+        );
+        expect(calls, isEmpty);
+      });
+
+      test('should keep a picture to itself if the screen is $name '
+          'meanwhile', () async {
+        answerScreen((_) async {
+          computer.change(state);
+          return {
+            'image': Uint8List.fromList([1]),
+            'frontApp': null,
+          };
+        });
+        await assistant.openSheet();
+
+        await expectLater(
+          assistant.capture(),
+          throwsA(ScreenCaptureFailure.closed),
+        );
+      });
+    }
 
     test('should say that the user does not allow pictures', () async {
       answerScreen((_) => throw PlatformException(code: 'denied'));

@@ -99,7 +99,7 @@ final class AssistantController({
     _bridge = DeviceBridge(
       requests: _chat.deviceRequests,
       control: androidControl,
-      capture: _platform.capture,
+      capture: _capture,
       currentTask: () => _deviceTask,
       screenAccess: () =>
           (isWanted: _mayShowScreen, isAllowed: _hasScreenAccess),
@@ -832,6 +832,16 @@ final class AssistantController({
         ScreenCaptureFailure.closed ||
         ScreenCaptureFailure.failed => 'Couldn’t take a screenshot. Try again.',
       });
+    }
+  }
+
+  /// The user can take the access away without the system telling.
+  Future<ScreenCapture> _capture() async {
+    try {
+      return await _platform.capture();
+    } on ScreenCaptureFailure catch (reason) {
+      if (reason == ScreenCaptureFailure.denied) _hasScreenAccess = false;
+      rethrow;
     }
   }
 

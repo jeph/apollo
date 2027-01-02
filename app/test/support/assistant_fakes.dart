@@ -37,6 +37,7 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
   Completer<ScreenCapture>? pendingCapture;
   int settingsOpenings = 0;
   int screenAccessRequests = 0;
+  int stateReads = 0;
   int microphoneRequests = 0;
   MicrophonePermission microphoneRefusal = MicrophonePermission.denied;
   void Function()? onMicrophoneRequest;
@@ -69,6 +70,7 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
 
   @override
   Future<AssistantState> state() async {
+    stateReads++;
     _throwFailure();
     return currentState;
   }

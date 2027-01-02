@@ -2398,6 +2398,16 @@ void main() {
       expect(platform.captures, 0);
     });
 
+    test('should offer access again once it was taken away', () async {
+      platform.captureFailure = ScreenCaptureFailure.denied;
+      await ask('What is this?');
+      await look('look-1');
+
+      await failToLook();
+
+      expect(assistant.offersScreenAccess, isTrue);
+    });
+
     test('should wait for access when Android cannot tell', () async {
       platform.failure = AssistantFailure.failed;
       await open();

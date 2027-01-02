@@ -20,6 +20,10 @@ final class PipWindow({
   Future<FloatingWindow>? _opening;
   FloatingWindow? _window;
   Future<void> _closing = Future.value();
+  String? _display;
+
+  /// Null while he isn't shown.
+  String? get display => _window == null ? null : _display;
 
   /// Shows him at [center], unless [close] comes first. Throws a
   /// [FloatingWindowFailure].
@@ -67,6 +71,7 @@ final class PipWindow({
 
   /// Without a layout there is no window yet.
   void _follow(DisplayPlace center) {
+    _display = center.display;
     final display = _layout?.find(center.display);
     if (display == null) return;
     _pip.spot = (

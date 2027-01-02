@@ -20,11 +20,15 @@ extension SCContentFilter {
       exceptingWindows: content.windows.filter { windows.contains($0.windowID) })
   }
 
-  /// With every pixel of the display, and without the mouse.
-  func picture() async throws -> CGImage {
+  /// With every pixel of the display unless an edge would be longer than that, and without the
+  /// mouse.
+  func picture(longestEdge: Int = .max) async throws -> CGImage {
     let settings = SCStreamConfiguration()
-    settings.width = Int(contentRect.width * CGFloat(pointPixelScale))
-    settings.height = Int(contentRect.height * CGFloat(pointPixelScale))
+    let pixels = contentRect.size.applying(
+      CGAffineTransform(scaleX: CGFloat(pointPixelScale), y: CGFloat(pointPixelScale)))
+    let scale = min(1, CGFloat(longestEdge) / max(pixels.width, pixels.height))
+    settings.width = Int(pixels.width * scale)
+    settings.height = Int(pixels.height * scale)
     settings.showsCursor = false
     return try await SCScreenshotManager.captureImage(contentFilter: self, configuration: settings)
   }

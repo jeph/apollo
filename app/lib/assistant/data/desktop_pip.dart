@@ -80,6 +80,9 @@ final class DesktopPip({
   /// Dropped on the X, but the call hasn't ended yet.
   bool _isHangingUp = false;
 
+  /// The one he is on, or null while he isn't out.
+  String? get display => _isOut ? window.display : null;
+
   /// Nothing of him is there before he is first turned on.
   void turn({required bool on}) {
     _isOn = on;

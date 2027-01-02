@@ -108,6 +108,20 @@ void main() {
       expect(clickable, resting);
     });
 
+    testWidgets('should notice what was allowed in the settings meanwhile', (
+      tester,
+    ) async {
+      await open(tester);
+      final binding = tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      final reads = platform.stateReads;
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+
+      expect(platform.stateReads, reads + 1);
+    });
+
     group('on a computer', () {
       final computers = TargetPlatformVariant.only(TargetPlatform.macOS);
       final composer = find.byKey(const ValueKey('chat-composer-input'));

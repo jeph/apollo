@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
@@ -8,6 +10,7 @@ import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
 import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:apollo/shared/window_cover.dart';
 import 'package:flutter/foundation.dart';
@@ -32,7 +35,9 @@ class const AssistantWindow({
   State<AssistantWindow> createState() => _AssistantWindowState();
 }
 
-class _AssistantWindowState() extends State<AssistantWindow> {
+class _AssistantWindowState()
+    extends State<AssistantWindow>
+    with WidgetsBindingObserver, WindowStateObserver {
   late final WindowCover _cover = WindowCover()..addListener(_reportClickable);
   late final _pages = _Pages(_cover);
   Rect _sheet = Rect.zero;
@@ -41,6 +46,12 @@ class _AssistantWindowState() extends State<AssistantWindow> {
   void _follow(Rect sheet) {
     _sheet = sheet;
     _reportClickable();
+  }
+
+  /// The user may come back from the system's settings.
+  @override
+  void didChangeWindowState(AppLifecycleState state) {
+    if (state == .resumed) unawaited(widget.controller.checkScreenAccess());
   }
 
   @override

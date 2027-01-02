@@ -91,7 +91,7 @@ class MainFlutterWindow: NSWindow {
     screenShare = ScreenShare(
       messenger: messenger, windows: FloatingWindows(messenger: messenger, views: views))
     screenReader = ScreenReader(messenger: messenger)
-    screenshots = Screenshots(messenger: messenger)
+    screenshots = Screenshots(messenger: messenger, defaults: .standard)
     shaderCompiler = ShaderCompiler(messenger: messenger)
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     answerPaste(through: messenger)

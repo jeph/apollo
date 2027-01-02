@@ -4,6 +4,7 @@ import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_system.dart';
+import 'package:apollo/desktop/domain/computer_state.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
 import 'package:flutter/services.dart';
 
@@ -47,6 +48,7 @@ final class const DesktopAssistant(
   required final DesktopSheet sheet,
   required final DesktopPip pip,
   required final DesktopCallSide callSide,
+  required final ComputerStateSource _computer,
   required final DesktopMicrophone _microphone,
   required final DesktopScreen _screen,
   required final Uri _microphoneSettings,
@@ -66,8 +68,7 @@ final class const DesktopAssistant(
   @override
   Future<AssistantState> state() async => (
     selected: true,
-    // So that Hermes can't look yet. The user's own screenshots don't need it.
-    screenAccess: false,
+    screenAccess: await _attempt(_screen.isAllowed),
     microphone: await _attempt(_microphone.isAllowed),
   );
 
@@ -140,12 +141,26 @@ final class const DesktopAssistant(
   }
 
   @override
-  Future<ScreenCapture> capture() async => switch (sheet.place.value) {
-    final place? when sheet.isOpen => await sheet.keepDuring(
-      () => _screen.capture(place.center.display),
-    ),
-    _ => throw ScreenCaptureFailure.closed,
-  };
+  Future<ScreenCapture> capture() async {
+    final display = await _seenDisplay();
+    final picture = await sheet.keepDuring(() => _screen.capture(display));
+    await _seenDisplay();
+    return picture;
+  }
+
+  /// The one with the assistant, as long as the user can see it.
+  Future<String> _seenDisplay() async {
+    final (:isLocked, :isScreenOff, reducesMotion: _, savesPower: _) =
+        await _computer.state();
+    final display = _display;
+    if (isLocked || isScreenOff || display == null) {
+      throw ScreenCaptureFailure.closed;
+    }
+    return display;
+  }
+
+  String? get _display =>
+      sheet.isOpen ? sheet.place.value?.center.display : pip.display;
 
   Future<void> _openSettings(Uri page) async {
     final isOpen = await _attempt(() => _launch(page));

@@ -100,6 +100,19 @@ void main() {
       ]);
     });
 
+    test('should offer the screen beside a visible window of Apollo', () async {
+      final screens = <String?>[];
+      ChatVisibility(
+          (visible) => screens.add(visible.screenConversationId),
+          hasWindows: true,
+        )
+        ..primary('main', foreground: true)
+        ..assistant(null, open: false, screen: 'trip');
+      await pumpEventQueue();
+
+      expect(screens, ['trip']);
+    });
+
     test('should withdraw the screen when it is no longer offered', () async {
       visibility.assistant('trip', open: true, screen: 'trip');
       await pumpEventQueue();

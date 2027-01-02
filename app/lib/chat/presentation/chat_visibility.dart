@@ -110,10 +110,9 @@ final class ChatVisibility(
       for (final row in _rows.values)
         if (surfaces.contains(row.surface) && !open.contains(row.id)) row.id,
     };
-    // Without the sheet, a visible Apollo is itself what the screen shows.
-    final screen = _assistantOpen || !_foreground || _isScreenInUse
-        ? _screen
-        : null;
+    // Without the sheet, a phone that shows Apollo shows nothing else.
+    final showsOnlyApollo = _foreground && !_assistantOpen && !_hasWindows;
+    final screen = showsOnlyApollo && !_isScreenInUse ? null : _screen;
     final canControl = screen != null && _canControlAndroid;
     final next = (screen: screen, canControl: canControl, telling: _telling);
     if (_sent == next &&
