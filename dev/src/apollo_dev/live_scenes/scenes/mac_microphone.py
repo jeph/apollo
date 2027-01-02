@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from apollo_dev.live_scenes import app_preferences, domain, lines, mac_stage
 
-_SLOW_ANSWER_SECONDS = 25
+# Leave time to click Mute without letting the offer expire.
+_SLOW_ANSWER_SECONDS = 15
 _LISTENS_SECONDS = 6
 # What was said just before is still on its way, and macOS switches devices slowly.
 _SETTLES_SECONDS = 2.0
