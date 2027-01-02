@@ -69,7 +69,7 @@ def _quiet_message(play: mac_stage.MacStage) -> None:
     play.page.forget()
     play.touch(message.center)
     play.shoot("message")
-    play.wait_until("that the page gets the click", lambda: bool(play.page.reports()))
+    play.pilot().wait_for_report("down")
     play.see_in_front("Safari")
     play.pause(_MESSAGE_GONE_SECONDS)
     play.must_not_see(_QUIET_END)
