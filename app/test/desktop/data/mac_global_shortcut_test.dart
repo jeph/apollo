@@ -28,6 +28,7 @@ void main() {
     test('should be claimed with the key code of the Mac', () async {
       final keys = KeyCombination(
         key: PhysicalKeyboardKey.space.usbHidUsage,
+        name: 'Space',
         alt: true,
         shift: true,
       );
@@ -51,6 +52,7 @@ void main() {
     test('should be refused for a key that a Mac does not have', () async {
       final keys = KeyCombination(
         key: PhysicalKeyboardKey.printScreen.usbHidUsage,
+        name: 'Print Screen',
         meta: true,
       );
 
@@ -69,7 +71,12 @@ void main() {
     );
 
     test('should be there again after a restart', () async {
-      const keys = KeyCombination(key: 0x0007002c, control: true, meta: true);
+      const keys = KeyCombination(
+        key: 0x0007001c,
+        name: 'Z',
+        control: true,
+        meta: true,
+      );
       final repository = SharedPreferencesShortcut(SharedPreferencesAsync());
       expect(await repository.load(), isNull);
 
@@ -77,5 +84,19 @@ void main() {
 
       expect(await repository.load(), keys);
     });
+
+    test(
+      'should start with the usual one when it is stored in another way',
+      () async {
+        final preferences = SharedPreferencesAsync();
+        await preferences.setStringList('apollo.assistant.shortcut', [
+          'alt',
+          'shift',
+          '458796',
+        ]);
+
+        expect(await SharedPreferencesShortcut(preferences).load(), isNull);
+      },
+    );
   });
 }

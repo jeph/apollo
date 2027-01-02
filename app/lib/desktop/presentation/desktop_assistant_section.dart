@@ -6,12 +6,14 @@ import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
 import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
 import 'package:apollo/desktop/domain/login_item.dart';
-import 'package:flutter/foundation.dart';
+import 'package:apollo/desktop/presentation/assistant_shortcut.dart';
+import 'package:apollo/desktop/presentation/shortcut_keys.dart';
+import 'package:apollo/desktop/presentation/shortcut_row.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef DesktopAssistantPorts = ({
   AssistantSwitchController assistant,
-  ValueListenable<bool> isShortcutRefused,
+  AssistantShortcut shortcut,
   LoginItem loginItem,
 });
 
@@ -83,11 +85,15 @@ class _DesktopAssistantSectionState() extends State<DesktopAssistantSection> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       widget.ports.assistant,
-      widget.ports.isShortcutRefused,
+      widget.ports.shortcut,
     ]),
     builder: (context, _) => ApolloGroupedCard(
       rows: [
         _assistantRow(),
+        ShortcutRow(
+          shortcut: widget.ports.shortcut,
+          systemName: widget.system.name,
+        ),
         if (_loginItem case final state?) _loginItemRow(state),
       ],
     ),
@@ -96,12 +102,10 @@ class _DesktopAssistantSectionState() extends State<DesktopAssistantSection> {
   Widget _assistantRow() => ApolloSettingRow(
     icon: Icons.chat_bubble_outline_rounded,
     title: 'Assistant',
-    description: '${widget.system.gesture} to ask ${context.agentName}',
-    error: _failedToSwitch
-        ? _saveFailure
-        : widget.ports.isShortcutRefused.value
-        ? '${widget.system.name} or another app already uses this shortcut.'
-        : null,
+    description:
+        'Press ${describeKeys(widget.ports.shortcut.keys)} to ask '
+        '${context.agentName}',
+    error: _failedToSwitch ? _saveFailure : null,
     onTap: _toggleAssistant,
     trailing: ApolloSwitch(
       value: widget.ports.assistant.isOn,

@@ -35,7 +35,7 @@ void main() {
       final displays = FakeDisplays();
       final sheet = DesktopSheet(windows: windows, displays: displays);
       assistant = DesktopAssistant(
-        macSystem,
+        () => macSystem('⇧⌥Space'),
         sheet: sheet,
         pip: DesktopPip(
           windows: windows,

@@ -6,10 +6,11 @@ import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
 import 'package:flutter/services.dart';
 
-const AssistantSystem macSystem = (
+/// [shortcut] is the one that opens the assistant.
+AssistantSystem macSystem(String shortcut) => (
   name: 'macOS',
   device: 'Mac',
-  gesture: 'Press ⇧⌥Space',
+  gesture: 'Press $shortcut',
   hasDefaultAssistant: false,
   pointing: 'clicks',
   microphoneHelp:
@@ -41,7 +42,7 @@ final Uri macScreenSettings = Uri.parse(
 );
 
 final class const DesktopAssistant(
-  @override final AssistantSystem system, {
+  final AssistantSystem Function() _system, {
   required final DesktopSheet sheet,
   required final DesktopPip pip,
   required final DesktopMicrophone _microphone,
@@ -51,6 +52,9 @@ final class const DesktopAssistant(
   required final Future<bool> Function(Uri uri) _launch,
   required final Future<void> Function() _openApp,
 }) implements AssistantPlatform {
+  @override
+  AssistantSystem get system => _system();
+
   @override
   BubbleHandover? get handover => null;
 

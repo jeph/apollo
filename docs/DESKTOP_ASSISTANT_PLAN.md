@@ -424,7 +424,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   He thinks, waves and opens what waits, and **Keep the bubble** works, by the rules Android has. Android's `BubbleMemory` moves to shared Kotlin, and the Mac uses it instead of the first version in Dart from Task 53.
 - [x] **75. `assistant` — Assistant settings** `[M]` `[A]`
   Everything that applies on a computer: Pip's hats, sleep and birthday, chats and the bubble. Android's page stays as it is.
-- [ ] **76. `assistant` — Choose the shortcut** `[M]`
+- [x] **76. `assistant` — Choose the shortcut** `[M]`
   Record another shortcut, refuse one that can't work, and go back to the first.
 
 ## Phase 8 — Live on the desktop

@@ -108,7 +108,7 @@ void main() {
     ) async {
       useWindowSize(const Size(400, 2400));
       platform
-        ..system = macSystem
+        ..system = macSystem('⇧⌥Space')
         ..currentState = needing(screenAccess: false);
       await pump(tester, hasAndroidControl: false);
       await tester.pumpAndSettle();
@@ -132,7 +132,7 @@ void main() {
     ) async {
       useWindowSize(const Size(400, 2400));
       platform
-        ..system = macSystem
+        ..system = macSystem('⇧⌥Space')
         ..failure = AssistantFailure.failed;
       await pump(tester, hasAndroidControl: false);
       await tester.pumpAndSettle();
@@ -152,7 +152,7 @@ void main() {
     ) async {
       useWindowSize(const Size(400, 2400));
       platform
-        ..system = macSystem
+        ..system = macSystem('⇧⌥Space')
         ..failure = AssistantFailure.failed;
       await pump(tester, hasAndroidControl: false);
       await tester.pumpAndSettle();
@@ -160,7 +160,7 @@ void main() {
       await tester.tap(find.text('Live'));
       await tester.pumpAndSettle();
 
-      expect(find.text('${macSystem.gesture} to talk'), findsOneWidget);
+      expect(find.text('Press ⇧⌥Space to talk'), findsOneWidget);
       expect(find.textContaining('default assistant'), findsNothing);
     });
 
@@ -1155,7 +1155,7 @@ void main() {
         await pump(
           tester,
           assistant: (
-            platform: FakeAssistantPlatform()..system = macSystem,
+            platform: FakeAssistantPlatform()..system = macSystem('⇧⌥Space'),
             preferences: MemoryAssistantPreferencesRepository(),
             bubble: MemoryAssistantBubbleRepository(),
             autoDismiss: await memoryAutoDismiss(),

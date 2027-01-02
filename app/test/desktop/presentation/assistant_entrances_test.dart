@@ -5,24 +5,27 @@ import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
 import 'package:apollo/desktop/domain/global_shortcut.dart';
 import 'package:apollo/desktop/domain/status_icon.dart';
 import 'package:apollo/desktop/presentation/assistant_entrances.dart';
+import 'package:apollo/desktop/presentation/assistant_shortcut.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
-const _keys = KeyCombination(key: 44, alt: true, shift: true);
+import '../../support/shortcut_fakes.dart';
+
+const _keys = KeyCombination(key: 44, name: 'Space', alt: true, shift: true);
 
 void main() {
   late _StatusIcon icon;
-  late _Shortcut shortcut;
+  late FakeGlobalShortcut shortcut;
+  late AssistantShortcut chosen;
   late List<String> calls;
-  late AssistantEntrances entrances;
 
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     icon = _StatusIcon();
-    shortcut = _Shortcut();
+    shortcut = FakeGlobalShortcut();
     calls = [];
   });
 
@@ -30,11 +33,15 @@ void main() {
     final assistant = await AssistantSwitchController.load(
       SharedPreferencesAssistantSwitch(SharedPreferencesAsync()),
     );
-    entrances = AssistantEntrances(
+    chosen = AssistantShortcut(
+      system: shortcut,
+      repository: MemoryShortcutRepository(),
+      usual: _keys,
+    );
+    AssistantEntrances(
       assistant: assistant,
       icon: icon,
-      shortcut: shortcut,
-      keys: _keys,
+      shortcut: chosen,
       openAssistant: () async => calls.add('open assistant'),
       toggleAssistant: () async => calls.add('toggle assistant'),
       openApp: () async => calls.add('open app'),
@@ -110,15 +117,15 @@ void main() {
     });
 
     test('should say so when it is refused, until turned off', () async {
-      shortcut.isFree = false;
+      shortcut.taken.add(_keys);
       final assistant = await start();
 
       await assistant.turn(on: true);
       await pumpEventQueue();
-      expect(entrances.isShortcutRefused.value, isTrue);
+      expect(chosen.isRefused, isTrue);
 
       await assistant.turn(on: false);
-      expect(entrances.isShortcutRefused.value, isFalse);
+      expect(chosen.isRefused, isFalse);
     });
   });
 }
@@ -135,22 +142,4 @@ final class _StatusIcon() implements StatusIcon {
 
   @override
   Future<void> hide() async => isShown = false;
-}
-
-final class _Shortcut() implements GlobalShortcut {
-  final pressed = StreamController<void>.broadcast(sync: true);
-  bool isFree = true;
-  KeyCombination? claimed;
-
-  @override
-  Stream<void> get presses => pressed.stream;
-
-  @override
-  Future<bool> claim(KeyCombination keys) async {
-    claimed = isFree ? keys : null;
-    return isFree;
-  }
-
-  @override
-  Future<void> release() async => claimed = null;
 }

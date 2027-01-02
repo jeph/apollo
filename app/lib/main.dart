@@ -60,7 +60,6 @@ import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/presentation/copy_logs_button.dart';
 import 'package:apollo/desktop/data/app_window_views.dart';
-import 'package:apollo/desktop/data/shared_preferences_shortcut.dart';
 import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/presentation/app_windows.dart';
 import 'package:apollo/desktop/presentation/assistant_entrances.dart';
@@ -528,13 +527,11 @@ Future<void> main() async {
       void followSwitch() => desktop.pip.turn(on: assistantSwitch.isOn);
       assistantSwitch.addListener(followSwitch);
       followSwitch();
-      final entrances = AssistantEntrances(
+      await desktop.shortcut.load();
+      AssistantEntrances(
         assistant: assistantSwitch,
         icon: desktop.statusIcon,
         shortcut: desktop.shortcut,
-        keys:
-            await SharedPreferencesShortcut(preferences).load() ??
-            desktop.usualShortcut,
         openAssistant: assistantController.openSheet,
         toggleAssistant: desktop.sheet.toggle,
         openApp: openWindow,
@@ -544,7 +541,7 @@ Future<void> main() async {
       );
       desktopAssistant = (
         assistant: assistantSwitch,
-        isShortcutRefused: entrances.isShortcutRefused,
+        shortcut: desktop.shortcut,
         loginItem: desktop.loginItem,
       );
     }

@@ -363,7 +363,7 @@ void main() {
     });
 
     test('should lead to where a Mac lets Apollo see the screen', () async {
-      platform.system = macSystem;
+      platform.system = macSystem('⇧⌥Space');
       await tapPilot();
       await hear(const CallEnded(ScreenNotShared()));
       final notice = assistant.liveNotice;

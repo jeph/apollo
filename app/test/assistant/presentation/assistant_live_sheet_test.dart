@@ -347,7 +347,7 @@ void main() {
   group('On a Mac', () {
     setUp(() async {
       await start(callKinds: const [CallKind.live]);
-      platform.system = macSystem;
+      platform.system = macSystem('⇧⌥Space');
     });
 
     testWidgets('should offer Live alone', (tester) async {
@@ -482,7 +482,7 @@ void main() {
 
     for (final (system, isExplained) in [
       (androidSystem, findsNothing),
-      (macSystem, findsOneWidget),
+      (macSystem('⇧⌥Space'), findsOneWidget),
     ]) {
       testWidgets('should prepare for the questions of ${system.name}', (
         tester,

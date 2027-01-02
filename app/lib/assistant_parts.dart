@@ -13,9 +13,12 @@ import 'package:apollo/desktop/data/mac_floating_windows.dart';
 import 'package:apollo/desktop/data/mac_global_shortcut.dart';
 import 'package:apollo/desktop/data/method_channel_login_item.dart';
 import 'package:apollo/desktop/data/method_channel_status_icon.dart';
+import 'package:apollo/desktop/data/shared_preferences_shortcut.dart';
 import 'package:apollo/desktop/domain/global_shortcut.dart';
 import 'package:apollo/desktop/domain/login_item.dart';
 import 'package:apollo/desktop/domain/status_icon.dart';
+import 'package:apollo/desktop/presentation/assistant_shortcut.dart';
+import 'package:apollo/desktop/presentation/shortcut_keys.dart';
 import 'package:apollo/live/data/android_headset_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/desktop_live_microphone.dart';
@@ -59,8 +62,7 @@ typedef DesktopEntrances = ({
   DesktopSheet sheet,
   DesktopPip pip,
   StatusIcon statusIcon,
-  GlobalShortcut shortcut,
-  KeyCombination usualShortcut,
+  AssistantShortcut shortcut,
   LoginItem loginItem,
 });
 
@@ -86,6 +88,7 @@ AssistantParts? assistantParts({
     pausePlayback: pausePlayback,
   ),
   TargetPlatform.macOS when isDebugBuild && isDesktopAskedFor => _macParts(
+    preferences,
     microphone,
     bubble,
     agentName: agentName,
@@ -111,6 +114,7 @@ Future<void> _muteOnMac(bool isMuted) =>
     const MethodChannel('apollo/live-mute').invokeMethod<void>('set', isMuted);
 
 AssistantParts _macParts(
+  SharedPreferencesAsync preferences,
   Microphone microphone,
   AssistantBubbleRepository bubble, {
   required String Function() agentName,
@@ -133,9 +137,19 @@ AssistantParts _macParts(
     shaders: DrawingShaders(compile: compileOnSecondEngine),
     agentName: agentName,
   );
+  final shortcut = AssistantShortcut(
+    system: MacGlobalShortcut(const MethodChannel('apollo/shortcut')),
+    repository: SharedPreferencesShortcut(preferences),
+    usual: KeyCombination(
+      key: PhysicalKeyboardKey.space.usbHidUsage,
+      name: 'Space',
+      alt: true,
+      shift: true,
+    ),
+  );
   return (
     platform: DesktopAssistant(
-      macSystem,
+      () => macSystem(describeKeys(shortcut.keys)),
       sheet: sheet,
       pip: pip,
       microphone: device,
@@ -175,12 +189,7 @@ AssistantParts _macParts(
         const MethodChannel('apollo/status-icon'),
         appName: appName,
       ),
-      shortcut: MacGlobalShortcut(const MethodChannel('apollo/shortcut')),
-      usualShortcut: KeyCombination(
-        key: PhysicalKeyboardKey.space.usbHidUsage,
-        alt: true,
-        shift: true,
-      ),
+      shortcut: shortcut,
       loginItem: const MethodChannelLoginItem(
         MethodChannel('apollo/login-item'),
       ),
