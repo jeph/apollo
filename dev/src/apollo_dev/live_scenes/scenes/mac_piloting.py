@@ -321,7 +321,7 @@ def _scrolling_back(play: mac_stage.MacStage) -> None:
     pilot = play.pilot().open_page()
     pilot.start(
         orders.order(
-            orders.move(pilot.spot("second", 1.2)), orders.CLICK, orders.scroll(-there)
+            orders.move(pilot.spot("field")), orders.CLICK, orders.scroll(-there)
         ),
         orders.CUE,
         orders.order(orders.scroll(there // 2)),
