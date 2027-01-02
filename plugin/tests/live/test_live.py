@@ -8,6 +8,7 @@ import pytest
 from apollo_plugin.live import call_context, domain, earlier_chat, rpc_adapter
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import jsonrpc_adapter, message_codec
+from apollo_plugin.shared import device_platform
 
 _LARGE_OFFER = "v=0\r\n" + "a=candidate:1 1 udp 1 192.0.2.7 9 typ host\r\n" * 1000
 _LARGE_ANSWER = "v=0\r\n" + "a=candidate:2 1 udp 1 192.0.2.8 9 typ host\r\n" * 1000
@@ -252,7 +253,7 @@ class TestStartingPilot:
         assert pilot.offers == [
             domain.PilotOffer(
                 sdp=_LARGE_OFFER,
-                platform=domain.PilotPlatform.MACOS,
+                platform=device_platform.DevicePlatform.MACOS,
                 width=720,
                 height=1600,
                 language="pt-PT",
@@ -284,7 +285,7 @@ class TestStartingPilot:
         assert pilot.offers == [
             domain.PilotOffer(
                 sdp="v=0",
-                platform=domain.PilotPlatform.ANDROID,
+                platform=device_platform.DevicePlatform.ANDROID,
                 width=720,
                 height=1600,
                 language="pt-PT",
@@ -311,13 +312,13 @@ class TestStartingPilot:
     @pytest.mark.parametrize(
         ("name", "expected"),
         [
-            ("android", domain.PilotPlatform.ANDROID),
-            ("macos", domain.PilotPlatform.MACOS),
-            ("windows", domain.PilotPlatform.WINDOWS),
+            ("android", device_platform.DevicePlatform.ANDROID),
+            ("macos", device_platform.DevicePlatform.MACOS),
+            ("windows", device_platform.DevicePlatform.WINDOWS),
         ],
     )
     def test_should_know_which_platform_the_device_runs(
-        self, name: str, expected: domain.PilotPlatform
+        self, name: str, expected: device_platform.DevicePlatform
     ) -> None:
         pilot = _Pilot(domain.Call(call_id="call-1", answer_sdp="v=0"))
 

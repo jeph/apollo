@@ -51,6 +51,7 @@ from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import rpc_adapter as screen_rpc
 from apollo_plugin.shared import session_requests
+from apollo_plugin.shared.device_platform import DevicePlatform as _Platform
 from apollo_plugin.storage import sqlalchemy_db
 
 if TYPE_CHECKING:
@@ -791,10 +792,17 @@ class TestScreenOverNoise:
         ("offer", "passed_on"),
         [
             (
-                {"can_show_screen": True, "can_control_android": True},
-                (True, True, False, ()),
+                {"screen_platform": "android", "can_control_android": True},
+                (_Platform.ANDROID, True, False, ()),
             ),
-            ({"can_show_screen": True}, (True, False, False, ())),
+            (
+                {"screen_platform": "macos"},
+                (_Platform.MACOS, False, False, ()),
+            ),
+            (
+                {"screen_platform": "windows"},
+                (_Platform.WINDOWS, False, False, ()),
+            ),
             (
                 {
                     "from_live": True,
@@ -804,7 +812,7 @@ class TestScreenOverNoise:
                     ],
                 },
                 (
-                    False,
+                    None,
                     False,
                     True,
                     (
@@ -815,15 +823,17 @@ class TestScreenOverNoise:
                     ),
                 ),
             ),
-            ({}, (False, False, False, ())),
+            ({}, (None, False, False, ())),
         ],
-        ids=["screen and control", "screen only", "from Live", "nothing"],
+        ids=["screen and control", "Mac", "Windows PC", "from Live", "nothing"],
     )
     async def test_should_pass_on_what_the_device_says_with_a_message(
         self,
         harness: _RpcHarness,
         offer: dict[str, object],
-        passed_on: tuple[bool, bool, bool, tuple[live_context.SpokenTurn, ...]],
+        passed_on: tuple[
+            _Platform | None, bool, bool, tuple[live_context.SpokenTurn, ...]
+        ],
     ) -> None:
         async with asyncio.timeout(5):
             device, _ = await _connect_client(harness, device_id="phone-a")
@@ -839,7 +849,7 @@ class TestScreenOverNoise:
             )
             [message] = harness.dispatcher.dispatched
             assert (
-                message.can_show_screen,
+                message.screen_platform,
                 message.can_control_android,
                 message.from_live,
                 message.call_context,

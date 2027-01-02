@@ -1966,7 +1966,7 @@ void main() {
           stepId: 'look',
           kind: ActivityStepKind.tool,
           status: ActivityStepStatus.completed,
-          toolName: 'mobile_look_at_screen',
+          toolName: 'look_at_screen',
           result: '{"error": "Its screen access is turned off."}',
         ),
       ),
@@ -2434,7 +2434,7 @@ void main() {
             stepId: 'look',
             kind: ActivityStepKind.tool,
             status: ActivityStepStatus.running,
-            toolName: 'mobile_look_at_screen',
+            toolName: 'look_at_screen',
           ),
         ),
       );

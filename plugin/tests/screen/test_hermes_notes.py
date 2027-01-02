@@ -9,7 +9,7 @@ from apollo_plugin.screen import hermes_notes, notes
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-_SCREEN_NOTE = notes.AVAILABLE
+_SCREEN_NOTE = notes.ANDROID_AVAILABLE
 _LEFT_NOTE = notes.UNAVAILABLE
 _CONTROL_NOTE = notes.CONTROL_AVAILABLE
 _CONTROL_OFF_NOTE = notes.CONTROL_OFF
@@ -49,7 +49,10 @@ class TestScreenNotes:
         ("history", "access", "note"),
         [
             pytest.param(
-                [_PLAIN], notes.Access.SCREEN, _SCREEN_NOTE, id="nothing to screen"
+                [_PLAIN],
+                notes.Access.ANDROID_SCREEN,
+                _SCREEN_NOTE,
+                id="nothing to screen",
             ),
             pytest.param(
                 [_PLAIN], notes.Access.CONTROL, _CONTROL_NOTE, id="nothing to control"
@@ -68,7 +71,7 @@ class TestScreenNotes:
             ),
             pytest.param(
                 [_noted(_CONTROL_NOTE), _REPLY],
-                notes.Access.SCREEN,
+                notes.Access.ANDROID_SCREEN,
                 _CONTROL_OFF_NOTE,
                 id="control to screen",
             ),
@@ -86,9 +89,27 @@ class TestScreenNotes:
             ),
             pytest.param(
                 [_noted(_CONTROL_NOTE), _noted(_CONTROL_LEFT_NOTE)],
-                notes.Access.SCREEN,
+                notes.Access.ANDROID_SCREEN,
                 _SCREEN_NOTE,
                 id="back without control",
+            ),
+            pytest.param(
+                [_noted(_SCREEN_NOTE), _REPLY],
+                notes.Access.MAC_SCREEN,
+                notes.MAC_AVAILABLE,
+                id="phone to Mac",
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _REPLY],
+                notes.Access.WINDOWS_SCREEN,
+                notes.WINDOWS_AVAILABLE,
+                id="controlled phone to Windows PC",
+            ),
+            pytest.param(
+                [_noted(_CONTROL_NOTE), _noted(notes.MAC_AVAILABLE)],
+                notes.Access.ANDROID_SCREEN,
+                _SCREEN_NOTE,
+                id="Mac back to phone",
             ),
         ],
     )
@@ -102,7 +123,9 @@ class TestScreenNotes:
         [
             pytest.param([_PLAIN], notes.Access.NONE, id="never in the assistant"),
             pytest.param(
-                [_noted(_SCREEN_NOTE), _REPLY], notes.Access.SCREEN, id="still screen"
+                [_noted(_SCREEN_NOTE), _REPLY],
+                notes.Access.ANDROID_SCREEN,
+                id="still screen",
             ),
             pytest.param(
                 [_noted(_CONTROL_NOTE), _REPLY, _PLAIN],
@@ -111,7 +134,7 @@ class TestScreenNotes:
             ),
             pytest.param(
                 [_noted(_CONTROL_NOTE), _noted(_CONTROL_OFF_NOTE), _REPLY],
-                notes.Access.SCREEN,
+                notes.Access.ANDROID_SCREEN,
                 id="control still off",
             ),
             pytest.param(
@@ -134,7 +157,7 @@ class TestScreenNotes:
     def test_should_go_by_the_last_note_in_a_message(self) -> None:
         merged = _noted(f"{_CONTROL_NOTE}\n\nThanks\n\n{_CONTROL_OFF_NOTE}")
 
-        assert _note([merged], notes.Access.SCREEN) is None
+        assert _note([merged], notes.Access.ANDROID_SCREEN) is None
 
     def test_should_find_the_note_in_a_message_with_a_picture(self) -> None:
         with_picture = {
@@ -146,7 +169,7 @@ class TestScreenNotes:
             ],
         }
 
-        assert _note([with_picture, _REPLY], notes.Access.SCREEN) is None
+        assert _note([with_picture, _REPLY], notes.Access.ANDROID_SCREEN) is None
 
     def test_should_ignore_a_note_that_hermes_only_quotes(self) -> None:
         quoted = {"role": "assistant", "content": _CONTROL_NOTE}
@@ -155,7 +178,7 @@ class TestScreenNotes:
 
     def test_should_name_every_mobile_tool_when_control_starts(self) -> None:
         for name in (
-            "mobile_look_at_screen",
+            "look_at_screen",
             "mobile_open_app",
             "mobile_tap",
             "mobile_type",

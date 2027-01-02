@@ -17,7 +17,7 @@ from apollo_plugin.noise import domain as noise_domain
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import jpeg as screen_jpeg
-from apollo_plugin.shared import schema, validation
+from apollo_plugin.shared import device_platform, schema, validation
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -95,7 +95,7 @@ class WireSpeaker(enum.StrEnum):
     VOICE = "voice"
 
 
-class WirePilotPlatform(enum.StrEnum):
+class WireDevicePlatform(enum.StrEnum):
     ANDROID = "android"
     MACOS = "macos"
     WINDOWS = "windows"
@@ -359,7 +359,9 @@ class SendParams(ApolloWireModel):
     data: _OmitNone[bytes] = pydantic.Field(
         default=None, max_length=media.CHUNK_BYTES, repr=False
     )
-    can_show_screen: _OmitFalse = False
+    screen_platform: _OmitNone[WireDevicePlatform] = pydantic.Field(
+        default=None, strict=False
+    )
     can_control_android: _OmitFalse = False
     from_live: _OmitFalse = False
     was_typed: _OmitFalse = False
@@ -665,7 +667,7 @@ class StartPilotParams(ApolloWireModel):
     offer_sdp: str = pydantic.Field(
         min_length=1, max_length=live_domain.MAX_SDP_LENGTH, repr=False
     )
-    platform: WirePilotPlatform = pydantic.Field(strict=False)
+    platform: WireDevicePlatform = pydantic.Field(strict=False)
     width: _PictureLength
     height: _PictureLength
     language: str = pydantic.Field(max_length=live_domain.MAX_LOCALITY_LENGTH)
@@ -955,7 +957,11 @@ def send_params_to_domain(
             )
             for item, payload in zip(params.attachments, files, strict=True)
         ),
-        can_show_screen=params.can_show_screen,
+        screen_platform=(
+            None
+            if params.screen_platform is None
+            else device_platform.DevicePlatform(params.screen_platform)
+        ),
         can_control_android=params.can_control_android,
         from_live=params.from_live,
         was_typed=params.was_typed,
@@ -1133,7 +1139,7 @@ def start_pilot_params_to_domain(
 ) -> rpc_domain.StartPilotRequest:
     return rpc_domain.StartPilotRequest(
         offer_sdp=params.offer_sdp,
-        platform=live_domain.PilotPlatform(params.platform),
+        platform=device_platform.DevicePlatform(params.platform),
         width=params.width,
         height=params.height,
         language=params.language,

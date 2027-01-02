@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from apollo_plugin.android_control import tool_result as android_result
 from apollo_plugin.screen import tool_result
+from apollo_plugin.shared import device_platform
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -14,7 +15,9 @@ if TYPE_CHECKING:
 
 class Access(enum.Enum):
     NONE = enum.auto()
-    SCREEN = enum.auto()
+    ANDROID_SCREEN = enum.auto()
+    MAC_SCREEN = enum.auto()
+    WINDOWS_SCREEN = enum.auto()
     CONTROL = enum.auto()
 
 
@@ -26,18 +29,28 @@ _WHEN_ACCESS_ENDS = (
     "Access ends when the user closes the chat overlay, locks the device or opens the "
     "full Apollo app. Calls can fail when this happens."
 )
-AVAILABLE = (
-    f"[Apollo: The user is chatting from a mobile device and {tool_result.TOOL_NAME} "
-    f"is available. {_IF_ABOUT_THE_SCREEN} call it right away without asking "
-    f"permission. {_WHEN_ACCESS_ENDS}]"
-)
+
+
+def _available(device: str, *, hint: str = "") -> str:
+    return (
+        f"[Apollo: The user is chatting from {device} and {tool_result.TOOL_NAME} is "
+        f"available. {_IF_ABOUT_THE_SCREEN} call it right away without asking "
+        f"permission. {hint}{_WHEN_ACCESS_ENDS}]"
+    )
+
+
+_ANDROID = "an Android phone or tablet"
+_NO_CONTROL = "You can only look: the mobile_ tools don't work there. "
+ANDROID_AVAILABLE = _available(_ANDROID)
+MAC_AVAILABLE = _available("a Mac", hint=_NO_CONTROL)
+WINDOWS_AVAILABLE = _available("a Windows PC", hint=_NO_CONTROL)
 UNAVAILABLE = (
     f"[Apollo: Screen access has ended, so {tool_result.TOOL_NAME} is not expected to "
     "work anymore.]"
 )
 CONTROL_AVAILABLE = (
-    "[Apollo: The user is chatting from a mobile device and mobile control is "
-    f"available. You can use {tool_result.TOOL_NAME}, "
+    f"[Apollo: The user is chatting from {_ANDROID} and mobile control is available. "
+    f"You can use {tool_result.TOOL_NAME}, "
     f"{', '.join(android_result.MobileTool)}. {_IF_ABOUT_THE_SCREEN} look at the "
     "screen right away without asking permission. Act on their mobile device only when "
     "they ask for something to be done there. Do everything else in your own workspace "
@@ -45,16 +58,18 @@ CONTROL_AVAILABLE = (
     f"{_WHEN_ACCESS_ENDS}]"
 )
 CONTROL_OFF = (
-    "[Apollo: Mobile control is no longer available, so the other mobile_ tools are "
+    "[Apollo: Mobile control is no longer available, so the mobile_ tools are "
     f"not expected to work anymore. {tool_result.TOOL_NAME} still is.]"
 )
 CONTROL_LEFT = (
-    "[Apollo: Mobile control and screen access have ended, so the mobile_ tools are "
-    "not expected to work anymore.]"
+    "[Apollo: Mobile control and screen access have ended, so the mobile_ tools and "
+    f"{tool_result.TOOL_NAME} are not expected to work anymore.]"
 )
 _ANNOUNCED = {
-    AVAILABLE: Access.SCREEN,
-    CONTROL_OFF: Access.SCREEN,
+    ANDROID_AVAILABLE: Access.ANDROID_SCREEN,
+    MAC_AVAILABLE: Access.MAC_SCREEN,
+    WINDOWS_AVAILABLE: Access.WINDOWS_SCREEN,
+    CONTROL_OFF: Access.ANDROID_SCREEN,
     CONTROL_AVAILABLE: Access.CONTROL,
     UNAVAILABLE: Access.NONE,
     CONTROL_LEFT: Access.NONE,
@@ -63,10 +78,18 @@ ALL = tuple(_ANNOUNCED)
 _REMEMBERED_MESSAGES = 256
 
 
-def offered(*, can_show_screen: bool, can_control_android: bool) -> Access:
-    if not can_show_screen:
-        return Access.NONE
-    return Access.CONTROL if can_control_android else Access.SCREEN
+def offered(
+    *, platform: device_platform.DevicePlatform | None, can_control_android: bool
+) -> Access:
+    match platform:
+        case None:
+            return Access.NONE
+        case device_platform.DevicePlatform.ANDROID:
+            return Access.CONTROL if can_control_android else Access.ANDROID_SCREEN
+        case device_platform.DevicePlatform.MACOS:
+            return Access.MAC_SCREEN
+        case device_platform.DevicePlatform.WINDOWS:
+            return Access.WINDOWS_SCREEN
 
 
 def next_note(newest_first: Iterable[str], access: Access) -> str | None:
@@ -76,11 +99,17 @@ def next_note(newest_first: Iterable[str], access: Access) -> str | None:
 def _change_note(known: Access, access: Access) -> str | None:
     if access is known:
         return None
-    if access is Access.CONTROL:
-        return CONTROL_AVAILABLE
-    if access is Access.SCREEN:
-        return CONTROL_OFF if known is Access.CONTROL else AVAILABLE
-    return CONTROL_LEFT if known is Access.CONTROL else UNAVAILABLE
+    match access:
+        case Access.NONE:
+            return CONTROL_LEFT if known is Access.CONTROL else UNAVAILABLE
+        case Access.ANDROID_SCREEN:
+            return CONTROL_OFF if known is Access.CONTROL else ANDROID_AVAILABLE
+        case Access.MAC_SCREEN:
+            return MAC_AVAILABLE
+        case Access.WINDOWS_SCREEN:
+            return WINDOWS_AVAILABLE
+        case Access.CONTROL:
+            return CONTROL_AVAILABLE
 
 
 def _last_announced(newest_first: Iterable[str]) -> Access:

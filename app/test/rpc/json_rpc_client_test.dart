@@ -19,13 +19,13 @@ import 'package:apollo/noise/domain/noise_constants.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
-import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
+import 'package:apollo/shared/device_platform.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
@@ -1186,7 +1186,7 @@ void main() {
           'client_message_id': 'post',
           'text': 'caption',
           'inbox_card_id': 7,
-          'can_show_screen': true,
+          'screen_platform': 'android',
           'can_control_android': true,
           'attachments': [
             {
@@ -1912,9 +1912,9 @@ void main() {
     });
 
     for (final (platform, name) in [
-      (PilotPlatform.android, 'android'),
-      (PilotPlatform.macos, 'macos'),
-      (PilotPlatform.windows, 'windows'),
+      (DevicePlatform.android, 'android'),
+      (DevicePlatform.macos, 'macos'),
+      (DevicePlatform.windows, 'windows'),
     ]) {
       test('should start Pilot for $name with the picture and chat', () async {
         final requests = <Object?>[];

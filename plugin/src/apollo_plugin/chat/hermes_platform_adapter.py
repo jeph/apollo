@@ -247,7 +247,7 @@ class _ApolloAdapterCore:
         self._screen_offers.remember(
             message.client_message_id,
             screen_notes.offered(
-                can_show_screen=message.can_show_screen,
+                platform=message.screen_platform,
                 can_control_android=message.can_control_android,
             ),
         )

@@ -1905,12 +1905,12 @@ final class SendParams {
     this.attachments,
     this.callContext,
     this.canControlAndroid,
-    this.canShowScreen,
     required this.clientMessageId,
     required this.conversationId,
     this.data,
     this.fromLive,
     this.inboxCardId,
+    this.screenPlatform,
     this.spokenLines,
     required this.text,
     this.wasTyped,
@@ -1919,12 +1919,12 @@ final class SendParams {
   final List<UploadWire>? attachments;
   final List<SpokenTurnWire>? callContext;
   final bool? canControlAndroid;
-  final bool? canShowScreen;
   final String clientMessageId;
   final String conversationId;
   final Uint8List? data;
   final bool? fromLive;
   final int? inboxCardId;
+  final WireDevicePlatform? screenPlatform;
   final List<SpokenLineWire>? spokenLines;
   final String text;
   final bool? wasTyped;
@@ -1946,9 +1946,6 @@ final class SendParams {
       canControlAndroid: json['can_control_android'] == null
           ? null
           : json['can_control_android'] as bool,
-      canShowScreen: json['can_show_screen'] == null
-          ? null
-          : json['can_show_screen'] as bool,
       clientMessageId: json['client_message_id'] as String,
       conversationId: json['conversation_id'] as String,
       data: json['data'] == null ? null : json['data'] as Uint8List,
@@ -1956,6 +1953,9 @@ final class SendParams {
       inboxCardId: json['inbox_card_id'] == null
           ? null
           : json['inbox_card_id'] as int,
+      screenPlatform: json['screen_platform'] == null
+          ? null
+          : WireDevicePlatform.fromJson(json['screen_platform']),
       spokenLines: json['spoken_lines'] == null
           ? null
           : [
@@ -1977,12 +1977,12 @@ final class SendParams {
           ?.map((item) => item.toJson())
           .toList(growable: false),
     if (canControlAndroid == true) 'can_control_android': canControlAndroid,
-    if (canShowScreen == true) 'can_show_screen': canShowScreen,
     'client_message_id': clientMessageId,
     'conversation_id': conversationId,
     if (data != null) 'data': data,
     if (fromLive == true) 'from_live': fromLive,
     if (inboxCardId != null) 'inbox_card_id': inboxCardId,
+    if (screenPlatform != null) 'screen_platform': screenPlatform?.toJson(),
     if (spokenLines?.isNotEmpty ?? false)
       'spoken_lines': spokenLines
           ?.map((item) => item.toJson())
@@ -2334,7 +2334,7 @@ final class StartPilotParams {
   final int height;
   final String language;
   final String offerSdp;
-  final WirePilotPlatform platform;
+  final WireDevicePlatform platform;
   final String? timeZone;
   final int width;
 
@@ -2360,7 +2360,7 @@ final class StartPilotParams {
       height: json['height'] as int,
       language: json['language'] as String,
       offerSdp: json['offer_sdp'] as String,
-      platform: WirePilotPlatform.fromJson(json['platform']),
+      platform: WireDevicePlatform.fromJson(json['platform']),
       timeZone: json['time_zone'] == null ? null : json['time_zone'] as String,
       width: json['width'] as int,
     );
@@ -2942,6 +2942,22 @@ enum WireConversationAction {
   };
 }
 
+enum WireDevicePlatform {
+  ANDROID('android'),
+  MACOS('macos'),
+  WINDOWS('windows');
+
+  const WireDevicePlatform(this.value);
+  final String value;
+  String toJson() => value;
+  factory WireDevicePlatform.fromJson(Object? json) => switch (json) {
+    'android' => WireDevicePlatform.ANDROID,
+    'macos' => WireDevicePlatform.MACOS,
+    'windows' => WireDevicePlatform.WINDOWS,
+    _ => throw const FormatException('Invalid WireDevicePlatform'),
+  };
+}
+
 enum WireMessageRole {
   USER('user'),
   ASSISTANT('assistant');
@@ -2953,22 +2969,6 @@ enum WireMessageRole {
     'user' => WireMessageRole.USER,
     'assistant' => WireMessageRole.ASSISTANT,
     _ => throw const FormatException('Invalid WireMessageRole'),
-  };
-}
-
-enum WirePilotPlatform {
-  ANDROID('android'),
-  MACOS('macos'),
-  WINDOWS('windows');
-
-  const WirePilotPlatform(this.value);
-  final String value;
-  String toJson() => value;
-  factory WirePilotPlatform.fromJson(Object? json) => switch (json) {
-    'android' => WirePilotPlatform.ANDROID,
-    'macos' => WirePilotPlatform.MACOS,
-    'windows' => WirePilotPlatform.WINDOWS,
-    _ => throw const FormatException('Invalid WirePilotPlatform'),
   };
 }
 

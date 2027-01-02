@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from apollo_plugin.shared import tool_result
 
-TOOL_NAME = "mobile_look_at_screen"
+TOOL_NAME = "look_at_screen"
 _STORED = ("app", "attachment_id", "size_bytes")
 
 

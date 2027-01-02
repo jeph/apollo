@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
     from apollo_plugin.live import call_context as live_context
+    from apollo_plugin.shared import device_platform
 
 MAX_IDENTIFIER_LENGTH = 128
 MAX_MESSAGE_TEXT_BYTES = 512 * 1024
@@ -107,7 +108,7 @@ class InboundChatMessage:
     sender: AuthenticatedSender
     reply_to: inbox_domain.InboxCard | None = None
     attachments: tuple[media.Upload, ...] = ()
-    can_show_screen: bool = False
+    screen_platform: device_platform.DevicePlatform | None = None
     can_control_android: bool = False
     from_live: bool = False
     was_typed: bool = False

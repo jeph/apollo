@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from apollo_plugin.live import call_context as live_context
     from apollo_plugin.live import domain as live_domain
     from apollo_plugin.screen import domain as screen_domain
+    from apollo_plugin.shared import device_platform
 
 _HandlerT = TypeVar("_HandlerT")
 _RequestT = TypeVar("_RequestT")
@@ -123,7 +124,7 @@ class SendRequest:
     text: str
     inbox_card_id: int | None = None
     attachments: tuple[media.Upload, ...] = ()
-    can_show_screen: bool = False
+    screen_platform: device_platform.DevicePlatform | None = None
     can_control_android: bool = False
     from_live: bool = False
     was_typed: bool = False
@@ -398,7 +399,7 @@ class StartLiveResponse:
 @dataclasses.dataclass(frozen=True)
 class StartPilotRequest:
     offer_sdp: str = dataclasses.field(repr=False)
-    platform: live_domain.PilotPlatform
+    platform: device_platform.DevicePlatform
     width: int
     height: int
     language: str

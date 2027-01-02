@@ -113,7 +113,7 @@ ActivityStep? resolveCurrentLiveActivityStep(List<ActivityStep> steps) {
 }
 
 ScreenLook? resolveScreenLook(ActivityStep step) {
-  if (step.toolName != mobileLookAtScreenToolName) return null;
+  if (!lookAtScreenToolNames.contains(step.toolName)) return null;
   final result = _tryDecodeJsonMap(step.result);
   if (step.status == ActivityStepStatus.running) {
     return (status: step.status, app: null, picture: null, error: null);
@@ -159,7 +159,7 @@ AndroidStep? resolveAndroidStep(ActivityStep step) {
 }
 
 bool _usesDevice(ActivityStep step) =>
-    step.toolName == mobileLookAtScreenToolName ||
+    lookAtScreenToolNames.contains(step.toolName) ||
     isAndroidControlTool(step.toolName);
 
 ActivityStepStatus resolveActivityStepStatus(ActivityStep step) =>

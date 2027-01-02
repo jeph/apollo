@@ -29,9 +29,9 @@ class LookArguments(hermes_tool.Arguments):
 SCHEMA = hermes_tool.tool_schema(
     tool_result.TOOL_NAME,
     (
-        "Take a picture of the user's mobile screen. If mobile control is available, "
-        "this also returns a numbered list of the buttons, fields and other elements "
-        "on it, for use with the other mobile_ tools."
+        "Take a picture of the screen of the user's phone, tablet or computer. If "
+        "mobile control is available, this also returns a numbered list of the "
+        "buttons, fields and other elements on it, for use with the mobile_ tools."
     ),
     LookArguments,
 )
@@ -55,7 +55,7 @@ _FAILURES = {
     domain.FailureReason.UNAVAILABLE: (
         "The user's screen is not available right now. Continue without it if you can. "
         "Otherwise ask the user to attach a screenshot, describe what they see, or ask "
-        "again from Apollo's assistant on their mobile device with screen access "
+        "again from Apollo's assistant on the device that shows it, with screen access "
         "turned on."
     ),
     domain.FailureReason.CLOSED: (

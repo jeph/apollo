@@ -2304,11 +2304,6 @@
           "title": "Can Control Android",
           "type": "boolean"
         },
-        "can_show_screen": {
-          "default": false,
-          "title": "Can Show Screen",
-          "type": "boolean"
-        },
         "client_message_id": {
           "title": "Client Message Id",
           "type": "string"
@@ -2349,6 +2344,17 @@
           ],
           "default": null,
           "title": "Inbox Card Id"
+        },
+        "screen_platform": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireDevicePlatform"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "spoken_lines": {
           "items": {
@@ -2773,7 +2779,7 @@
           "type": "string"
         },
         "platform": {
-          "$ref": "#/$defs/WirePilotPlatform"
+          "$ref": "#/$defs/WireDevicePlatform"
         },
         "time_zone": {
           "anyOf": [
@@ -3451,21 +3457,21 @@
       "title": "WireConversationAction",
       "type": "string"
     },
+    "WireDevicePlatform": {
+      "enum": [
+        "android",
+        "macos",
+        "windows"
+      ],
+      "title": "WireDevicePlatform",
+      "type": "string"
+    },
     "WireMessageRole": {
       "enum": [
         "user",
         "assistant"
       ],
       "title": "WireMessageRole",
-      "type": "string"
-    },
-    "WirePilotPlatform": {
-      "enum": [
-        "android",
-        "macos",
-        "windows"
-      ],
-      "title": "WirePilotPlatform",
       "type": "string"
     },
     "WirePromptActionStyle": {

@@ -27,6 +27,7 @@ from apollo_plugin.live import call_context as live_context
 from apollo_plugin.screen import domain as screen_domain
 from apollo_plugin.screen import notes as screen_notes
 from apollo_plugin.shared import session_requests
+from apollo_plugin.shared.device_platform import DevicePlatform as _Platform
 
 if TYPE_CHECKING:
     import pathlib
@@ -432,11 +433,13 @@ class TestHermesPlatformAdapter:
         await adapter.connect()
         adapter.set_message_handler(object())
         sender = chat_domain.AuthenticatedSender("dev-1", "Phone")
-        for message_id, can_show_screen, can_control_android in (
-            ("controlled", True, True),
-            ("phone", True, False),
-            ("desktop", False, False),
-            ("control without a screen", False, True),
+        for message_id, platform, can_control_android in (
+            ("controlled", _Platform.ANDROID, True),
+            ("phone", _Platform.ANDROID, False),
+            ("mac", _Platform.MACOS, False),
+            ("windows", _Platform.WINDOWS, False),
+            ("outside the assistant", None, False),
+            ("control without a screen", None, True),
         ):
             await adapter.dispatch_message(
                 chat_domain.InboundChatMessage(
@@ -444,7 +447,7 @@ class TestHermesPlatformAdapter:
                     message_id,
                     "What is this?",
                     sender,
-                    can_show_screen=can_show_screen,
+                    screen_platform=platform,
                     can_control_android=can_control_android,
                 )
             )
@@ -454,14 +457,18 @@ class TestHermesPlatformAdapter:
             for message_id in (
                 "controlled",
                 "phone",
-                "desktop",
+                "mac",
+                "windows",
+                "outside the assistant",
                 "control without a screen",
                 "unknown",
             )
         } == {
             "controlled": screen_notes.Access.CONTROL,
-            "phone": screen_notes.Access.SCREEN,
-            "desktop": screen_notes.Access.NONE,
+            "phone": screen_notes.Access.ANDROID_SCREEN,
+            "mac": screen_notes.Access.MAC_SCREEN,
+            "windows": screen_notes.Access.WINDOWS_SCREEN,
+            "outside the assistant": screen_notes.Access.NONE,
             "control without a screen": screen_notes.Access.NONE,
             "unknown": None,
         }
@@ -1123,7 +1130,7 @@ def _message(
         text,
         _SENDER,
         from_live=from_live,
-        can_show_screen=has_access,
+        screen_platform=_Platform.ANDROID if has_access else None,
         can_control_android=has_access,
         call_context=spoken,
     )

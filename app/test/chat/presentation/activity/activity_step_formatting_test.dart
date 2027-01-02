@@ -470,7 +470,7 @@ void main() {
       String? error,
       ActivityStepStatus status = ActivityStepStatus.completed,
     }) => _step(
-      toolName: 'mobile_look_at_screen',
+      toolName: 'look_at_screen',
       arguments: '{}',
       status: status,
       result: result,
@@ -527,11 +527,21 @@ void main() {
         );
         expectTitle(step, 'Looked at Chrome');
         expect(resolveScreenLook(step)?.picture, isNull);
-        expect(
-          buildStepCopyPayload(step),
-          'Looked at Chrome\nmobile_look_at_screen',
-        );
+        expect(buildStepCopyPayload(step), 'Looked at Chrome\nlook_at_screen');
       }
+    });
+
+    test('should still know the looks in older chats', () {
+      final step = _step(
+        toolName: 'mobile_look_at_screen',
+        arguments: '{}',
+        result:
+            '{"app": "Chrome", "attachment_id": "$attachmentId", '
+            '"size_bytes": 2048}',
+      );
+
+      expectTitle(step, 'Looked at Chrome');
+      expect(resolveScreenLook(step)?.picture?.id, attachmentId);
     });
 
     test('should name the app when Hermes took no picture', () {
@@ -544,7 +554,7 @@ void main() {
         expectTitle(step, title);
         expect(resolveActivityStepStatus(step), ActivityStepStatus.completed);
         expect(resolveScreenLook(step)?.picture, isNull);
-        expect(buildStepCopyPayload(step), '$title\nmobile_look_at_screen');
+        expect(buildStepCopyPayload(step), '$title\nlook_at_screen');
       }
     });
 
@@ -598,7 +608,7 @@ void main() {
           expect(extractStepError(step), explanation);
           expect(
             buildStepCopyPayload(step),
-            'Couldn’t see your screen\nmobile_look_at_screen · failed\n\n'
+            'Couldn’t see your screen\nlook_at_screen · failed\n\n'
             'Error:\n$explanation',
           );
         }
@@ -621,12 +631,9 @@ void main() {
         '{"app": "Chrome", "attachment_id": 7}',
       ]) {
         final step = look(result: result);
-        expect(formatCompletedStepTitle(step), 'Mobile look at screen');
+        expect(formatCompletedStepTitle(step), 'Look at screen');
         expect(activityStepIcon(step), Icons.build_outlined);
-        expect(
-          buildStepCopyPayload(step),
-          'Mobile look at screen\nmobile_look_at_screen',
-        );
+        expect(buildStepCopyPayload(step), 'Look at screen\nlook_at_screen');
       }
     });
   });

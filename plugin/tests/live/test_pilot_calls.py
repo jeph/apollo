@@ -14,6 +14,7 @@ from apollo_plugin.live import (
     earlier_chat,
     pilot_calls,
 )
+from apollo_plugin.shared import device_platform
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -26,13 +27,16 @@ _MAX_CONTEXT_BYTES = 32_768
 _REFUSED_KEYWORDS = {"enum", "minimum", "maximum", "minLength", "default"}
 _OFFER = domain.PilotOffer(
     sdp=_OFFER_SDP,
-    platform=domain.PilotPlatform.ANDROID,
+    platform=device_platform.DevicePlatform.ANDROID,
     width=720,
     height=1600,
     language="en-US",
     agent_name="Jarvis",
 )
-_COMPUTERS = (domain.PilotPlatform.MACOS, domain.PilotPlatform.WINDOWS)
+_COMPUTERS = (
+    device_platform.DevicePlatform.MACOS,
+    device_platform.DevicePlatform.WINDOWS,
+)
 
 
 class _Exchange:
@@ -158,7 +162,9 @@ class TestTheSession:
         }
 
     def test_should_offer_a_pc_more_keys_than_a_phone(self) -> None:
-        offer = dataclasses.replace(_OFFER, platform=domain.PilotPlatform.WINDOWS)
+        offer = dataclasses.replace(
+            _OFFER, platform=device_platform.DevicePlatform.WINDOWS
+        )
 
         _, phone = _start(_answer())
         _, request = _start(_answer(), offer)
@@ -172,7 +178,9 @@ class TestTheSession:
         }
 
     def test_should_offer_a_mac_the_keys_that_skydive_knows_for_one(self) -> None:
-        offer = dataclasses.replace(_OFFER, platform=domain.PilotPlatform.MACOS)
+        offer = dataclasses.replace(
+            _OFFER, platform=device_platform.DevicePlatform.MACOS
+        )
 
         _, request = _start(_answer(), offer)
 
@@ -195,9 +203,9 @@ class TestTheSession:
 
         assert request["session"]["model"] == "skydive-next"
 
-    @pytest.mark.parametrize("platform", domain.PilotPlatform)
+    @pytest.mark.parametrize("platform", device_platform.DevicePlatform)
     def test_should_offer_tools_that_skydive_accepts(
-        self, platform: domain.PilotPlatform
+        self, platform: device_platform.DevicePlatform
     ) -> None:
         offer = dataclasses.replace(_OFFER, platform=platform)
 
@@ -220,7 +228,7 @@ class TestTheSession:
 
     @pytest.mark.parametrize("platform", _COMPUTERS)
     def test_should_never_speak_of_a_phone_on_a_computer(
-        self, platform: domain.PilotPlatform
+        self, platform: device_platform.DevicePlatform
     ) -> None:
         offer = dataclasses.replace(_OFFER, platform=platform, time_zone="Asia/Tokyo")
 
@@ -241,12 +249,20 @@ class TestTheContext:
     @pytest.mark.parametrize(
         ("platform", "named", "shortcut"),
         [
-            (domain.PilotPlatform.MACOS, "the user's Mac", "Command+C copies"),
-            (domain.PilotPlatform.WINDOWS, "the user's Windows PC", "Win opens Start"),
+            (
+                device_platform.DevicePlatform.MACOS,
+                "the user's Mac",
+                "Command+C copies",
+            ),
+            (
+                device_platform.DevicePlatform.WINDOWS,
+                "the user's Windows PC",
+                "Win opens Start",
+            ),
         ],
     )
     def test_should_explain_the_keys_of_each_computer(
-        self, platform: domain.PilotPlatform, named: str, shortcut: str
+        self, platform: device_platform.DevicePlatform, named: str, shortcut: str
     ) -> None:
         others = {"Command+C copies", "Win opens Start"} - {shortcut}
 
@@ -256,9 +272,9 @@ class TestTheContext:
         assert shortcut in context
         assert not [other for other in others if other in context]
 
-    @pytest.mark.parametrize("platform", domain.PilotPlatform)
+    @pytest.mark.parametrize("platform", device_platform.DevicePlatform)
     def test_should_stay_small_with_the_longest_name(
-        self, platform: domain.PilotPlatform
+        self, platform: device_platform.DevicePlatform
     ) -> None:
         name = "執" * domain.MAX_AGENT_NAME_LENGTH
 

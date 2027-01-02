@@ -297,7 +297,7 @@ class TestRegister:
             for tool in ctx.registered_tools
             if "check_fn" not in tool
         ] == [
-            ("mobile_look_at_screen", "apollo", ("apollo",)),
+            ("look_at_screen", "apollo", ("apollo",)),
             ("mobile_open_app", "apollo", ("apollo",)),
             ("mobile_tap", "apollo", ("apollo",)),
             ("mobile_type", "apollo", ("apollo",)),
@@ -357,7 +357,7 @@ class TestRegister:
 
         reloaded.wire_adapter("apollo", connected_adapter)
         handlers = {tool["name"]: tool["handler"] for tool in reloaded.registered_tools}
-        look = handlers["mobile_look_at_screen"]({})
+        look = handlers["look_at_screen"]({})
         opened = handlers["mobile_open_app"]({"app": "Maps"})
 
         assert looked_at == ["trip"]

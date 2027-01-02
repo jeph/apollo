@@ -1026,7 +1026,7 @@ void main() {
         stepId: 'look',
         kind: ActivityStepKind.tool,
         status: ActivityStepStatus.completed,
-        toolName: 'mobile_look_at_screen',
+        toolName: 'look_at_screen',
         result: jsonEncode({
           'app': 'Chrome',
           'attachment_id': inline.id,

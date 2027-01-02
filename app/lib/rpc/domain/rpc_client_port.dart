@@ -10,9 +10,9 @@ import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/noise/domain/binary_transport_channel.dart';
-import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
+import 'package:apollo/shared/device_platform.dart';
 
 abstract interface class ApolloRpcClient() {
   void setAwaitingReply({required bool awaiting});
@@ -120,7 +120,7 @@ abstract interface class ApolloRpcClient() {
 
   Future<String> startPilot({
     required String offerSdp,
-    required PilotPlatform platform,
+    required DevicePlatform platform,
     required int width,
     required int height,
     required String language,

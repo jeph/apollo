@@ -296,7 +296,7 @@ class TestAndroidControlResults:
         result = _reported(domain.Report(app="Maps"))
 
         assert (result["app"], result["target"]) == ("Maps", None)
-        assert "mobile_look_at_screen" in result["next"]
+        assert "look_at_screen" in result["next"]
 
     @pytest.mark.parametrize(
         ("error", "outcome", "advice"),

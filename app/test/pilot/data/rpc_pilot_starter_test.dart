@@ -1,8 +1,8 @@
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/pilot/data/rpc_pilot_starter.dart';
-import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/rpc/domain/rpc_client_port.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
+import 'package:apollo/shared/device_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeRpcClient extends Fake implements ApolloRpcClient {
@@ -12,7 +12,7 @@ final class _FakeRpcClient extends Fake implements ApolloRpcClient {
   @override
   Future<String> startPilot({
     required String offerSdp,
-    required PilotPlatform platform,
+    required DevicePlatform platform,
     required int width,
     required int height,
     required String language,
@@ -42,7 +42,7 @@ void main() {
 
     Future<String> start({required ApolloRpcClient? client}) => RpcPilotStarter(
       () => client,
-      platform: PilotPlatform.macos,
+      platform: DevicePlatform.macos,
       language: () => 'pt-PT',
       timeZone: () async => 'Europe/Lisbon',
       agentName: () => 'Jarvis',
@@ -54,7 +54,7 @@ void main() {
       expect(client.requests, [
         {
           'offer': 'the offer',
-          'platform': PilotPlatform.macos,
+          'platform': DevicePlatform.macos,
           'width': 720,
           'height': 1600,
           'language': 'pt-PT',

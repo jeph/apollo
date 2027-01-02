@@ -24,7 +24,9 @@ const maxDamagedDownloads = 3;
 const retryTurnCommandText = '/retry';
 const clarifyToolName = 'clarify';
 const approvalToolName = 'approval';
-const mobileLookAtScreenToolName = 'mobile_look_at_screen';
+
+/// Saved chats and older plugins still have the second name.
+const lookAtScreenToolNames = {'look_at_screen', 'mobile_look_at_screen'};
 const mobileOpenAppToolName = 'mobile_open_app';
 const mobileTapToolName = 'mobile_tap';
 const mobileTypeToolName = 'mobile_type';

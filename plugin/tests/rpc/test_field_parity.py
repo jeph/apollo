@@ -21,10 +21,12 @@ from apollo_plugin.relay import domain as relay_domain
 from apollo_plugin.relay import wire_models as relay_wire
 from apollo_plugin.rpc import domain as rpc_domain
 from apollo_plugin.rpc import wire_models
+from apollo_plugin.shared import device_platform
 
 _TYPE_CHECKING_IMPORTS = {
     "chat_domain": chat_domain,
     "dt": dt,
+    "device_platform": device_platform,
     "live_domain": live_domain,
     "media": media,
     "search": chat_search,

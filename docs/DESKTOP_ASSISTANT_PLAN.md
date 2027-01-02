@@ -462,7 +462,7 @@ Test with the fake voice as much as you like. It costs nothing.
 - [ ] **90. `screen/data` — A picture of the screen for Hermes** `[M]`
   With **Hermes can see my screen** on, by the same rules as on Android: only while it works on your question, and never Apollo itself.
 - [ ] **91. `plugin` — Tell Hermes it is a computer** `[U]` `[M]`
-  The screen tool's name and text fit phones, tablets and computers. Ask about the screen in a chat and in a Live call.
+  The screen tool's name and text fit phones, tablets and computers, and the app says which one it runs on. This is done and proven on Android. Once Tasks 84 and 90 are in, ask about the Mac's screen in a chat and in a Live call.
 
 ## Phase 9 — Pilot's logic moves into the shared module
 

@@ -741,7 +741,7 @@ Mockup sheet 11 shows these screens.
 ### Assistant
 
 - Apollo can be the default assistant. It opens in a small sheet over any app, with its open chats in a row above it and a floating bubble of its own. While the bubble is on the screen, the sheet opens where the user left it. Otherwise it starts over with a new chat. The row keeps its chats until the assistant is dropped on the X. The user can also let idle chats leave it after a chosen time, which never takes the bubble away. Apollo hides the bubble only while it is in front. Its voice is [Live](#live).
-- Hermes can look at the screen with the `mobile_look_at_screen` tool only while it works on a question asked in the assistant on that device, with the sheet open or closed. Dropping the bubble on the X only hides it, but it ends what was said in a Live call.
+- Hermes can look at the screen with the `look_at_screen` tool only while it works on a question asked in the assistant on that device, with the sheet open or closed. With each question the app says whether it runs on Android, a Mac or a Windows PC, and Hermes is told. Dropping the bubble on the X only hides it, but it ends what was said in a Live call.
 - See [Apollo as the Android assistant](ANDROID_ASSISTANT.md) for the behaviour, limits and test results.
 
 ### Live
@@ -764,7 +764,7 @@ flowchart LR
 - Hermes does the work, as in any chat. The voice has no tools. It hands over a request, and the device sends it as a normal message marked as spoken. So the relay, the history, approvals and mobile control work as they do for typed messages.
 - The voice can't word a request. The hand-off holds only the user's last words, so the app adds up to ten earlier turns of the call for Hermes. The chat shows only the user's words.
 - The voice also has no way to call the app. To stop Hermes, it says the fixed phrase "Hermes, stop.", and the app acts on that. The phrase doesn't count while it is telling a result.
-- The voice can't see on this route, neither video nor pictures. Questions about the screen are requests like any other: Hermes looks with its own `mobile_look_at_screen` tool, and the voice gets its answer as text. That takes some seconds longer than a voice that sees, but there is only one way to look, one setting for it and no picture that Hermes doesn't have.
+- The voice can't see on this route, neither video nor pictures. Questions about the screen are requests like any other: Hermes looks with its own `look_at_screen` tool, and the voice gets its answer as text. That takes some seconds longer than a voice that sees, but there is only one way to look, one setting for it and no picture that Hermes doesn't have.
 - Typed messages go straight to Hermes, so that the user decides who answers. The voice gets a quiet note of them, and Hermes gets what was said just before.
 - At the start of a call, the plugin gives the voice the newest whole messages of the chat, up to a fixed size, and says when older ones are left out. A summary would need another model and could drop what matters.
 - Provider code stays in one adapter on each side. The rest of the app knows only events such as listening, talking and "hand this over".
@@ -813,7 +813,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 
 | Tool | What it does |
 |---|---|
-| `mobile_look_at_screen` | Returns the picture and, with mobile control, the element list. `picture: false` returns only the list |
+| `look_at_screen` | Returns the picture and, with mobile control, the element list. `picture: false` returns only the list |
 | `mobile_open_app` | Opens an app by name, or a link |
 | `mobile_tap` | Taps, double-taps or long-presses an element or a point |
 | `mobile_type` | Types into a field, and can replace its text or submit it |
@@ -828,7 +828,7 @@ Hermes can operate other Android apps while it works on a question asked in the 
 - Kotlin turns the screen into numbered lines of text of at most 24,000 characters. Dart and the plugin pass it on without parsing it.
 - Every action returns the list as it is once the screen has settled, but no picture.
 - An element keeps its number while it stays the same. Apps reuse the views of a list for other rows, so a changed name, role or surrounding row gives a new number. An old number is refused as `stale` and nothing is tapped.
-- Points are pixels in the picture that `mobile_look_at_screen` returned. Kotlin converts them to the display. A point is refused if the user has touched the screen or another app is there since the last list.
+- Points are pixels in the picture that `look_at_screen` returned. Kotlin converts them to the display. A point is refused if the user has touched the screen or another app is there since the last list.
 - If an app hides its screen from pictures, Kotlin never describes it either. Hermes can't work in such an app.
 - The activity stores the app and the target, never the list. It stores the tool's arguments, so also typed text.
 

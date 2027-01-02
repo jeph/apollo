@@ -18,6 +18,7 @@ from apollo_plugin.live import (
     domain,
     signed_in_exchange,
 )
+from apollo_plugin.shared import device_platform
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -27,7 +28,7 @@ _CALL_PATH = "/backend-api/codex/realtime/calls?intent=quicksilver&architecture=
 _CHECK_PATH = "/backend-api/codex/responses"
 _PILOT_OFFER = domain.PilotOffer(
     sdp="v=0",
-    platform=domain.PilotPlatform.ANDROID,
+    platform=device_platform.DevicePlatform.ANDROID,
     width=720,
     height=1600,
     language="en-US",

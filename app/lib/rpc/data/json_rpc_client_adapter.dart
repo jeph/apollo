@@ -12,7 +12,6 @@ import 'package:apollo/chat/domain/message_search.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/live/domain/telling_judge.dart';
 import 'package:apollo/noise/domain/noise_exceptions.dart';
-import 'package:apollo/pilot/domain/pilot_platform.dart';
 import 'package:apollo/rpc/data/rpc_message_codec.dart';
 import 'package:apollo/rpc/data/wire_mappers.dart';
 import 'package:apollo/rpc/data/wire_types.g.dart';
@@ -21,6 +20,8 @@ import 'package:apollo/rpc/domain/rpc_constants.dart';
 import 'package:apollo/rpc/domain/rpc_exceptions.dart';
 import 'package:apollo/rpc/domain/rpc_models.dart';
 import 'package:apollo/shared/crypto/background_sha256.dart';
+import 'package:apollo/shared/current_device_platform.dart';
+import 'package:apollo/shared/device_platform.dart';
 import 'package:json_rpc_2/json_rpc_2.dart' as json_rpc_2;
 import 'package:pool/pool.dart';
 import 'package:stream_channel/stream_channel.dart';
@@ -199,7 +200,9 @@ final class JsonRpcClientAdapter(
         clientMessageId: clientMessageId,
         text: message.text,
         inboxCardId: message.inboxCardId,
-        canShowScreen: message.canShowScreen ? true : null,
+        screenPlatform: message.canShowScreen
+            ? devicePlatformToWire(currentDevicePlatform())
+            : null,
         canControlAndroid: message.canControlAndroid ? true : null,
         fromLive: message.fromLive ? true : null,
         wasTyped: message.wasTyped ? true : null,
@@ -603,7 +606,7 @@ final class JsonRpcClientAdapter(
   @override
   Future<String> startPilot({
     required String offerSdp,
-    required PilotPlatform platform,
+    required DevicePlatform platform,
     required int width,
     required int height,
     required String language,
@@ -614,7 +617,7 @@ final class JsonRpcClientAdapter(
     WireRequest.startPilot(
       StartPilotParams(
         offerSdp: offerSdp,
-        platform: pilotPlatformToWire(platform),
+        platform: devicePlatformToWire(platform),
         width: width,
         height: height,
         language: language,

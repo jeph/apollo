@@ -226,7 +226,7 @@ class TestStartingACall:
         offer = domain.Offer(sdp=_OFFER_SDP, language="en-US", agent_name=agent_name)
 
         assert _instructions(offer).startswith(
-            f"You are {agent_name}, the voice of the user's assistant on their phone."
+            f"You are {agent_name}, the voice of the user's assistant on their device."
         )
 
     def test_should_end_with_how_the_user_wants_the_voice_to_talk(self) -> None:

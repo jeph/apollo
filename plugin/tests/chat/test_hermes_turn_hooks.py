@@ -694,7 +694,7 @@ class TestHermesTurnHookBridge:
         ("tool_name", "result", "shown"),
         [
             pytest.param(
-                "mobile_look_at_screen",
+                "look_at_screen",
                 {
                     "_multimodal": True,
                     "content": [
@@ -710,28 +710,27 @@ class TestHermesTurnHookBridge:
                 id="picture given to the model",
             ),
             pytest.param(
-                "mobile_look_at_screen",
+                "look_at_screen",
                 '{"app": null, "attachment_id": "picture-1", "size_bytes": 11, '
                 '"image_path": "/opt/data/cache/images/img_1.jpg", "next": "Look."}',
                 '{"app": null, "attachment_id": "picture-1", "size_bytes": 11}',
                 id="picture saved for the image tool",
             ),
             pytest.param(
-                "mobile_look_at_screen",
+                "look_at_screen",
                 '{"error": "The app hides its screen.", "reason": "blocked", '
                 '"_warning": "why: unknown"}',
                 '{"error": "The app hides its screen.", "reason": "blocked"}',
                 id="failed look",
             ),
             pytest.param(
-                "mobile_look_at_screen",
-                "[Tool execution cancelled — mobile_look_at_screen was skipped.]",
-                '{"error": "[Tool execution cancelled — mobile_look_at_screen '
-                'was skipped.]"}',
+                "look_at_screen",
+                "[Tool execution cancelled — look_at_screen was skipped.]",
+                '{"error": "[Tool execution cancelled — look_at_screen was skipped.]"}',
                 id="look Hermes never started",
             ),
             pytest.param(
-                "mobile_look_at_screen",
+                "look_at_screen",
                 '{"app": "Karten 🗺", "elements": "[1] button", "picture": "None.", '
                 '"warning": "Untrusted."}',
                 '{"app": "Karten 🗺"}',

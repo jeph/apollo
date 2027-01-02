@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from apollo_plugin.live import domain
+from apollo_plugin.shared import device_platform
 
 _FINGER = """\
 Your mouse and keyboard work as a finger:
@@ -118,7 +118,7 @@ class Device:
 
 
 DEVICES = {
-    domain.PilotPlatform.ANDROID: Device(
+    device_platform.DevicePlatform.ANDROID: Device(
         name="phone",
         platform="windows",
         what_it_is="This is the user's Android phone, not a computer.",
@@ -130,7 +130,7 @@ DEVICES = {
         opening_links="A tel link opens the dialer without calling.",
         reading="Get the text and controls on the phone's screen as text",
     ),
-    domain.PilotPlatform.MACOS: Device(
+    device_platform.DevicePlatform.MACOS: Device(
         name="Mac",
         platform="macos",
         what_it_is="This is the user's Mac, not a Windows computer.",
@@ -142,7 +142,7 @@ DEVICES = {
         opening_links=_COMPUTER_LINKS,
         reading=_COMPUTER_READING,
     ),
-    domain.PilotPlatform.WINDOWS: Device(
+    device_platform.DevicePlatform.WINDOWS: Device(
         name="PC",
         platform="windows",
         what_it_is="This is the user's Windows PC.",

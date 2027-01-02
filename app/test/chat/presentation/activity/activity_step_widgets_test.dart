@@ -819,7 +819,7 @@ void main() {
       stepId: 'look',
       kind: ActivityStepKind.tool,
       status: status,
-      toolName: 'mobile_look_at_screen',
+      toolName: 'look_at_screen',
       arguments: '{}',
       result: result,
     );
