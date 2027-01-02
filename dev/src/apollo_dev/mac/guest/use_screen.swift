@@ -18,7 +18,12 @@ struct Frame: Encodable, Equatable {
 }
 
 struct Change: Encodable {
-  let at: Int
+  enum CodingKeys: String, CodingKey {
+    case timestamp = "at"
+    case frames
+  }
+
+  let timestamp: Int
   let frames: [Frame]
 }
 
@@ -137,7 +142,7 @@ func watch(_ bundleIdentifier: String) throws {
   while .now < end {
     let now = frames(of: process)
     if now != last {
-      let change = Change(at: Int(Date.now.timeIntervalSince1970 * 1000), frames: now)
+      let change = Change(timestamp: Int(Date.now.timeIntervalSince1970 * 1000), frames: now)
       try file.write(contentsOf: JSONEncoder().encode(change) + Data("\n".utf8))
       last = now
     }
@@ -155,7 +160,7 @@ switch arguments.first {
 case "work-area":
   let area = workArea()
   let frame = Frame(left: area.minX, top: area.minY, width: area.width, height: area.height)
-  print(String(decoding: try JSONEncoder().encode(frame), as: UTF8.self))
+  try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(frame))
 case "fill": fill(arguments[1])
 case "cover", "resize", "watch": try stayOn(arguments)
 case "watched": print(try String(contentsOf: notes, encoding: .utf8), terminator: "")

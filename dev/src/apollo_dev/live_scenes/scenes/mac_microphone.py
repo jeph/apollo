@@ -3,7 +3,7 @@ from __future__ import annotations
 from apollo_dev.live_scenes import app_preferences, domain, lines, mac_stage
 
 # Leave time to click Mute without letting the offer expire.
-_SLOW_ANSWER_SECONDS = 15
+_SLOW_ANSWER_SECONDS = 18
 _LISTENS_SECONDS = 6
 # What was said just before is still on its way, and macOS switches devices slowly.
 _SETTLES_SECONDS = 2.0
@@ -22,11 +22,14 @@ def _starting_muted(play: mac_stage.MacStage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
     play.restart_apollo()
     play.call_assistant()
+    # The sheet keeps Pip in his seat until the answer. Close it once the
+    # offer has left Apollo, when closing it no longer cancels the call.
+    play.see_call("connecting")
+    play.press("escape")
     play.tap_beside_bubble("Mute")
     play.see_bubble("muted")
     play.check(
-        "that the call is still starting",
-        passed=play.calls() == 0 or play.call().state != "active",
+        "that the call is still starting", passed=play.call().state == "connecting"
     )
     play.see_call("active")
     _stay_silent(play, since=0.0)

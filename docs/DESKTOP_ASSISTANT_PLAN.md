@@ -468,7 +468,7 @@ Test with the fake voice as much as you like. It costs nothing.
   Hang up, the X, a quiet call, a lost connection, and headphones that come and go. Locking the screen leaves the call on. Sleep and switching users end it. Changing the microphone or speaker, or a microphone that stops sending sound, ends it with a notice and **Try again**.
 - [x] **88. `live` — Live settings** `[M]`
   Sign-in status, voice, quiet time and **Open in Live**. No headset button.
-- [ ] **89. `dev` — Live scenes on the Mac** `[T]` `[M]`
+- [x] **89. `dev` — Live scenes on the Mac** `[T]` `[M]`
   `apollo-dev live run` plays the scenes that apply in the VM too, from the same list. It adds three for the Mac, in which the fake voice's recording must be silent: a call that starts muted, a mute right after the start, and another microphone while muted.
 - [x] **90. `screen/data` — A picture of the screen for Hermes** `[M]`
   With **Hermes can see my screen** on, by the same rules as on Android: only while it works on your question, and never Apollo itself.

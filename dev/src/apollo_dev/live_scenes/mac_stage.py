@@ -116,6 +116,13 @@ class MacStage(shared_stage.SharedStage):
     def open_apollo(self) -> None:
         self._driver.show_app()
 
+    def open_newest_chat(self) -> None:
+        self.open_apollo()
+        self.see("New conversation")
+        self.press("cmd+t")
+        self.see("Pick up where you left off")
+        self.press("cmd+1")
+
     def kill_apollo(self) -> None:
         self._driver.quit_app()
 

@@ -17,10 +17,11 @@ _VOICE = "Cove"
 )
 def _read_chat(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
-    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
+    answer = lines.parcel_for(play.call().id)
+    play.script_hermes(lines.answers(answer))
     play.cue()
-    play.hear(lines.PARCEL_ANSWER)
+    play.hear(answer)
     play.see_bubble("listening")
     play.pause(3)
     play.drag_bubble_to_the_x()
@@ -28,7 +29,7 @@ def _read_chat(play: shared_stage.SharedStage) -> None:
     play.check("that a told result is read", passed=play.new_unread_chats() == 0)
     play.open_newest_chat()
     play.see(lines.PARCEL_REQUEST)
-    play.see(lines.PARCEL_ANSWER)
+    play.see(answer)
     play.shoot("chat")
 
 

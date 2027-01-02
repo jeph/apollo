@@ -26,6 +26,11 @@ ACKNOWLEDGEMENT = (
 )
 
 
+def parcel_for(call_id: str) -> str:
+    # A previous call's chat may have the very same question and answer.
+    return f"{PARCEL_ANSWER} Pickup code: {call_id[-16:]}."
+
+
 def user_says(text: str) -> VoiceStep:
     return {"do": "transcribe", "text": text}
 

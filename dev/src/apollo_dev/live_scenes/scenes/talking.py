@@ -98,12 +98,13 @@ def _two_results(play: shared_stage.SharedStage) -> None:
 )
 def _result_in_the_open_chat(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_MUSEUM_REQUEST))
-    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
+    answer = lines.parcel_for(play.call().id)
+    play.script_hermes(lines.answers(answer))
     play.cue()
-    play.hear(lines.PARCEL_ANSWER)
+    play.hear(answer)
     play.open_newest_chat()
-    play.see(lines.PARCEL_ANSWER)
+    play.see(answer)
     play.script_hermes(lines.answers(_MUSEUM_ANSWER))
     play.cue()
     play.see(_MUSEUM_ANSWER)
@@ -112,7 +113,7 @@ def _result_in_the_open_chat(play: shared_stage.SharedStage) -> None:
     play.pause(_ANYTHING_TOLD_AGAIN)
     play.check(
         "each result once",
-        passed=play.heard(lines.PARCEL_ANSWER) == play.heard(_MUSEUM_ANSWER) == 1,
+        passed=play.heard(answer) == play.heard(_MUSEUM_ANSWER) == 1,
     )
 
 
@@ -127,10 +128,11 @@ def _repeated_request(play: shared_stage.SharedStage) -> None:
         lines.CUE,
         *[lines.hands_over("Let me look.")] * _REPEATS,
     )
-    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
+    answer = lines.parcel_for(play.call().id)
+    play.script_hermes(lines.answers(answer))
     play.cue()
-    play.hear(lines.PARCEL_ANSWER)
+    play.hear(answer)
     play.cue()
     play.wait_until(
         "that the voice has handed it over again and again",
@@ -140,7 +142,7 @@ def _repeated_request(play: shared_stage.SharedStage) -> None:
     play.check("no second answer", passed=not play.given(_UNSCRIPTED_ANSWER))
     play.see_bubble("listening")
     play.open_newest_chat()
-    play.see(lines.PARCEL_ANSWER)
+    play.see(answer)
     play.shoot("asked-once")
 
 
@@ -160,12 +162,13 @@ def _as_it_was_said(play: shared_stage.SharedStage) -> None:
         lines.user_says("Great, thanks!"),
         lines.voice_says(_GOODBYE),
     )
-    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
+    answer = lines.parcel_for(play.call().id)
+    play.script_hermes(lines.answers(answer))
     play.cue()
     play.hear("Very well, thank you.")
     play.cue()
-    play.hear(lines.PARCEL_ANSWER)
+    play.hear(answer)
     play.see_bubble("listening")
     play.cue()
     play.hear(_GOODBYE)
@@ -173,6 +176,7 @@ def _as_it_was_said(play: shared_stage.SharedStage) -> None:
     play.drag_bubble_to_the_x()
     play.see_microphone_free()
     play.open_newest_chat()
+    play.see(answer)
     play.see(_GOODBYE)
     for text in ("How are you?", "Very well, thank you.", "Great, thanks!"):
         play.see(text)

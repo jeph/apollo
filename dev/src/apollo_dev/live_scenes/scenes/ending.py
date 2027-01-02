@@ -18,12 +18,14 @@ _SHORT_LOSS_SECONDS = 4
 _HANG_UP_IN_NOTICE = "Hang Up"
 
 
-def _start_work(play: shared_stage.SharedStage, seconds: int) -> None:
+def _start_work(play: shared_stage.SharedStage, seconds: int) -> str:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
-    play.script_hermes(lines.works(seconds), lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
+    answer = lines.parcel_for(play.call().id)
+    play.script_hermes(lines.works(seconds), lines.answers(answer))
     play.cue()
     play.wait_for_hermes_request(lines.PARCEL_REQUEST)
+    return answer
 
 
 def _choose_one_quiet_minute(play: shared_stage.SharedStage) -> None:
@@ -95,7 +97,7 @@ def _stopping_work(play: shared_stage.SharedStage) -> None:
     "A result is still told while muted",
 )
 def _muting(play: shared_stage.SharedStage) -> None:
-    _start_work(play, 30)
+    answer = _start_work(play, 30)
     play.tap_bubble()
     play.see("Mute")
     play.shoot("buttons")
@@ -104,7 +106,7 @@ def _muting(play: shared_stage.SharedStage) -> None:
     play.tap_beside_bubble("Mute")
     play.see_bubble("muted")
     play.shoot("muted")
-    play.hear(lines.PARCEL_ANSWER)
+    play.hear(answer)
     play.see_bubble("muted")
     play.tap_beside_bubble("Unmute")
     play.see_bubble("listening")
@@ -118,17 +120,17 @@ def _muting(play: shared_stage.SharedStage) -> None:
     not_on_mac="A Mac in a VM gets no phone calls.",
 )
 def _phone_call(play: stage.Stage) -> None:
-    _start_work(play, 30)
+    answer = _start_work(play, 30)
     play.receive_phone_call()
     play.see_bubble("on hold")
     play.shoot("in-phone-call")
     play.pause(35)
     play.check(
         "that nothing is told into the phone call",
-        passed=play.heard(lines.PARCEL_ANSWER) == 0,
+        passed=play.heard(answer) == 0,
     )
     play.end_phone_call()
-    play.hear(lines.PARCEL_ANSWER)
+    play.hear(answer)
     play.shoot("told")
 
 
@@ -197,10 +199,10 @@ def _on_the_lock_screen(play: stage.Stage) -> None:
     "Holding the power button ends the call and opens its chat in the card",
 )
 def _with_the_power_button(play: shared_stage.SharedStage) -> None:
-    _start_work(play, 5)
-    play.hear(lines.PARCEL_ANSWER)
+    answer = _start_work(play, 5)
+    play.hear(answer)
     play.call_assistant()
-    play.see(lines.PARCEL_ANSWER)
+    play.see(answer)
     play.shoot("card")
     _see_it_over(play)
 
@@ -247,8 +249,8 @@ def _when_quiet(play: shared_stage.SharedStage) -> None:
 )
 def _when_quiet_in_place(play: stage.Stage) -> None:
     _choose_one_quiet_minute(play)
-    _start_work(play, 5)
-    play.hear(lines.PARCEL_ANSWER)
+    answer = _start_work(play, 5)
+    play.hear(answer)
     width, height = play.screen_size()
     play.drag_bubble(device_domain.Point(width - 1, height // 3))
     play.pause(2)
@@ -258,7 +260,7 @@ def _when_quiet_in_place(play: stage.Stage) -> None:
     _see_it_over(play)
     play.shoot("over")
     play.touch(during)
-    play.see(lines.PARCEL_ANSWER)
+    play.see(answer)
     play.shoot("card")
 
 
@@ -288,14 +290,14 @@ def _not_when_turned_off(play: shared_stage.SharedStage) -> None:
     "The result waits in the chat",
 )
 def _when_killed(play: shared_stage.SharedStage) -> None:
-    _start_work(play, 30)
+    answer = _start_work(play, 30)
     play.kill_apollo()
     play.see_no_bubble()
     play.see_microphone_free()
     play.shoot("killed")
     play.pause(35)
     play.open_newest_chat()
-    play.see(lines.PARCEL_ANSWER)
+    play.see(answer)
     play.shoot("chat")
 
 
@@ -305,12 +307,12 @@ def _when_killed(play: shared_stage.SharedStage) -> None:
 )
 def _short_loss(play: shared_stage.SharedStage) -> None:
     # The fake voice stays on the lost path and gives up after half a minute.
-    _start_work(play, 12)
+    answer = _start_work(play, 12)
     play.set_offline(is_offline=True)
     play.pause(_SHORT_LOSS_SECONDS)
     play.shoot("offline")
     play.set_offline(is_offline=False)
-    play.hear(lines.PARCEL_ANSWER, seconds=90)
+    play.hear(answer, seconds=90)
     play.see_bubble("listening")
     play.check("still the same call", passed=play.calls() == 1)
     play.shoot("told")
@@ -322,14 +324,14 @@ def _short_loss(play: shared_stage.SharedStage) -> None:
     "Once online, the result is in that chat",
 )
 def _long_loss(play: shared_stage.SharedStage) -> None:
-    _start_work(play, 20)
+    answer = _start_work(play, 20)
     play.set_offline(is_offline=True)
     play.see("Live ended because the ", 2 * _LONG_LOSS_SECONDS)
     play.shoot("notice")
     play.see_no_bubble()
     play.see_microphone_free()
     play.set_offline(is_offline=False)
-    play.see(lines.PARCEL_ANSWER, seconds=90)
+    play.see(answer, seconds=90)
     play.shoot("chat")
 
 
@@ -388,12 +390,12 @@ def _moving_the_bubble(play: stage.Stage) -> None:
     "open-apollo", "The call goes on when Apollo is opened and left again"
 )
 def _opening_apollo(play: shared_stage.SharedStage) -> None:
-    _start_work(play, 30)
+    answer = _start_work(play, 30)
     play.open_apollo()
     play.see(shared_stage.BESIDE_FIELD)
     play.shoot("apollo")
     play.see_bubble("listening")
-    play.hear(lines.PARCEL_ANSWER)
+    play.hear(answer)
     play.go_home()
     play.see_bubble("listening")
     play.see_call("active")
