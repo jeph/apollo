@@ -519,7 +519,7 @@ Against the fake Skydive, until Task 115.
   **Pilot is on** with **Stop**, which can be moved, and the card that asks before something is sent. Their wording and rules come from shared code.
 - [ ] **112. `pilot` — Pip waves his wand** `[M]`
   The same wand as on Android, whenever Skydive acts.
-- [ ] **113. `pilot` — What Skydive can't touch** `[M]`
+- [x] **113. `pilot` — What Skydive can't touch** `[M]`
   Apollo itself, the locked screen, and password fields while macOS protects the keyboard.
 - [ ] **114. `pilot` — A whole Pilot session** `[M]`
   Start it from the sheet with its introduction and notices. Every scene of Task 12 that fits a computer runs against the fake, and every way to end it leaves nothing on the screen.
