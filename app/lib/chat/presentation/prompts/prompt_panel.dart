@@ -287,6 +287,7 @@ class const PromptActionButton({
         color: resolved.background,
         borderRadius: ApolloRadii.buttonBorder,
         child: ApolloInkWell(
+          isButton: true,
           onTap: onPressed,
           borderRadius: ApolloRadii.buttonBorder,
           child: Padding(

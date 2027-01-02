@@ -179,6 +179,7 @@ class const _RecentConversationsSection({
             rows: [
               for (final conversation in conversations)
                 ApolloInkWell(
+                  isButton: true,
                   onTap: () => onSelect(conversation.id),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(

@@ -49,6 +49,7 @@ class const PairingCameraTopBar({
                   color: pairingCameraButtonBackground,
                   shape: const CircleBorder(),
                   child: ApolloInkWell(
+                    isButton: true,
                     onTap: onClose,
                     customBorder: const CircleBorder(),
                     child: Center(
@@ -207,6 +208,7 @@ class const DesktopGatewayCard({
         children: [
           if (status case final status?) ...[
             ApolloInkWell(
+              isButton: true,
               onTap: status.onCheck,
               child: row(
                 'Status',

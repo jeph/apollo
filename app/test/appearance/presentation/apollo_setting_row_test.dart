@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,67 @@ void main() {
             ),
           ),
         );
+
+    testWidgets(
+      'should be a switch or a button for screen readers, but not both',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ApolloTheme.light(),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  ApolloSettingRow(
+                    icon: Icons.notifications_rounded,
+                    title: 'Turn on',
+                    onTap: () {},
+                    trailing: ApolloSwitch(value: true, onChanged: (_) {}),
+                  ),
+                  ApolloSettingRow(
+                    icon: Icons.notifications_rounded,
+                    title: 'Open',
+                    onTap: () {},
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          tester.getSemantics(find.text('Turn on')),
+          isSemantics(hasToggledState: true, isToggled: true, isButton: false),
+        );
+        expect(
+          tester.getSemantics(find.text('Open')),
+          isSemantics(hasToggledState: false, isButton: true),
+        );
+      },
+    );
+
+    testWidgets('should keep a row that opens something apart from its card', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ApolloTheme.light(),
+          home: Scaffold(
+            body: ApolloGroupedCard(
+              rows: [
+                ApolloInfoRow(label: 'Status', value: 'Online', onTap: () {}),
+                const ApolloInfoRow(label: 'Gateway', value: 'E142'),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester.getSemantics(find.text('Status')),
+        isSemantics(label: 'Status\nOnline', isButton: true),
+      );
+    });
 
     testWidgets('should put the action beside the text', (tester) async {
       await pump(tester, TextScaler.noScaling);

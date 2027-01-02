@@ -317,6 +317,7 @@ class const _CodeBlockHeader({
             ),
           ),
           ApolloInkWell(
+            isButton: true,
             onTap: onCopy,
             borderRadius: BorderRadius.circular(12),
             child: Padding(

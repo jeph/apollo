@@ -106,6 +106,7 @@ class const PillButton({
     color: background,
     borderRadius: BorderRadius.circular(20),
     child: ApolloInkWell(
+      isButton: true,
       onTap: onPressed,
       borderRadius: BorderRadius.circular(20),
       child: Container(

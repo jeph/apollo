@@ -73,6 +73,8 @@ class const ApolloSettingRow({
 
   Widget _summary(ApolloColors colors) => MergeSemantics(
     child: ApolloInkWell(
+      // A Mac would call the whole row a button and keep back whether it's on.
+      isButton: onTap != null && trailing is! ApolloSwitch,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

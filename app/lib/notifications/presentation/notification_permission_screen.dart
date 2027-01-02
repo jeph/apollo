@@ -40,8 +40,6 @@ final class _NotificationPermissionScreenState()
     final choices = Column(
       children: [
         Semantics(
-          button: true,
-          enabled: !_requesting,
           liveRegion: _requesting,
           child: ApolloButton(
             label: 'Allow notifications',
@@ -59,14 +57,10 @@ final class _NotificationPermissionScreenState()
           ),
         ),
         const SizedBox(height: 4),
-        Semantics(
-          button: true,
-          enabled: !_requesting,
-          child: ApolloButton(
-            label: 'Not now',
-            variant: ApolloButtonVariant.quiet,
-            onPressed: _requesting ? null : _skip,
-          ),
+        ApolloButton(
+          label: 'Not now',
+          variant: ApolloButtonVariant.quiet,
+          onPressed: _requesting ? null : _skip,
         ),
       ],
     );

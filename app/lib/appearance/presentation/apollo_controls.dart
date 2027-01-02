@@ -11,9 +11,21 @@ class const ApolloInkWell({
   super.customBorder,
   super.onLongPress,
   super.onSecondaryTap,
+
+  /// Whether screen readers call it a button.
+  final bool isButton = false,
   super.key,
 }) extends InkWell {
   this : super(mouseCursor: WidgetStateMouseCursor.clickable);
+
+  @override
+  Widget build(BuildContext context) => isButton
+      ? Semantics(
+          button: true,
+          enabled: onTap != null,
+          child: super.build(context),
+        )
+      : super.build(context);
 }
 
 enum ApolloButtonVariant { primary, soft, quiet, danger }
@@ -40,6 +52,7 @@ class const ApolloButton({
         color: style.background,
         borderRadius: ApolloRadii.buttonBorder,
         child: ApolloInkWell(
+          isButton: true,
           onTap: onPressed,
           borderRadius: ApolloRadii.buttonBorder,
           child: Padding(
@@ -124,6 +137,7 @@ class const ApolloRoundIconButton({
             color: transparent ? Colors.transparent : colors.sunk,
             shape: const CircleBorder(),
             child: ApolloInkWell(
+              isButton: true,
               onTap: onPressed,
               customBorder: const CircleBorder(),
               child: Center(
@@ -193,7 +207,6 @@ class const _SegmentItem<T>({
     return Semantics(
       button: true,
       selected: isSelected,
-      label: option.label,
       child: Material(
         color: isSelected ? colors.bubble : Colors.transparent,
         borderRadius: ApolloRadii.segmentBorder,
@@ -334,7 +347,10 @@ class const ApolloInfoRow({
     if (onTap == null) {
       return content;
     }
-    return ApolloInkWell(onTap: onTap, child: content);
+    // Otherwise the button takes in the whole card.
+    return MergeSemantics(
+      child: ApolloInkWell(isButton: true, onTap: onTap, child: content),
+    );
   }
 }
 

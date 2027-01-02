@@ -468,6 +468,7 @@ class const _ActivityRow({
               color: selected ? context.apolloColors.sunk : Colors.transparent,
               borderRadius: radius,
               child: ApolloInkWell(
+                isButton: onTap != null,
                 onTap: onTap,
                 borderRadius: radius,
                 child: Padding(

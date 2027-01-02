@@ -30,12 +30,29 @@ void main() {
       final skip = find.text('Not now');
       await tester.ensureVisible(skip);
       await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(allow),
+        isSemantics(label: 'Allow notifications', isButton: true),
+      );
+      expect(
+        tester.getSemantics(allow).parent,
+        isNot(isSemantics(isButton: true)),
+      );
 
       await tester.tap(allow);
       await tester.tap(allow);
       await tester.tap(skip);
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        tester.getSemantics(allow),
+        isSemantics(
+          label: 'Requesting permission\nAllow notifications',
+          isLiveRegion: true,
+          isButton: true,
+          isEnabled: false,
+        ),
+      );
       await tester.tap(allow);
       await tester.tap(skip);
       expect(choices, ['allow']);

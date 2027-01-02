@@ -2140,6 +2140,7 @@ class const _OutboxStatusMeta({
           ),
           if (onRetry != null)
             ApolloInkWell(
+              isButton: true,
               onTap: onRetry,
               borderRadius: BorderRadius.circular(8),
               child: Padding(
