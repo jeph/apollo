@@ -30,6 +30,7 @@ import 'package:apollo/assistant/presentation/assistant_window.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/assistant/presentation/beside_pip.dart';
 import 'package:apollo/assistant/presentation/drop_target_view.dart';
+import 'package:apollo/assistant/presentation/message_window.dart';
 import 'package:apollo/assistant/presentation/pip_picture.dart';
 import 'package:apollo/assistant/presentation/pip_view.dart';
 import 'package:apollo/assistant_parts.dart';
@@ -537,6 +538,10 @@ Future<void> main() async {
         onChosen: callSide.choose,
         onAnswered: callSide.answer,
         onMoved: callSide.showAt,
+      );
+      windowContent[AppWindow.message] = (_) => MessageWindow(
+        text: desktop.messages.text,
+        appearance: appearanceController,
       );
       windowContent[AppWindow.ink] = (_) => KeylessWindow(
         appearance: appearanceController,

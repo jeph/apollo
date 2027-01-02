@@ -6,6 +6,7 @@ import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/data/desktop_call_side.dart';
+import 'package:apollo/assistant/data/desktop_messages.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
@@ -48,6 +49,7 @@ import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
 import 'package:record/record.dart';
@@ -74,6 +76,7 @@ typedef DesktopEntrances = ({
   DesktopSheet sheet,
   DesktopPip pip,
   DesktopCallSide callSide,
+  DesktopMessages messages,
   DesktopPilotDevice pilot,
   DesktopPilotScreen pilotScreen,
   StatusIcon statusIcon,
@@ -177,6 +180,18 @@ AssistantParts _macParts(
     seat: pip.seat,
     tell: sheet.tell,
   );
+  final messages = DesktopMessages(
+    windows: windows,
+    displays: displays,
+    // The Mac never answers an announcement, so nothing may wait for it.
+    announce: (text) => unawaited(
+      SemanticsService.sendAnnouncement(
+        PlatformDispatcher.instance.implicitView!,
+        text,
+        TextDirection.ltr,
+      ),
+    ),
+  );
   pip.onCallTap = callSide.toggleButtons;
   final screen = DesktopPilotScreen(
     windows: windows,
@@ -218,6 +233,7 @@ AssistantParts _macParts(
       sheet: sheet,
       pip: pip,
       callSide: callSide,
+      messages: messages,
       displays: displays,
       computer: computer,
       microphone: device,
@@ -242,6 +258,7 @@ AssistantParts _macParts(
       sheet: sheet,
       pip: pip,
       callSide: callSide,
+      messages: messages,
       pilot: pilot,
       pilotScreen: screen,
       statusIcon: MethodChannelStatusIcon(

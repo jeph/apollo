@@ -66,11 +66,14 @@ final class FakeFloatingWindows implements FloatingWindows {
   FloatingWindowFailure? failure;
   Completer<void>? opening;
 
+  /// Keeps whoever shows a window waiting.
+  Future<void>? showing;
+
   @override
   Future<FloatingWindow> open(FloatingWindowSetup setup) async {
     await opening?.future;
     if (failure case final failure?) throw failure;
-    final window = FakeFloatingWindow(setup);
+    final window = FakeFloatingWindow(setup)..showing = showing;
     opened.add(window);
     return window;
   }
@@ -87,6 +90,7 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
   bool hasDialog = false;
   int focusRequests = 0;
   int feedbacks = 0;
+  Future<void>? showing;
 
   void drag(FileDrag drag) => _fileDrags.add(drag);
 
@@ -115,7 +119,10 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
   Future<void> setHiddenFromPictures({required bool hidden}) async {}
 
   @override
-  Future<void> show() async => isShown = true;
+  Future<void> show() async {
+    isShown = true;
+    await showing;
+  }
 
   @override
   Future<void> hide() async => isShown = false;

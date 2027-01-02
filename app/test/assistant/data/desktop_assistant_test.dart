@@ -4,6 +4,7 @@ library;
 import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/data/desktop_call_side.dart';
+import 'package:apollo/assistant/data/desktop_messages.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
@@ -81,6 +82,11 @@ void main() {
           displays: displays,
           seat: pip.seat,
           tell: sheet.tell,
+        ),
+        messages: DesktopMessages(
+          windows: windows,
+          displays: displays,
+          announce: (_) {},
         ),
         displays: displays,
         computer: computer,
@@ -236,6 +242,23 @@ void main() {
         );
       });
     }
+
+    test('should show a message unless nobody can see it', () async {
+      await assistant.showMessage('Live hung up after 2 quiet minutes');
+      expect(windows.opened.single.isShown, isTrue);
+
+      computer.change((
+        savesPower: false,
+        reducesMotion: false,
+        isLocked: true,
+        isScreenOff: false,
+      ));
+      await expectLater(
+        assistant.showMessage('Live hung up after 3 quiet minutes'),
+        throwsA(AssistantFailure.failed),
+      );
+      expect(windows.opened, hasLength(1));
+    });
 
     test('should say that the user does not allow pictures', () async {
       answerScreen((_) => throw PlatformException(code: 'denied'));

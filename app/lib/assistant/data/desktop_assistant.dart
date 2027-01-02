@@ -1,4 +1,5 @@
 import 'package:apollo/assistant/data/desktop_call_side.dart';
+import 'package:apollo/assistant/data/desktop_messages.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
@@ -54,6 +55,7 @@ final class const DesktopAssistant(
   required final DesktopSheet sheet,
   required final DesktopPip pip,
   required final DesktopCallSide callSide,
+  required final DesktopMessages _messages,
   required final Displays _displays,
   required final ComputerStateSource _computer,
   required final DesktopMicrophone _microphone,
@@ -142,8 +144,16 @@ final class const DesktopAssistant(
     await _openApp();
   }
 
+  /// Fails while nobody could see it.
   @override
-  Future<void> showMessage(String text) => _fail();
+  Future<void> showMessage(String text) async {
+    if (!await _isScreenSeen()) throw AssistantFailure.failed;
+    try {
+      await _messages.show(text);
+    } on Exception {
+      throw AssistantFailure.failed;
+    }
+  }
 
   @override
   Future<bool> openLink(Uri uri) async {
@@ -163,14 +173,18 @@ final class const DesktopAssistant(
   /// The one with the assistant, as long as Hermes may look and the user can
   /// see it. Without the sheet and Pip, that is the one with the pointer.
   Future<String> _seenDisplay() async {
-    final (:isLocked, :isScreenOff, reducesMotion: _, savesPower: _) =
-        await _computer.state();
+    final isScreenSeen = await _isScreenSeen();
     final mayLook = sheet.isOpen || pip.holdsChat;
-    if (isLocked || isScreenOff || !mayLook) throw ScreenCaptureFailure.closed;
+    if (!isScreenSeen || !mayLook) throw ScreenCaptureFailure.closed;
     final shown = sheet.isOpen
         ? sheet.place.value?.center.display
         : pip.display;
     return shown ?? (await _displays.pointer()).display;
+  }
+
+  Future<bool> _isScreenSeen() async {
+    final state = await _computer.state();
+    return !state.isLocked && !state.isScreenOff;
   }
 
   Future<void> _openSettings(Uri page) async {

@@ -8,6 +8,7 @@ enum AppWindow {
   dropTarget,
   beside,
   pip,
+  message,
   pilotBanner,
   pilotQuestion,
 }
