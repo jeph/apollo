@@ -410,6 +410,8 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   The shortcut, Esc and a click outside, with an empty seat for Pip until Task 65a.
 - [ ] **65a. `assistant` — Open and close with Pip** `[M]`
   A click on Pip opens the sheet. He flies to his seat and back without a flicker or a second Pip.
+- [ ] **65b. `assistant` — The shortcut ends a call** `[M]`
+  Pressed while the call's own chat is open, it hangs up, as Android's power button does. Otherwise it goes on closing the sheet.
 - [x] **66. `assistant` — Typing at once** `[M]`
   The text field has the focus when the sheet opens, input methods work, and the app you came from gets the focus back.
 - [x] **67. `assistant` — Apollo's window beside the sheet** `[M]` `[A]`
@@ -469,6 +471,14 @@ Test with the fake voice as much as you like. It costs nothing.
   With **Hermes can see my screen** on, by the same rules as on Android: only while it works on your question, and never Apollo itself.
 - [ ] **91. `plugin` — Tell Hermes it is a computer** `[U]` `[M]`
   The screen tool's name and text fit phones, tablets and computers, and the app says which one it runs on. This is done and proven on Android. Once Tasks 84 and 90 are in, ask about the Mac's screen in a chat and in a Live call.
+- [ ] **91a. `live` — A call in the menu bar** `[M]`
+  The menu bar icon shows a running call or Pilot and can end it, as Android's notification does. Also when Pip isn't there.
+- [ ] **91b. `assistant` — Short messages outside the sheet** `[M]`
+  What Android shows as a toast, such as the end of a quiet call, in a small window that takes no clicks and no keyboard.
+- [ ] **91c. `assistant` — When Hermes may look** `[M]`
+  For as long as on Android, also after Pip went onto the X while Hermes works on what the user typed.
+- [ ] **91d. `app` — Notifications on the Mac** `[D]`
+  Find out what answers and approvals need to notify as on Android, and decide with Jeph.
 
 ## Phase 9 — Pilot's logic moves into the shared module
 
@@ -577,7 +587,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 
 | Step | Tasks |
 | --- | --- |
-| 1 | 1, 2, 4, 8, 9, 57, 60, 100 |
+| 1 | 1, 2, 4, 8, 9, 57, 60, 91d, 100 |
 | 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 60a, 101 |
 | 3 | 7a, 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 60b, 75, 77, 80 |
 | 4 | 12, 20, 21, 23, 24, 43, 49a, 50, 61, 78, 79, 108 |
@@ -588,10 +598,10 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 9 | 41, 47, 53, 88, 90, 98, 99 |
 | 10 | 48, 49d, 53a, 54, 91, 95a, 109, 110, 111, 113 |
 | 11 | 55, 56, 65a, 95b |
-| 12 | 69, 71, 74, 82, 112 |
-| 13 | 72, 83, 85, 114 |
+| 12 | 65b, 69, 71, 74, 82, 112 |
+| 13 | 72, 83, 85, 91c, 114 |
 | 14 | 73, 86, 87, 113a |
-| 15 | 89, 115, 117 |
+| 15 | 89, 91a, 91b, 115, 117 |
 | 16 | 116, 121 |
 | 17 | 118, 119, 120, 122, 123, 124 |
 | 18 | 125 |
@@ -668,6 +678,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 64: 49a, 49b, 50, 58
 - 65: 62, 64
 - 65a: 54, 65
+- 65b: 65a, 84
 - 66: 65
 - 67: 49c, 66
 - 68: 59, 66
@@ -695,6 +706,10 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 89: 84, 86, 87
 - 90: 70
 - 91: 84, 90
+- 91a: 84, 87
+- 91b: 87
+- 91c: 74, 90
+- 91d: nothing
 - 92: 12, 23
 - 93: 92
 - 94: 92
@@ -723,7 +738,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 113a: 114
 - 114: 49d, 84, 101a, 105, 106, 109, 110, 111, 112, 113
 - 115: 20, 113a, 114
-- 116: 44, 48, 49d, 63, 67, 68, 69, 71, 76, 88, 89, 91, 114
+- 116: 44, 48, 49d, 63, 65b, 67, 68, 69, 71, 76, 88, 89, 91, 91a, 91b, 91c, 114
 - 117: 48, 68, 73, 75, 78, 81, 95a, 95b, 98, 101
 - 118: 60a, 116
 - 119: 116
@@ -758,4 +773,5 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-02.** Jeph allowed the remaining real-service tests to go past 80% of the weekly allowance. The command's default stays the same.
 - **2027-01-02.** Jeph agreed to two changes of Android's Pilot, so that it behaves as on the Mac: the first picture waits until the sheet is gone (Task 95a), and no answer to a question that doesn't fit on the screen means no (Task 95b).
 - **2027-01-02.** Jeph wants Skydive to type into password fields on the Mac as well, as it does on Android (Task 113a). Its limits on Android stay as they are.
+- **2027-01-02.** Jeph: the Mac's features and defaults match Android's. A comparison found Tasks 65b and 91a to 91d. These differences stay: Skydive gets bigger pictures from a Mac, because small text on a large display can't be read at 1568 pixels. Pip remembers his place over a restart, because there are several displays. He doesn't make way for Apollo's own text field, because Apollo is one window among many there. **Take photo** isn't in Apollo's Mac app at all.
 - **2027-01-02.** The final audit waits for Task 123 as well as Task 124, so turning on the Mac assistant requires the finished Pilot to have worked with real Skydive on both platforms.
