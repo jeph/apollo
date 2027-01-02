@@ -452,4 +452,55 @@ class DesktopPilotTest {
         pilot.drawInk(PIXEL_RATIO)
         return pilot.recording.run { steps.take(size) }
     }
+
+    @Test
+    fun shouldTakeTheInkAwayAndRefuseOldClicksWhenTheDisplayChanges() {
+        take(event = """{"event":"started"}""")
+        take(event = """{"event":"clockShowed","time":100000}""")
+        order(LINE)
+        val inked = frame()
+        take(now = 1_000, """{"event":"display","width":800,"height":600}""")
+
+        assertEquals(1, inked.count { it == Step.LINE.ordinal.toFloat() })
+        assertEquals(
+            listOf(Step.SAVE, Step.SCALE, Step.RESTORE).map { it.ordinal.toFloat() },
+            frame().filter { it != PIXEL_RATIO }
+        )
+        assertEquals("The display changed, which cleared your ink.", sent.last().text("text"))
+        sent.clear()
+
+        orderClick(time = 100_900, now = 1_200)
+
+        assertEquals(listOf("0 stale_input"), results)
+    }
+
+    @Test
+    fun shouldEndADragWhenTheDisplayChanges() {
+        take(event = """{"event":"started"}""")
+        order(
+            """{"type":"drag"}""",
+            """{"type":"sleep","ms":1000}""",
+            MOVE,
+            """{"type":"release"}"""
+        )
+        done.clear()
+
+        take(now = 500, """{"event":"display","width":800,"height":600}""")
+        take(now = 5_000)
+
+        assertEquals(listOf("releaseAll"), done - setOf("redrawInk", "sendPicture"))
+        assertContains(results, "3 stale_context")
+    }
+
+    @Test
+    fun shouldNotAskAnyMoreWhenTheDisplayChanges() {
+        take(event = """{"event":"started"}""")
+        answers["showQuestion"] = JsonPrimitive(QuestionView.WHOLE.ordinal)
+        order("""{"type":"sleep","ms":2000}""", CONFIRM)
+
+        take(now = 500, """{"event":"display","width":800,"height":600}""")
+        take(now = 20_000)
+
+        assertEquals(emptyList(), done.filter { it in setOf("showQuestion", "pressButton") })
+    }
 }

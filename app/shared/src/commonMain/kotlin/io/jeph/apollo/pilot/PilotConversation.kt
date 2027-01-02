@@ -4,7 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** What Skydive hears after the user or the display changed something. */
-class PilotNotes(val takenOver: String, val wiped: String, val turned: String? = null)
+class PilotNotes(val takenOver: String, val wiped: String, val turned: String)
 
 class PilotParts(val hands: PilotHands, val canvas: PilotCanvas, val tools: PilotTools<*>)
 
@@ -77,7 +77,7 @@ class PilotConversation(
 
     fun userTouched() {
         val isTakenOver = isActing
-        if (isTakenOver) runner.interrupt()
+        if (isTakenOver) runner.drop(Miss.TAKEN_OVER)
         val hadInk = runner.contentMoved()
         when {
             isTakenOver -> listener.send(noteEvent(notes.takenOver))
@@ -85,8 +85,13 @@ class PilotConversation(
         }
     }
 
+    /** Nothing that Skydive has ordered so far goes on. */
+    fun startOver() {
+        if (isActing) runner.drop(Miss.OUTDATED)
+    }
+
     fun displayTurned() {
-        if (runner.contentMoved()) notes.turned?.let { listener.send(noteEvent(it)) }
+        if (runner.contentMoved()) listener.send(noteEvent(notes.turned))
     }
 
     private fun obey(orders: List<Order>) {

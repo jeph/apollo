@@ -66,11 +66,8 @@ class PilotRunner(
         if (orders.any { it.command == SkydiveCommand.CancelConfirm }) canvas.cancelConfirm()
     }
 
-    /** The user wants the screen. */
-    fun interrupt() = drop(Miss.TAKEN_OVER)
-
     /** Whatever hasn't been done yet. */
-    private fun drop(why: Miss) {
+    fun drop(why: Miss) {
         worker?.cancel()
         hands.letGo()
         queue.clear().mapTo(results) { OrderResult(it, Verdict.Skipped(why)) }

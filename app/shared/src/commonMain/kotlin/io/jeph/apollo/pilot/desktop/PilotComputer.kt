@@ -12,7 +12,7 @@ import io.jeph.apollo.pilot.Step
 internal class PilotComputer(
     picture: PictureFrame,
     private val hands: ComputerHands,
-    display: ScreenArea,
+    display: () -> ScreenArea,
     now: () -> Long
 ) : PilotHands {
     private val mouse = ComputerMouse(picture, hands, display, now)

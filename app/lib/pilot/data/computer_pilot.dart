@@ -42,7 +42,7 @@ abstract interface class ComputerPilotListener() {
 /// button and key.
 final class ComputerPilot({
   required PictureSize picture,
-  required final Display _display,
+  required Display display,
   required final PilotParts _parts,
   required final ComputerPilotListener _listener,
 
@@ -50,7 +50,8 @@ final class ComputerPilot({
   required final Duration Function() _now,
   required final Timer Function(Duration, void Function()) _startTimer,
 }) {
-  final _rules = PilotRules(_sizes(picture, _display));
+  Display _display = display;
+  final _rules = PilotRules(_sizes(picture, display));
   final _inkChanges = _InkChanges();
   Map<String, ComputerApp> _apps = const {};
   Duration? _due;
@@ -108,6 +109,30 @@ final class ComputerPilot({
 
   void allow(PilotFreedom freedom) =>
       _take({'event': 'freedom', 'freedom': freedom.name});
+
+  /// Does nothing if only the system's bars have changed.
+  void displayChanged(Display display) {
+    final before = _display;
+    _display = display;
+    if (display.width == before.width && display.height == before.height) {
+      return;
+    }
+    _take({
+      'event': 'display',
+      'width': display.width.round(),
+      'height': display.height.round(),
+    });
+    unawaited(_follow(display));
+  }
+
+  Future<void> _follow(Display display) async {
+    if (_isClosed) return;
+    try {
+      await _parts.ink.cover(display);
+    } on FloatingWindowFailure {
+      _tell(const PilotClosed());
+    }
+  }
 
   void _tell(PilotEvent event) {
     if (!_isClosed) _listener.tell(event);

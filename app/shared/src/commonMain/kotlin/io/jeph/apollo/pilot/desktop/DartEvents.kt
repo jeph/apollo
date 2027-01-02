@@ -20,6 +20,7 @@ internal fun DesktopPilot.take(event: JsonObject) {
         "userActed" -> userActed(UserInput.valueOf(field("input").content.uppercase()))
         "answered" -> answer(field("step").long, event.getValue("answer"))
         "freedom" -> freedom = Freedom.valueOf(field("freedom").content.uppercase())
+        "display" -> display = ScreenArea(0, 0, field("width").int, field("height").int)
         else -> throw IllegalArgumentException("Unknown event: $name")
     }
 }

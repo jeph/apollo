@@ -157,12 +157,12 @@ void main() {
       expect(device.closings, 1);
     });
 
-    test('should say that the display changed', () async {
+    test('should say that the display is gone', () async {
       await start();
 
-      await hear(const PilotDisplayChanged());
+      await hear(const PilotDisplayGone());
 
-      expect(events, const [CallEnded(DisplayChanged())]);
+      expect(events, const [CallEnded(DisplayGone())]);
       expect(device.closings, 1);
     });
 

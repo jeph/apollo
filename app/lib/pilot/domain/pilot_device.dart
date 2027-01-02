@@ -27,8 +27,8 @@ final class const PilotRefused() extends PilotEvent;
 /// The user stopped sharing the screen in the system's own menu.
 final class const PilotUnshared() extends PilotEvent;
 
-/// Skydive's display is gone or has another size.
-final class const PilotDisplayChanged() extends PilotEvent;
+/// Skydive's display was unplugged.
+final class const PilotDisplayGone() extends PilotEvent;
 
 /// The system doesn't let Apollo use the device any more.
 final class const PilotControlLost() extends PilotEvent;

@@ -49,7 +49,7 @@ class PilotRunnerTest {
     fun shouldDropWhatIsLeftWhenTheUserTakesOver() = runnerTest { runner ->
         runner.take(orders(SkydiveCommand.Sleep(1_000), SkydiveCommand.Type("late")))
         runCurrent()
-        runner.interrupt()
+        runner.drop(Miss.TAKEN_OVER)
         testScheduler.advanceTimeBy(2_000)
         runner.take(orders(SkydiveCommand.Type("new")))
         runCurrent()
@@ -71,7 +71,7 @@ class PilotRunnerTest {
             )
         )
         runCurrent()
-        runner.interrupt()
+        runner.drop(Miss.TAKEN_OVER)
         runner.take(listOf(Order("new", null, SkydiveCommand.Type("c"))))
         runCurrent()
 
@@ -92,7 +92,7 @@ class PilotRunnerTest {
         hands.isUnstoppable = true
         runner.take(orders(SkydiveCommand.Scroll(0, -400), SkydiveCommand.Sleep(1_000)))
         runCurrent()
-        runner.interrupt()
+        runner.drop(Miss.TAKEN_OVER)
         testScheduler.advanceTimeBy(101)
         runner.take(listOf(Order("new", null, SkydiveCommand.Type("c"))))
         testScheduler.advanceTimeBy(101)

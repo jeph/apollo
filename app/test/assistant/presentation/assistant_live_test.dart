@@ -391,14 +391,14 @@ void main() {
       );
     });
 
-    test('should say why it ended when the display changed', () async {
+    test('should say why it ended when the display is gone', () async {
       await tapPilot();
 
-      await hear(const CallEnded(DisplayChanged()));
+      await hear(const CallEnded(DisplayGone()));
 
       expect(
         assistant.liveNotice?.text,
-        'Pilot ended because your display changed',
+        'Pilot ended because its display was disconnected',
       );
     });
 

@@ -38,12 +38,13 @@ private val NOTES = PilotNotes(
     takenOver = "The user used the mouse or the keyboard, so what you were about to do was " +
         "dropped, what you held was let go and your ink was cleared. Don't do it again on your " +
         "own. Wait for the user.",
-    wiped = "The user used the mouse or the keyboard, which cleared your ink."
+    wiped = "The user used the mouse or the keyboard, which cleared your ink.",
+    turned = "The display changed, which cleared your ink."
 )
 
 /**
  * A session of Skydive on a computer. It only goes on while somebody calls [advance]. The [display]
- * is in logical pixels. A session ends when it changes.
+ * is in logical pixels.
  */
 internal class DesktopPilot(private val picture: PictureFrame, display: ScreenArea) :
     AutoCloseable {
@@ -71,7 +72,7 @@ internal class DesktopPilot(private val picture: PictureFrame, display: ScreenAr
     private var pointerMovedAt = -HAND_RESTS_MS
     private var isUserHoldingButton = false
     private val computer =
-        PilotComputer(picture, DartHands(steps), display, now)
+        PilotComputer(picture, DartHands(steps), { this.display }, now)
     private val conversation = PilotConversation(
         coroutines.scope,
         PilotParts(
@@ -88,6 +89,14 @@ internal class DesktopPilot(private val picture: PictureFrame, display: ScreenAr
         set(value) {
             field = value
             if (value != Freedom.NOTHING) firstOrders.sheetLeft()
+        }
+
+    var display = display
+        set(value) {
+            conversation.startOver()
+            field = value
+            conversation.displayTurned()
+            painter.resize(value.width, value.height)
         }
 
     /** Returns when to call it again, or null to wait for the next event. */

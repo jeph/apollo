@@ -63,20 +63,6 @@ final class _Computer(final List<String> _steps)
   Future<void> close() async => _steps.add('banner closed');
 }
 
-Display _monitor({
-  double width = 2500,
-  double height = 1400,
-  double scale = 1,
-}) => Display(
-  id: 'monitor',
-  left: 0,
-  top: 0,
-  width: width,
-  height: height,
-  free: (left: 0, top: 0, right: width, bottom: height),
-  scale: scale,
-);
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -290,40 +276,49 @@ void main() {
       });
     }
 
-    for (final (name, change) in [
-      ('has another size', _monitor(width: 1400, height: 2500)),
-      ('has another scale', _monitor(scale: 2)),
-      ('is gone', null),
-    ]) {
-      final changed = DisplayLayout([FakeDisplays().current.main, ?change]);
+    final unplugged = DisplayLayout([FakeDisplays().current.main]);
 
-      test('should end when its display $name', () async {
-        await connect();
-
-        displays.change(changed);
-
-        expect(events.last, const PilotDisplayChanged());
-      });
-
-      test('should end when its display $name while it opens', () async {
-        final answer = Completer<String>();
-        share.onStart = () => answer.future;
-        final offer = device.open();
-        await pumpEventQueue();
-        displays.change(changed);
-        answer.complete('the track');
-        await offer;
-
-        expect(events, const [PilotShared(), PilotDisplayChanged()]);
-      });
-    }
-
-    test('should go on when only the bars of its display change', () async {
+    test('should end when its display is unplugged', () async {
       await connect();
 
-      displays.change(DisplayLayout([_monitor()]));
+      displays.change(unplugged);
 
-      expect(events, isNot(contains(const PilotDisplayChanged())));
+      expect(events.last, const PilotDisplayGone());
+    });
+
+    test('should end when its display is unplugged while it opens', () async {
+      final answer = Completer<String>();
+      share.onStart = () => answer.future;
+      final offer = device.open();
+      await pumpEventQueue();
+      displays.change(unplugged);
+      answer.complete('the track');
+      await offer;
+
+      expect(events, const [PilotShared(), PilotDisplayGone()]);
+    });
+
+    test('should go on in another size of its display', () async {
+      await connect();
+      final before = windows.opened.single;
+
+      displays.change(
+        const DisplayLayout([
+          Display(
+            id: 'monitor',
+            left: 0,
+            top: 0,
+            width: 1400,
+            height: 2500,
+            free: (left: 0, top: 0, right: 1400, bottom: 2500),
+          ),
+        ]),
+      );
+      await pumpEventQueue();
+
+      expect(before.isClosed, isTrue);
+      expect(windows.opened.last.setup.width, 1400);
+      expect(events, isNot(contains(const PilotDisplayGone())));
     });
 
     test('should let the last call end before the next one starts', () async {

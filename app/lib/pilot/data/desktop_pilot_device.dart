@@ -81,7 +81,7 @@ final class DesktopPilotDevice({
       _follow(line, display, picture);
       final sdp = await line.offer();
       _endIfLeft(await _computer.state());
-      _endIfChanged(display, await _displays.layout());
+      _followDisplay(display.id, await _displays.layout());
       _expect(turn);
       return (sdp: sdp, width: picture.width, height: picture.height);
     } on ScreenShareFailure catch (failure) {
@@ -142,18 +142,19 @@ final class DesktopPilotDevice({
       )
       ..add(_computer.changes.listen(_endIfLeft))
       ..add(
-        _displays.changes.listen((layout) => _endIfChanged(display, layout)),
+        _displays.changes.listen(
+          (layout) => _followDisplay(display.id, layout),
+        ),
       );
   }
 
-  /// Skydive would click in the wrong place by its picture.
-  void _endIfChanged(Display before, DisplayLayout layout) {
-    final now = layout.find(before.id);
-    if (now.id != before.id ||
-        now.width != before.width ||
-        now.height != before.height ||
-        now.scale != before.scale) {
-      _events.add(const PilotDisplayChanged());
+  /// The system fits another size into the middle of the picture.
+  void _followDisplay(String id, DisplayLayout layout) {
+    final display = layout.find(id);
+    if (display.id == id) {
+      _pilot.value?.displayChanged(display);
+    } else {
+      _events.add(const PilotDisplayGone());
     }
   }
 

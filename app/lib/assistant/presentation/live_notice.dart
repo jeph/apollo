@@ -164,9 +164,9 @@ LiveNotice? liveNotice(
     detail: null,
     remedy: LiveRemedy.retry,
   ),
-  DisplayChanged() => (
+  DisplayGone() => (
     icon: Icons.desktop_windows_outlined,
-    title: '${kind.label} ended because your display changed',
+    title: '${kind.label} ended because its display was disconnected',
     detail: null,
     remedy: LiveRemedy.retry,
   ),

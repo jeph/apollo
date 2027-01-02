@@ -136,8 +136,8 @@ final class SkydiveCall({
         _end(const ScreenNotShared());
       case PilotUnshared():
         _end(const ScreenSharingStopped());
-      case PilotDisplayChanged():
-        _end(const DisplayChanged());
+      case PilotDisplayGone():
+        _end(const DisplayGone());
       case PilotControlLost():
         _end(const DeviceControlOff());
       case PilotConnected():
