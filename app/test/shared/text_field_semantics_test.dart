@@ -1,16 +1,8 @@
-import 'package:apollo/app.dart';
-import 'package:apollo/appearance/presentation/appearance_controller.dart';
-import 'package:apollo/config/domain/app_config.dart';
-import 'package:apollo/config/domain/app_environment.dart';
-import 'package:apollo/pairing/domain/paired_gateway.dart';
-import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../support/appearance_fakes.dart';
-import '../support/chat_fakes.dart';
-import '../support/chat_widget_helpers.dart';
+import '../support/apollo_app.dart';
 import '../support/pairing_fakes.dart';
 
 const _onMac = TargetPlatformVariant({TargetPlatform.macOS});
@@ -21,7 +13,7 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      await _pumpApp(tester);
+      await pumpApollo(tester);
 
       expect(_nodesInTextFields(tester), isEmpty);
       expect(
@@ -35,7 +27,7 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      await _pumpApp(tester, gateway: buildTestPairedGateway());
+      await pumpApollo(tester, gateway: buildTestPairedGateway());
       expect(_nodesInTextFields(tester), isEmpty);
 
       await tester.enterText(_composer, 'Hello');
@@ -62,7 +54,7 @@ void main() {
     testWidgets(
       'should keep the keyboard when a button over a field is clicked',
       (tester) async {
-        await _pumpApp(tester, gateway: buildTestPairedGateway());
+        await pumpApollo(tester, gateway: buildTestPairedGateway());
         await tester.enterText(_search, 'trip');
         await tester.pumpAndSettle();
 
@@ -82,7 +74,7 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      await _pumpApp(tester, gateway: buildTestPairedGateway());
+      await pumpApollo(tester, gateway: buildTestPairedGateway());
 
       for (final field in [_composer, _search]) {
         final input = find.descendant(
@@ -107,29 +99,6 @@ final Finder _composer = find.byKey(
   const ValueKey<String>('chat-composer-input'),
 );
 final Finder _search = find.widgetWithText(TextField, 'Search conversations');
-
-Future<void> _pumpApp(WidgetTester tester, {PairedGateway? gateway}) async {
-  useWindowSize(const Size(1000, 700));
-  final stack = await TestChatStack.open();
-  await tester.pumpWidget(
-    ApolloApp(
-      config: AppConfig.forEnvironment(AppEnvironment.dev, isReleaseMode: true),
-      appearanceController: AppearanceController(
-        repository: MemoryAppearanceRepository(),
-      ),
-      pairingController: PairingController(
-        service: buildTestPairingService(
-          repository: MemoryGatewayCredentialRepository(gateway),
-        ),
-        initialState: gateway == null
-            ? const PairingWelcome()
-            : PairingReady(gateway),
-      ),
-      chatController: stack.controller,
-    ),
-  );
-  await tester.pumpAndSettle();
-}
 
 /// What a Mac would hide from VoiceOver.
 List<String> _nodesInTextFields(WidgetTester tester) {

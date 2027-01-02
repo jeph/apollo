@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/shared/tooltip_name.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const ApolloInkWell({
@@ -114,19 +115,22 @@ class const ApolloRoundIconButton({
     final colors = context.apolloColors;
     return Tooltip(
       message: tooltip,
-      child: SizedBox(
-        width: 40,
-        height: 40,
-        child: Material(
-          color: transparent ? Colors.transparent : colors.sunk,
-          shape: const CircleBorder(),
-          child: ApolloInkWell(
-            onTap: onPressed,
-            customBorder: const CircleBorder(),
-            child: Center(
-              child: IconTheme(
-                data: IconThemeData(color: colors.ink, size: 22),
-                child: icon,
+      child: TooltipName(
+        tooltip: tooltip,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Material(
+            color: transparent ? Colors.transparent : colors.sunk,
+            shape: const CircleBorder(),
+            child: ApolloInkWell(
+              onTap: onPressed,
+              customBorder: const CircleBorder(),
+              child: Center(
+                child: IconTheme(
+                  data: IconThemeData(color: colors.ink, size: 22),
+                  child: icon,
+                ),
               ),
             ),
           ),

@@ -375,6 +375,8 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   The red button and ⌘W close only the window, and ⌘W needs its own menu item. Apollo stays in the Dock, connected, with its chat, scroll position and unsent text. A click on the Dock icon, opening Apollo again or **Apollo** in the Window menu brings the window back where it was. A closed window marks nothing as read. ⌘Q quits and installs a waiting update, and logging out isn't held up. Also try it in full screen, minimised, and during a voice message. This doesn't depend on the assistant and can be released before it. Windows quits as today.
 - [x] **60a. `chat` — Write with accessibility on** `[M]`
   Two faults of today's Mac app that the sheet would inherit. VoiceOver can't reach what Flutter merges into a text field, such as the composer's buttons and most of the pairing page. And the composer stops taking letters after ⌘A and Delete until you click it. Fix both for the Mac and check that TalkBack on Android still reads the same.
+- [x] **60b. `appearance` — Names for icon buttons on the Mac** `[U]`
+  VoiceOver says only "button" for a button that has an icon and a tooltip, because Flutter doesn't pass tooltips on to the Mac. The theme gives every such button its tooltip as its name. A test finds buttons without a name on the main screens. Android's tree stays the same.
 - [ ] **61. `desktop` — Keep running** `[M]`
   With the assistant on, a menu bar icon opens the assistant, opens Apollo or quits. The assistant works with Apollo's window closed and doesn't bring it back. On Windows, closing the window quits Apollo as long as the assistant is off.
 - [ ] **62. `desktop` — Global shortcut** `[M]`
@@ -547,7 +549,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | --- | --- |
 | 1 | 1, 2, 4, 8, 9, 57, 60, 100 |
 | 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 60a, 101 |
-| 3 | 7a, 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 75, 77, 80 |
+| 3 | 7a, 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 60b, 75, 77, 80 |
 | 4 | 12, 20, 21, 23, 24, 43, 49a, 50, 61, 78, 79, 108 |
 | 5 | 20a, 25, 26, 27, 34, 35, 51, 52, 62, 63, 64, 92, 101a, 102 |
 | 6 | 33, 36, 44, 45, 65, 76, 81, 93, 94, 103, 104, 105, 106 |
@@ -632,6 +634,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 59: 6
 - 60: nothing
 - 60a: 60
+- 60b: 60a
 - 61: 49, 49b, 58
 - 62: 61
 - 63: 61
@@ -716,7 +719,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Task 14: one Kotlin module works for Android, Mac and Windows. Tasks 28 to 32 became part of 27, and the module no longer waits for the other experiments, because their results can't change it.
 - **2027-01-01.** Task 17: three windows of one app work on the Mac, and will on Windows. It also showed what breaks: streaming to two chats, freezing when a window closes, typing, VoiceOver, dropped files and drawing too much. Tasks 49a to 49d are new, and 49 no longer waits for the remaining experiments.
 - **2027-01-01.** An account reset ended the shortage. Real Skydive sessions are no longer counted, and Android's Pilot is recorded against the real service before its code moves (Task 20a).
-- **2027-01-01.** Two older faults with accessibility on a Mac became Task 60a.
+- **2027-01-01.** Two older faults with accessibility on a Mac became Task 60a. Buttons without a name became Task 60b.
 - **2027-01-01.** Opening the sheet no longer waits for Pip's drawing: Task 65 opens it, and Task 65a brings Pip into it.
 - **2027-01-01.** Task 18 showed that Live's sound works on the Mac with the package Apollo already has. Loudness needs a little native code on each system.
 - **2027-01-01.** Task 21: every experiment worked, so the plan goes on as it was. Skydive accepts a Mac with its own keys (Task 101a), which ends the plan to translate a PC's. Pilot's tasks on the Mac now say what Task 19 found about permissions, keys and pictures.

@@ -2,6 +2,8 @@ import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/shared/tooltip_name.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 ThemeMode toFlutterThemeMode(AppearanceMode mode) {
@@ -16,6 +18,15 @@ abstract final class ApolloTheme() {
   static ThemeData dark() => _build(ApolloColors.mocha, Brightness.dark);
 
   static ThemeData light() => _build(ApolloColors.latte, Brightness.light);
+
+  static Widget _nameIconButton(
+    BuildContext context,
+    Set<WidgetState> _,
+    Widget? icon,
+  ) => TooltipName(
+    tooltip: context.findAncestorWidgetOfExactType<IconButton>()?.tooltip,
+    child: icon!,
+  );
 
   static ThemeData _build(ApolloColors colors, Brightness brightness) {
     final textTheme = ApolloTypography.buildTextTheme(colors);
@@ -58,7 +69,11 @@ abstract final class ApolloTheme() {
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
       hoverColor: colors.line,
-      iconButtonTheme: const IconButtonThemeData(style: clickable),
+      iconButtonTheme: IconButtonThemeData(
+        style: defaultTargetPlatform == TargetPlatform.macOS
+            ? clickable.copyWith(foregroundBuilder: _nameIconButton)
+            : clickable,
+      ),
       filledButtonTheme: const FilledButtonThemeData(style: clickable),
       textButtonTheme: const TextButtonThemeData(style: clickable),
       menuButtonTheme: const MenuButtonThemeData(style: clickable),
