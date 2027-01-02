@@ -350,6 +350,8 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Pip shows over full-screen apps and in every Space. He finds a place when a display is added, removed or changes its size. Test what one VM display allows and cover the rest with unit tests.
 - [ ] **53. `pip` — Pip in his window** `[M]`
   Gets looks, news and loudness from the app, in the way that Task 17 settled. He starts and ends with the assistant.
+- [ ] **53a. `pip` — Pip's hats on the desktop** `[M]`
+  He changes his hat by himself, by the shared rules from Task 33: the rotation, the holidays and the birthday.
 - [ ] **54. `pip` — Pip at the edge** `[M]`
   Pops up, looks to the middle, remembers his place and pops away.
 - [ ] **55. `pip` — Drag, flick, catch and the X** `[M]`
@@ -538,7 +540,7 @@ Against the fake Skydive, until Task 115.
 
 The steps show what can run side by side. A task doesn't wait for its step, only for the tasks it needs.
 
-**The longest chain decides how long the plan takes,** so its tasks go first: 37, 40, 53, 54, 56, 74, 85, 86, 89, 121, 122, 125, 126, 127, 128.
+**The longest chain decides how long the plan takes,** so its tasks go first: 40, 53, 54, 56, 74, 85, 86, 89, 121, 122, 125, 126, 127, 128.
 
 | Step | Tasks |
 | --- | --- |
@@ -551,7 +553,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 7 | 37, 45, 66, 95, 97, 107 |
 | 8 | 40, 46, 67, 68, 70, 84, 96 |
 | 9 | 41, 47, 53, 88, 90, 98, 99 |
-| 10 | 48, 49d, 54, 91, 109, 110, 111, 113 |
+| 10 | 48, 49d, 53a, 54, 91, 109, 110, 111, 113 |
 | 11 | 55, 56, 65a |
 | 12 | 69, 71, 74, 82, 112 |
 | 13 | 72, 83, 85, 114 |
@@ -617,6 +619,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 51: 50
 - 52: 50
 - 53: 40, 46, 49a, 50
+- 53a: 33, 53, 75
 - 54: 51, 53
 - 55: 52, 54
 - 56: 54
@@ -640,7 +643,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 71: 65a
 - 72: 41, 67, 71
 - 73: 72
-- 74: 56, 65a
+- 74: 53a, 56, 65a
 - 75: 4, 58
 - 76: 62, 75
 - 77: 5, 7, 58
