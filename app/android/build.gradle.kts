@@ -13,6 +13,8 @@ detekt {
         "../shared/build.gradle.kts",
         "../shared/settings.gradle.kts"
     )
+    config.setFrom("detekt.yml")
+    buildUponDefaultConfig = true
     failOnSeverity = dev.detekt.gradle.extensions.FailOnSeverity.Warning
 }
 

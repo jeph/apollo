@@ -1,0 +1,16 @@
+style:
+  ForbiddenImport:
+    active: true
+    includes: ['**/shared/src/**']
+    forbiddenImports:
+      - value: 'android.*'
+        reason: 'The shared code also runs on Mac and Windows.'
+      - value: 'androidx.*'
+        reason: 'The shared code also runs on Mac and Windows.'
+      - value: 'java.*'
+        reason: 'The shared code also runs on Mac and Windows, without Java.'
+      - value: 'javax.*'
+        reason: 'The shared code also runs on Mac and Windows, without Java.'
+      - value: 'platform.*'
+        reason: 'The shared code runs on Android, Mac and Windows. Only platform.posix is on both desktops.'
+    allowedImports: ['platform.posix.*']

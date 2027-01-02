@@ -817,7 +817,13 @@ pwsh -NoProfile -File dev/check-powershell.ps1
 (cd dev/fake-voice && uv run ruff format --check && uv run ruff check && uv run ty check && uv run pytest)
 ```
 
-The Android checks require JDK 21 and the Android SDK. They run ktlint, Detekt, Android Lint for `devDebug` and `prodRelease`, and the native JUnit tests for both flavors. To format Kotlin and Gradle scripts, run `./gradlew ktlintFormat` from `app/android` after Flutter generates the wrapper.
+The Android checks require JDK 21 and the Android SDK. They run ktlint, Detekt, Android Lint for `devDebug` and `prodRelease`, and the native JUnit tests for both flavors. They also lint the Kotlin that Android, Mac and Windows share and run its tests on the JVM. To format Kotlin and Gradle scripts, run `./gradlew ktlintFormat` from `app/android` after Flutter generates the wrapper.
+
+To check that shared Kotlin for Mac and Windows too, run this on a Mac. It only needs JDK 21, and the first run downloads Kotlin's native compiler:
+
+```bash
+(cd app/shared && ./gradlew allTests checkExports)
+```
 
 On macOS, install Xcode with an iOS Simulator runtime and SwiftLint (`brew install swiftlint`). Run the Apple checks from the repository root with
 
