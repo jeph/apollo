@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -129,8 +130,8 @@ internal class AssistantHost(private val app: ApolloApplication) {
                 reply.success(null)
             }
 
-            "showLoudness", "showMessage" -> {
-                show(call, app)
+            "showLoudness", "showMessage", "keepFree" -> {
+                follow(call, app)
                 reply.success(null)
             }
 
@@ -210,6 +211,12 @@ internal class AssistantHost(private val app: ApolloApplication) {
     )
 }
 
+private val MethodCall.viewParts
+    get() = (arguments as List<*>).map { part ->
+        val (left, top, right, bottom) = (part as List<*>).map { (it as Double).toFloat() }
+        RectF(left, top, right, bottom)
+    }
+
 private fun Context.openApollo() = startActivity(
     Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -222,11 +229,16 @@ private fun AssistantHost.openLink(uri: Uri, reply: MethodChannel.Result) {
     reply.success(opened)
 }
 
-private fun AssistantHost.show(call: MethodCall, context: Context) {
-    if (call.method == "showMessage") {
+private fun AssistantHost.follow(call: MethodCall, context: Context) = when (call.method) {
+    "showMessage" ->
         Toast.makeText(context, call.arguments as String, Toast.LENGTH_LONG).show()
-        return
-    }
+
+    "keepFree" -> bubble.freeParts = call.viewParts
+
+    else -> hear(call)
+}
+
+private fun AssistantHost.hear(call: MethodCall) {
     val user = requireNotNull(call.argument<Double>("user")).toFloat()
     val voice = requireNotNull(call.argument<Double>("voice")).toFloat()
     orb.hear(user, voice) {

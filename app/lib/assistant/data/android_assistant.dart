@@ -31,7 +31,7 @@ const AssistantSystem androidSystem = (
 final class AndroidAssistant(
   final MethodChannel _channel, {
   required final AndroidControlPlatform _control,
-}) implements AssistantPlatform, BubbleHandover {
+}) implements AssistantPlatform, BubbleHandover, BubbleRoom {
   late final _events = StreamController<AssistantEvent>.broadcast(
     sync: true,
     onListen: () => _channel.setMethodCallHandler(_receive),
@@ -46,6 +46,9 @@ final class AndroidAssistant(
 
   @override
   BubbleHandover get handover => this;
+
+  @override
+  BubbleRoom get room => this;
 
   @override
   Stream<AssistantEvent> get events => _events.stream;
@@ -202,6 +205,11 @@ final class AndroidAssistant(
 
   @override
   Future<void> giveBack() => _invoke('giveBack');
+
+  @override
+  Future<void> keepFree(List<ViewPart> parts) => _invoke('keepFree', [
+    for (final part in parts) [part.left, part.top, part.right, part.bottom],
+  ]);
 
   @override
   Future<void> touchBubble() => _invoke('touchBubble');

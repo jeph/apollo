@@ -3,12 +3,15 @@ package io.jeph.apollo.assistant
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.PointF
+import android.graphics.RectF
 import android.os.Bundle
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.edit
+import androidx.core.graphics.plus
 import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
 import io.jeph.apollo.agent.agentName
@@ -140,9 +143,24 @@ internal class AssistantBubble(
             memory.holdsChat(isLive, keepsChat, isWorking = working && look?.title != null)
     val kept get() = allowed && memory.showsBubble(isLive, keepsChat)
 
+    private val chatsAreOpen
+        get() = app.overlayPreferences.run { expanded && activityVisible }
+
     /** Apollo has nothing else to mute a call with or to hang up. */
-    val belongsHere
-        get() = kept && (isLive || !app.overlayPreferences.activityVisible)
+    val belongsHere get() = kept && (isLive || !chatsAreOpen)
+
+    /** What he leaves free in Apollo itself, as parts of Flutter's view. */
+    var freeParts = emptyList<RectF>()
+        set(value) {
+            field = value
+            view?.taken = taken
+        }
+    private val taken: List<RectF>
+        get() {
+            val corner = app.assistant.inAppSheet?.corner
+            val isInApollo = corner != null && app.overlayPreferences.activityVisible
+            return if (isInApollo) freeParts.map { it + PointF(corner) } else emptyList()
+        }
     var dismissed
         get() = memory.dismissed
         set(value) {
@@ -223,6 +241,7 @@ internal class AssistantBubble(
             val agentName = app.agentName
             contentDescription = look?.callDescription?.let { "$agentName $it" }
                 ?: memory.describe(agentName, look?.title, working)
+            taken = this@AssistantBubble.taken
             show()
             invalidate()
         }

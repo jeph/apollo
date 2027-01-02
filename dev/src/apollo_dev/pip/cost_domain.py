@@ -44,11 +44,16 @@ class NotComparableError(ValueError):
 
 class Situation(enum.StrEnum):
     REST = "rest"
+    IN_APOLLO = "in-apollo"
     ASLEEP = "asleep"
     BATTERY_SAVER = "battery-saver"
     NO_ANIMATIONS = "no-animations"
     SILENT_CALL = "silent-call"
     TALKING = "talking"
+
+    @property
+    def is_rest(self) -> bool:
+        return self in {Situation.REST, Situation.IN_APOLLO}
 
     @property
     def is_call(self) -> bool:
@@ -262,7 +267,7 @@ def sample(
     objects, size = _allocated_per_frame(allocated)
     rendered = [frame.render_ms for frame in frames if frame.render_ms is not None]
     pauses = _pauses([frame.at for frame in frames])
-    is_at_rest = situation is Situation.REST
+    is_at_rest = situation.is_rest
     calm, moving = _split_moves(pauses) if is_at_rest else (pauses, [])
     other_ms = (drawing.main_ms if situation.is_call else drawing.all_ms) - sum(
         frame.main_ms if situation.is_call else frame.main_ms + (frame.render_ms or 0)

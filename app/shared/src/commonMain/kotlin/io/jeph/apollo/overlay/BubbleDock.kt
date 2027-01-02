@@ -1,5 +1,8 @@
 package io.jeph.apollo.overlay
 
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 
 enum class TouchPhase { DOWN, MOVE, UP, CANCEL }
@@ -11,6 +14,9 @@ enum class TouchPhase { DOWN, MOVE, UP, CANCEL }
 interface DockStage {
     val width: Float
     val height: Float
+
+    /** What a resting bubble leaves free. */
+    val taken: List<StagePart> get() = emptyList()
 
     /** Where the bubble is right now. */
     val bubbleX: Float
@@ -43,15 +49,18 @@ interface DockStage {
     fun sink(right: Boolean)
 }
 
+/** In pixels, as on the [DockStage]. */
+class StagePart(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
 /** A bubble that rests at an edge. The user can tap, drag, flick and catch it. */
 class BubbleDock(
     private val surface: DragSurface,
     private val drag: BubbleDrag,
-    private val stage: DockStage,
+    internal val stage: DockStage,
     private val home: () -> DockPlace,
     avoided: () -> DockPlace? = { null }
 ) {
-    private val density get() = surface.density
+    internal val density get() = surface.density
     private val spot = DockSpot(surface, stage, home, avoided)
     private var downX = 0f
     private var downY = 0f
@@ -201,12 +210,30 @@ class BubbleDock(
     /** The bubble flies from where it is, unless a finger catches it. */
     fun fly(
         place: DockPlace = home(),
-        release: Release = stage.release(density, speedX = 0f, speedY = 0f)
+        release: Release = stage.release(density, speedX = 0f, speedY = 0f),
+        drifts: Boolean = true
     ) {
         isDragged = true
         home().moveTo(place.rightEdge, place.verticalPosition)
-        stage.fly(spot.flight(release))
+        stage.fly(
+            if (drifts) {
+                spot.flight(release)
+            } else {
+                release.backTo(dockX / density, dockY / density)
+            }
+        )
     }
+}
+
+/** Flies off what the stage has [DockStage.taken] since, or back when that is free again. */
+fun BubbleDock.makeWay() {
+    if (isBusy) return
+    stage.measure()
+    val x = stage.bubbleX
+    val y = stage.bubbleY
+    if (hypot(x - dockX, y - dockY) < 1f) return
+    stage.lift(x, y)
+    fly(drifts = false)
 }
 
 /** Where the bubble rests in the area of the [stage], in pixels. */
@@ -230,8 +257,20 @@ private class DockSpot(
                 val spacing = 2 * inset / travel
                 clearPosition(place.verticalPosition, other.verticalPosition, spacing)
             }
-            return dockY(stage.height, inset, free)
+            return clearOfTaken(dockY(stage.height, inset, free))
         }
+
+    /** The closest place to [y] that leaves free what is taken, or [y] itself without one. */
+    private fun clearOfTaken(y: Float): Float {
+        val taken = stage.taken.filter { x > it.left - inset && x < it.right + inset }
+
+        fun isFree(y: Float) = taken.none { y > it.top - inset && y < it.bottom + inset }
+        if (isFree(y)) return y
+        val heights = dockY(stage.height, inset, 0f)..dockY(stage.height, inset, 1f)
+        return taken.flatMap { listOf(floor(it.top - inset), ceil(it.bottom + inset)) }
+            .filter { it in heights && isFree(it) }
+            .minByOrNull { abs(it - y) } ?: y
+    }
 
     /** Where a thrown bubble will rest after a drag that went [draggedX] to the right. */
     fun landing(release: Release, draggedX: Float) = DockPlace(

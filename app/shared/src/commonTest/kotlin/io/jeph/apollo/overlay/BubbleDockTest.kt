@@ -24,6 +24,7 @@ private class Desk(private val isAnimated: Boolean = true) :
     override var height = 800f
     val home = DockPlace(rightEdge = true, verticalPosition = 0.5f)
     var other: DockPlace? = null
+    override var taken = emptyList<StagePart>()
     val drag = BubbleDrag(this)
     val dock = BubbleDock(this, drag, this, { home }, { other })
     var awaitsHold = false
@@ -260,6 +261,64 @@ class BubbleDockTest {
         assertNull(desk.drag.flight)
         assertFalse(dock.isBusy)
         assertEquals(LEFT to 300f, desk.spot)
+    }
+
+    @Test
+    fun shouldFlyOffATextFieldAndBackWhenThatIsGone() {
+        desk.taken = listOf(StagePart(0f, 380f, 1_000f, 430f))
+        dock.makeWay()
+        desk.advance(frames = 200)
+        assertEquals(RIGHT to 380f - DOCK_INSET, desk.spot)
+
+        desk.taken = emptyList()
+        dock.makeWay()
+        desk.advance(frames = 200)
+        assertEquals(RIGHT to 400f, desk.spot)
+    }
+
+    @Test
+    fun shouldStayBesideATextFieldThatDoesNotReachItsEdge() {
+        desk.taken = listOf(StagePart(200f, 380f, 800f, 430f))
+
+        dock.makeWay()
+
+        assertFalse(dock.isBusy)
+        assertEquals(RIGHT to 400f, desk.spot)
+    }
+
+    @Test
+    fun shouldLandAboveATextFieldAtTheBottom() {
+        desk.taken = listOf(StagePart(0f, 700f, 1_000f, 800f))
+
+        dock.touch(DOWN, RIGHT, 400f)
+        dock.touch(MOVE, 300f, 760f)
+        dock.touch(UP, 300f, 760f)
+        desk.advance(frames = 300)
+
+        assertEquals(LEFT to 700f - DOCK_INSET, desk.spot)
+    }
+
+    @Test
+    fun shouldFindTheClosestPlaceThatNothingTakes() {
+        desk.taken = listOf(
+            StagePart(0f, 360f, 1_000f, 420f),
+            StagePart(0f, 250f, 1_000f, 300f)
+        )
+
+        dock.reposition()
+
+        assertEquals(RIGHT to 420f + DOCK_INSET, desk.spot)
+    }
+
+    @Test
+    fun shouldLeaveTheBubbleWithTheFingerThatHasIt() {
+        dock.touch(DOWN, RIGHT, 400f)
+        dock.touch(MOVE, 300f, 250f)
+        desk.taken = listOf(StagePart(0f, 200f, 1_000f, 300f))
+
+        dock.makeWay()
+
+        assertEquals(300f to 250f, desk.spot)
     }
 
     @Test

@@ -19,6 +19,7 @@ import 'package:apollo/chat/presentation/slash_command_autocomplete.dart';
 import 'package:apollo/chat/presentation/voice_button.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/free_parts.dart';
 import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/shared/text_field_semantics.dart';
 import 'package:flutter/services.dart';
@@ -512,8 +513,10 @@ class _ChatComposerState() extends State<ChatComposer> {
                       onEdit: _canEdit ? _editQueued : null,
                     ),
                   ),
-                RepaintBoundary(
-                  child: _buildInput(context, maxHeight: inputHeight),
+                FreePart(
+                  child: RepaintBoundary(
+                    child: _buildInput(context, maxHeight: inputHeight),
+                  ),
                 ),
               ],
             );

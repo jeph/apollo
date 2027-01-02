@@ -69,6 +69,9 @@ final class const DesktopAssistant(
   BubbleHandover? get handover => pip.handover;
 
   @override
+  BubbleRoom? get room => null;
+
+  @override
   Stream<AssistantEvent> get events => sheet.events;
 
   @override

@@ -23,7 +23,7 @@ internal class InAppSheet(
 ) : BubbleSheet(app, inApp = true) {
     override val container: ViewGroup by lazy { activity.findViewById(android.R.id.content) }
     override val orb by lazy { SheetOrb(activity, assistant.orb) }
-    override val corner get() = container.boundsOnScreen.run { Point(left, top) }
+    public override val corner get() = container.boundsOnScreen.run { Point(left, top) }
     private var picture: InAppPicture? = null
 
     /** The user chooses a file for the sheet, for which Android opens a page of its own. */

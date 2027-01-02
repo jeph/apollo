@@ -103,6 +103,7 @@ class Measurement:
         self._session = uuid.uuid4().hex
         self._situations = {
             cost_domain.Situation.REST: self._at_rest,
+            cost_domain.Situation.IN_APOLLO: self._in_apollo,
             cost_domain.Situation.ASLEEP: self._asleep,
             cost_domain.Situation.BATTERY_SAVER: self._battery_saver,
             cost_domain.Situation.NO_ANIMATIONS: self._no_animations,
@@ -186,6 +187,12 @@ class Measurement:
         yield
 
     @contextlib.contextmanager
+    def _in_apollo(self) -> Generator[None]:
+        self._device.open_apollo()
+        with self._at_rest():
+            yield
+
+    @contextlib.contextmanager
     def _asleep(self) -> Generator[None]:
         with self._at_rest():
             self._device.pause(_FALLING_ASLEEP_SECONDS)
@@ -249,7 +256,7 @@ class Measurement:
 
     def _sample(self, situation: cost_domain.Situation) -> cost_domain.Sample:
         seconds = self._options.seconds
-        if situation is cost_domain.Situation.REST:
+        if situation.is_rest:
             seconds *= _LONGER_AT_REST
         self._check_shown()
         self._device.shoot(situation)
@@ -270,7 +277,7 @@ class Measurement:
         self, situation: cost_domain.Situation, frames: tuple[cost_domain.Frame, ...]
     ) -> None:
         is_lively = cost_domain.is_lively(frames)
-        if situation is cost_domain.Situation.REST:
+        if situation.is_rest:
             self._device.check("Pip to be awake and to blink", passed=is_lively)
         if situation is cost_domain.Situation.ASLEEP:
             self._device.check("Pip to sleep without a move", passed=not is_lively)

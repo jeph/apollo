@@ -20,6 +20,9 @@ enum MicrophonePermission { granted, denied, blocked }
 /// Where a bubble is in the view that has the sheet, in physical pixels.
 typedef OrbPlace = ({double centerX, double centerY, double diameter});
 
+/// A part of the view that has the app, in physical pixels.
+typedef ViewPart = ({double left, double top, double right, double bottom});
+
 /// The texture with the living bubble, unless the app draws that itself. And
 /// where the bubble is waiting to fly in from, if it is on the screen.
 typedef AssistantEntrance = ({int? bubble, OrbPlace? from});
@@ -32,8 +35,7 @@ typedef AssistantEntrance = ({int? bubble, OrbPlace? from});
 ///
 /// Unless there is a `live` look or the user wants to keep it, the bubble only
 /// stays after the sheet with a `title` and `keepsBubble`. Hermes can finish
-/// its work in that chat without the bubble. Without a `live` look, it also
-/// leaves once Apollo is opened, until the sheet opens again.
+/// its work in that chat without the bubble.
 ///
 /// `live` is null outside a Live call. During one, the bubble at the edge of
 /// the screen shows it instead of `mood` and news, and `approval` beside it. An
@@ -163,12 +165,21 @@ abstract interface class BubbleHandover() {
   Future<void> giveBack();
 }
 
+/// Keeps the bubble off what the user needs in Apollo itself.
+abstract interface class BubbleRoom() {
+  /// The bubble moves away from all [parts] while Apollo is in front.
+  Future<void> keepFree(List<ViewPart> parts);
+}
+
 abstract interface class AssistantPlatform() {
   AssistantSystem get system;
 
   /// Null where the platform draws no bubble into the sheet, which then opens
   /// and closes without one.
   BubbleHandover? get handover;
+
+  /// Null where the bubble doesn't float over Apollo's own pages.
+  BubbleRoom? get room;
 
   /// Listen before calling [state], which can report an earlier opening here.
   Stream<AssistantEvent> get events;

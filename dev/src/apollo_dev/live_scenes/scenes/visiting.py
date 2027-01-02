@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import domain, lines
 
 if TYPE_CHECKING:
@@ -12,6 +13,8 @@ _CHAT_BUBBLE = rf"{_CHAT}( #\d+)?"
 _NAMELESS = "Apollo"
 _CHAT_OFF = "Turn chat off"
 _UNSENT = "unsent"
+_IN_THE_TEXT_FIELD = 0.93
+_BUBBLE_ABOVE_FIELD = 100
 _GREETING = "Pick up where you left off"
 _REMARK = "It is a lovely day."
 _REPLY = "It is, enjoy the sun."
@@ -24,19 +27,42 @@ def _ask_in_card(play: shared_stage.SharedStage) -> None:
     play.see(lines.PARCEL_ANSWER)
 
 
+def _check_above_text_field(play: stage.Stage) -> None:
+    bubble = play.see_closed_bubble(_CHAT_BUBBLE)
+    field = play.see("Attach photos or files")
+    play.check(
+        f"the bubble at {bubble.center} above the text field at {field.center}",
+        passed=bubble.center.y < field.center.y - _BUBBLE_ABOVE_FIELD,
+    )
+
+
 @domain.scene(
     "bubble-after-apollo",
-    "The bubble hides in Apollo and is back in its place after leaving it",
-    "Its chat is still in the card",
+    "The bubble stays in Apollo, where it leaves the text field free",
+    "A tap on it opens its chat in the card there",
+    "It is back in its place after leaving Apollo",
 )
 def _bubble_after_apollo(play: stage.Stage) -> None:
     _ask_in_card(play)
     play.go_home()
+    width, height = play.screen_size()
+    play.drag_to(
+        play.see_closed_bubble(_CHAT_BUBBLE),
+        device_domain.Point(width * 4 // 5, round(height * _IN_THE_TEXT_FIELD)),
+    )
+    play.pause(2)
     before = play.see_closed_bubble(_CHAT_BUBBLE).center
     play.open_apollo()
     play.see(_GREETING)
-    play.see_no_closed_bubble(_CHAT_BUBBLE)
+    _check_above_text_field(play)
     play.shoot("apollo")
+    play.type_unsent("Ask anything", _UNSENT)
+    play.pause(2)
+    _check_above_text_field(play)
+    play.shoot("keyboard")
+    play.touch(play.see_closed_bubble(_CHAT_BUBBLE).center)
+    play.see(lines.PARCEL_ANSWER)
+    play.shoot("card")
     play.go_home()
     after = play.see_closed_bubble(_CHAT_BUBBLE).center
     play.shoot("bubble")
@@ -47,12 +73,14 @@ def _bubble_after_apollo(play: stage.Stage) -> None:
 
 @domain.scene(
     "bubble-after-the-card-led-to-apollo",
-    "The bubble waits after Open in Apollo, although nothing was asked",
+    "The bubble stays after Open in Apollo, although nothing was asked",
 )
 def _from_the_card(play: stage.Stage) -> None:
     play.open_card()
     play.tap("Open in Apollo")
     play.see(_GREETING)
+    play.see_closed_bubble(_NAMELESS)
+    play.shoot("apollo")
     play.go_home()
     play.see_closed_bubble(_NAMELESS)
     play.shoot("bubble")

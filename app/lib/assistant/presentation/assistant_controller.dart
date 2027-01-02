@@ -422,6 +422,12 @@ final class AssistantController({
   Future<void> giveBack() =>
       _request(() async => await _platform.handover?.giveBack());
 
+  /// Keeps the bubble off these parts of Apollo. Null if it never gets there.
+  ValueChanged<List<ViewPart>>? get keepFree => switch (_platform.room) {
+    final room? => (parts) => unawaited(_request(() => room.keepFree(parts))),
+    null => null,
+  };
+
   Future<void> touchBubble() => _request(_platform.touchBubble);
 
   /// Starts a call in the open chat, or in a new one. False when none

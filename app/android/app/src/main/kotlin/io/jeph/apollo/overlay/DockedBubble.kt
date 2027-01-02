@@ -4,10 +4,13 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.PointF
 import android.graphics.Rect
+import android.graphics.RectF
 import android.hardware.input.InputManager
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Button
+import androidx.core.graphics.component1
+import androidx.core.graphics.component2
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -31,6 +34,14 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
 
     /** How much it can draw on above that centre. */
     protected open val headroom get() = DOCK_INSET
+
+    /** What the docked bubble leaves free, on the display. */
+    var taken = emptyList<RectF>()
+        set(value) {
+            if (field == value) return
+            field = value
+            if (parent != null) dock.makeWay()
+        }
     val dragged get() = dock.isDragged
 
     /** Not with animations turned off in Android's settings or while the screen is off. */
@@ -102,6 +113,11 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
         private val removal = DropPurpose.removing(dismissAll)
         override val width get() = window.screen.width().toFloat()
         override val height get() = window.screen.height().toFloat()
+        override val taken
+            get() = this@DockedBubble.taken.map {
+                val (left, top) = window.screen
+                StagePart(it.left - left, it.top - top, it.right - left, it.bottom - top)
+            }
         override val bubbleX get() = window.spotX - window.screen.left
         override val bubbleY get() = window.spotY - window.screen.top
 

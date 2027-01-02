@@ -16,7 +16,8 @@ import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 
-final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
+final class FakeAssistantPlatform
+    implements AssistantPlatform, BubbleHandover, BubbleRoom {
   @override
   AssistantSystem system = androidSystem;
   bool handsBubbleOver = true;
@@ -51,6 +52,7 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
   final List<OrbPlace> flight = [];
   int landings = 0;
   int givebacks = 0;
+  List<ViewPart> freeParts = const [];
   int bubbleTouches = 0;
   int closes = 0;
   int dismissals = 0;
@@ -65,6 +67,9 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
 
   @override
   BubbleHandover? get handover => handsBubbleOver ? this : null;
+
+  @override
+  BubbleRoom get room => this;
 
   @override
   Stream<AssistantEvent> get events => _events.stream;
@@ -170,6 +175,9 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
     _throwFailure();
     givebacks++;
   }
+
+  @override
+  Future<void> keepFree(List<ViewPart> parts) async => freeParts = parts;
 
   @override
   Future<void> touchBubble() async {

@@ -23,6 +23,7 @@ import 'package:apollo/pairing/presentation/pairing_scan_screen.dart';
 import 'package:apollo/pairing/presentation/welcome_screen.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/free_parts.dart';
 import 'package:apollo/shared/page_insets.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
@@ -267,6 +268,26 @@ class _ApolloAppState()
     }
   }
 
+  Widget _watchFreeParts(BuildContext context, Widget child) {
+    final keepFree = widget.assistantController?.keepFree;
+    if (keepFree == null) return child;
+    return FreePartsWatch(
+      onChanged: (places) {
+        final scale = View.of(context).devicePixelRatio;
+        keepFree([
+          for (final place in places)
+            (
+              left: place.left * scale,
+              top: place.top * scale,
+              right: place.right * scale,
+              bottom: place.bottom * scale,
+            ),
+        ]);
+      },
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = ListenableBuilder(
@@ -282,8 +303,11 @@ class _ApolloAppState()
           theme: ApolloTheme.light(),
           darkTheme: ApolloTheme.dark(),
           themeMode: toFlutterThemeMode(widget.appearanceController.mode),
-          builder: (context, child) => PageInsets(
-            child: widget.windowBuilder?.call(context, child) ?? child!,
+          builder: (context, child) => _watchFreeParts(
+            context,
+            PageInsets(
+              child: widget.windowBuilder?.call(context, child) ?? child!,
+            ),
           ),
           home: _buildCurrentScreen(),
         );

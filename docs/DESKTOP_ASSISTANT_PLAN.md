@@ -241,6 +241,8 @@ Android's Pip before any of his code moved is commit 65fe0f17. His 1,431 picture
 
 - The outliers come from a busy Mac, which counts a frame in the wrong half second. So compare medians.
 - Talking was measured with commit a861f90d. Between the two, only the way in which tests pass him a movement changed.
+- After Task 73, he drew the same at rest over Apollo as over the home screen: 25 objects, 696 bytes and about 520 wanted frames a minute. The one object more than in the table was already there before Tasks 72 and 73.
+- Finding out what Pip has to keep clear of took about 0.04 ms a frame while an answer streamed and the chat scrolled in a release build. Without Pip on the screen, Apollo used no more processor time than before, as far as the busy Mac let us tell.
 - While he stands still, the app allocates almost nothing: 0 KB a minute, once 19.
 - After Tasks 27 and 37, objects, bytes and wanted frames were the same as before, at rest and asleep. After Task 27 they were also the same in a silent call.
 - After Task 40, all 1,431 pictures were the same to the pixel. Its release build and this one took turns in a call, and both made 21 objects and 624 bytes per frame in a silent one, and 22 objects and 640 bytes while he talks, with about as many wanted frames. That rests on few measurements, because the Mac was too busy: in a silent call 1 of this build and 2 of the new one, and while he talks 4 and 2. Of those six, the three at a load of 290 to 460 came out different (21 to 31 objects) and don't count.
@@ -426,7 +428,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   The shortcut and Pip open the sheet over Apollo too, instead of a new chat in Apollo. The button with two arrows opens the same chat in Apollo and closes the sheet. **Open in Live** starts a call without leaving Apollo.
 - [x] **72. `assistant` — The sheet over Apollo on Android** `[A]`
   The power button opens the sheet over the page that is open in Apollo, as on the desktop. Android's Flutter can show its view in only one window, so here the sheet is drawn inside Apollo's own view. Try it with the keyboard, Back, rotation, split screen, a foldable, a locked device, and a call that starts there. Over other apps, nothing changes.
-- [ ] **73. `assistant` — Pip stays over Apollo on Android** `[A]`
+- [x] **73. `assistant` — Pip stays over Apollo on Android** `[A]`
   If he was on the screen, he stays when Apollo opens, and a tap opens the sheet there. He never covers what you type or **Send**. The setting to keep him and the X work as before. Hermes and Pilot still may not use Apollo. Measure what he costs while Apollo is open.
 - [ ] **74. `assistant` — Pip shows what goes on** `[K]` `[M]` `[A]`
   He thinks, waves and opens what waits, and **Keep the bubble** works, by the rules Android has. Android's `BubbleMemory` moves to shared Kotlin, and the Mac uses it instead of the first version in Dart from Task 53.

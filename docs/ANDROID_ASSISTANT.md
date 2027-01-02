@@ -128,7 +128,7 @@ If [mobile control](#mobile-control) is on, Hermes can use other apps during a c
 
 ### Hang up
 
-- **To keep the bubble**, tap it and then the red phone. It stays where it is, and a tap opens the assistant. If you do this over Apollo itself, the bubble is back once you leave Apollo.
+- **To keep the bubble**, tap it and then the red phone. It stays where it is, and a tap opens the assistant.
 - **To remove the bubble too**, drag it onto the X. The power button brings it back.
 - You can also hold the power button, or tap the red **Hang Up** button in the notification "Live is on". It also shows on the lock screen and works there without unlocking. If you don't see the button, tap the arrow in the notification first.
 - A call from the [headset button](#headset-button) ends with a second press.
@@ -327,7 +327,7 @@ When you close the assistant after asking something, in a new chat or an earlier
 - There Pip taps its chin while Hermes works on something you asked in the assistant. It waves when one of your chats or the Inbox has something new, or when Hermes still waits for your answer in your last chat. It keeps waving until you have read the news, or until the question is answered, here or on another device. Swiping away Android's notifications doesn't change it.
 - Tap it to open what waits for you, also while Hermes works in another chat: your last chat if Hermes needs an answer there, otherwise the newest of those chats or the Inbox. When nothing waits, it opens what the assistant showed last. Before you first open the assistant, it opens the newest of all your chats.
 - **Keep the bubble** in **Settings → Assistant** also keeps it there when you close the assistant without asking anything, with or without chat bubbles. On its own, that gives Hermes no access to the screen.
-- Apollo itself hides it, and it is back when you leave. After the button with two arrows it waits there too, even if you didn't ask anything. A Live call keeps its bubble over Apollo.
+- It stays when you open Apollo itself, also with the button with two arrows, even if you didn't ask anything. There it moves away from the keyboard and from where you type and send, and goes back when that is free again. The chats that open out of a chat bubble hide it, except in a Live call.
 - Drag it onto the X to remove it. Hermes still finishes what you typed in the assistant, and the bubble returns once you use the assistant again.
 - Flick it to throw it. The harder the flick, the farther and faster it flies, and a faint one doesn't cross the screen. It then drifts to the edge, and you can catch it on the way. Chat bubbles fly the same way.
 - At rest, Pip stops moving in Battery Saver, and on the edge of the screen also while the device is locked. It always stops when the screen is off or the device's animations are off.
@@ -470,6 +470,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Mobile control under the sheet | A first tap by place worked. A dialog, a menu and a drop-down list that were open in Chrome when the assistant came up were in the first list |
 | Mobile control in a release build | On Android 17, looking, tapping by number and by place, typing, pausing and stopping worked in a production build with shrunk code. It was changed only to accept the local test relay without TLS |
 | The sheet over Apollo | On Android 17, the power button opened it over the new chat, a chat and Settings, with the keyboard up, on a phone on its side and at the size of an unfolded phone. The two arrows, All chats, Back, attaching a file, turning the device and unlocking it worked. Home closed it, also from Android's file picker. Calls that started there ended there, and their chat opened |
+| Pip over Apollo | On Android 17, he stayed when Apollo opened, kept clear of the text field and the keyboard and went back afterwards. A tap opened the sheet there, and the X took him away. He drew as much over Apollo as over other apps |
 | Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. |
 
 ## How Android behaves
