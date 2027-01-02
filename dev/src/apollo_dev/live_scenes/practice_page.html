@@ -26,6 +26,14 @@
         touch-action: manipulation;
         user-select: none;
       }
+      #row {
+        overflow-x: scroll;
+        white-space: nowrap;
+      }
+      #row div {
+        background: linear-gradient(to right, #fff, #888);
+        width: 1200px;
+      }
       #field {
         background: #ddd;
         height: 180px;
@@ -43,6 +51,7 @@
       <input id="name" aria-label="Name" autocomplete="off" enterkeyhint="done" />
     </form>
     <div id="field">Drag here</div>
+    <div id="row"><div>Scroll this row sideways</div></div>
     <script>
       let last = Promise.resolve();
       const report = (what, more = {}) => {
@@ -81,6 +90,8 @@
         report("long press", { on: event.target.id });
       });
       addEventListener("scrollend", () => report("scrolled", { y: scrollY }));
+      const row = document.getElementById("row");
+      row.addEventListener("scrollend", () => report("row scrolled", { x: row.scrollLeft }));
       name.addEventListener("input", () => report("typed", { text: name.value }));
       name.form.addEventListener("submit", (event) => {
         event.preventDefault();

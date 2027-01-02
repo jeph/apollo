@@ -39,8 +39,8 @@ def move(spot: Spot) -> Command:
     return {"type": "computer.move", "x": {"absolute": x}, "y": {"absolute": y}}
 
 
-def scroll(dy: int) -> Command:
-    return {"type": "computer.scroll", "dx": 0, "dy": dy}
+def scroll(dy: int = 0, *, dx: int = 0) -> Command:
+    return {"type": "computer.scroll", "dx": dx, "dy": dy}
 
 
 def sleep(milliseconds: int) -> Command:

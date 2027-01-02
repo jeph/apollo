@@ -196,6 +196,26 @@ def _scrolling(play: stage.Stage) -> None:
 
 
 @domain.scene(
+    "pilot-scroll-sideways",
+    "A positive dx shows what is further right, and a negative one goes back",
+)
+def _scrolling_sideways(play: stage.Stage) -> None:
+    distance = 300
+    pilot = _board(play)
+    there = orders.move(pilot.spot("row"))
+    pilot.start(
+        orders.order(there, orders.scroll(dx=distance)),
+        orders.RESULTS,
+        orders.order(there, orders.scroll(dx=-distance)),
+    )
+    pilot.see_results(_MOVE, ("scroll", _DONE), _MOVE, ("scroll", _DONE))
+    wanted = pilot.page_pixels(distance)
+    slack = wanted / 10
+    pilot.wait_for_report("row scrolled", lambda it: abs(it["x"] - wanted) < slack)
+    pilot.wait_for_report("row scrolled", lambda it: it["x"] < slack)
+
+
+@domain.scene(
     "pilot-drag",
     "After a rest, Pilot picks something up before he moves it",
     "Without one, he swipes at once",
@@ -591,6 +611,7 @@ CHAPTER = domain.Chapter(
         _tapping,
         _typing,
         _scrolling,
+        _scrolling_sideways,
         _dragging,
         _drawing,
         _confirming_in_time,

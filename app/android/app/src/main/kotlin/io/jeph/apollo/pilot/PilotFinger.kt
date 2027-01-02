@@ -71,7 +71,7 @@ internal class PilotFinger(
         SkydiveCommand.Grab -> done { grip = Grip(pointer) }
         is SkydiveCommand.Click -> tap(isLong = command.button == MouseButton.RIGHT)
         SkydiveCommand.Release -> release()
-        is SkydiveCommand.Scroll -> moving { touches.scroll(pointer, command.dx, command.dy) }
+        is SkydiveCommand.Scroll -> moving { touches.scroll(pointer, -command.dx, command.dy) }
     }
 
     private suspend fun release(): Miss? {

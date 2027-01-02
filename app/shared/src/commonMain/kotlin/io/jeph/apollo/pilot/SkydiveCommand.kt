@@ -21,6 +21,7 @@ sealed interface SkydiveCommand {
 
     data object Grab : Pointing
 
+    /** Shows what is that much further right and further up. */
     data class Scroll(val dx: Int, val dy: Int) : Pointing
 
     data class HoldKey(val key: String) : OnScreen

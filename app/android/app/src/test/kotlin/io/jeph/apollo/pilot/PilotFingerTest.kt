@@ -81,6 +81,14 @@ class PilotFingerTest {
     }
 
     @Test
+    fun shouldPullTheContentLeftToShowWhatIsFurtherRight() = runnerTest { runner ->
+        runner.take(orders(SkydiveCommand.Scroll(300, 0)))
+        runCurrent()
+
+        assertEquals(listOf("scroll -300,0"), phone.log)
+    }
+
+    @Test
     fun shouldRefuseATapChosenBeforeTheScreenStoppedScrolling() = runnerTest { runner ->
         val click = SkydiveCommand.Click(MouseButton.LEFT)
         runner.take(orders(SkydiveCommand.Scroll(0, -400), seenAt = 0))
