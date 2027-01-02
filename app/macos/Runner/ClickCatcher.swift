@@ -17,7 +17,7 @@ final class ClickCatcher: NSPanel {
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
     contentView = catcher
-    acceptsMouseMovedEvents = true
+    acceptsMouseMovedEvents = !shape.isEmpty
   }
 
   override var canBecomeKey: Bool { false }
@@ -37,6 +37,7 @@ final class ClickCatcher: NSPanel {
 
   func setShape(_ shape: ClickableShape) {
     catcher.shape = shape
+    acceptsMouseMovedEvents = !shape.isEmpty
   }
 
   func cancelPress() {
@@ -162,13 +163,17 @@ private final class ClickCatcherView: NSView {
   override func rightMouseDragged(with event: NSEvent) { target?.rightMouseDragged(with: event) }
   override func rightMouseUp(with event: NSEvent) { target?.rightMouseUp(with: event) }
 
+  // AppKit can send the same move to two overlapping panels. When Pip flies into
+  // the sheet, his empty window mustn't take the pointer back from the chat row.
+  private var tracksMouse: Bool { !shape.isEmpty && !ClickCatcher.isPressed }
+
   override func mouseMoved(with event: NSEvent) {
-    if !ClickCatcher.isPressed { target?.mouseMoved(with: event) }
+    if tracksMouse { target?.mouseMoved(with: event) }
   }
 
   override func mouseEntered(with event: NSEvent) {
     exit = nil
-    if !ClickCatcher.isPressed { target?.mouseEntered(with: event) }
+    if tracksMouse { target?.mouseEntered(with: event) }
   }
 
   override func mouseExited(with event: NSEvent) {

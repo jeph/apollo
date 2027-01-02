@@ -3,10 +3,14 @@ import Testing
 
 @MainActor
 struct PostedEventTests {
-  @Test("should deliver each hover to the floating view once, but none from Pilot")
+  @Test("should deliver a hover once and ignore Pilot and the empty window Pip left behind")
   func hover() throws {
     _ = NSApplication.shared
-    let shape = try #require(ClickableShape([] as [[String: Double]]))
+    let shape = try #require(
+      ClickableShape([
+        ["left": 0.0, "top": 0.0, "width": 80.0, "height": 80.0, "cornerRadius": 0.0]
+      ]))
+    let empty = try #require(ClickableShape([] as [[String: Double]]))
     let catcher = ClickCatcher(shape: shape)
     let panel = NSPanel()
     let observer = HoverObserver()
@@ -17,7 +21,10 @@ struct PostedEventTests {
     let first = try move(to: 30, source: 0)
     let second = try move(to: 35, source: getppid())
     catcher.sendEvent(first)
-    catcher.sendEvent(try move(to: 100, source: getpid()))
+    catcher.sendEvent(try move(to: 32, source: getpid()))
+    catcher.setShape(empty)
+    catcher.sendEvent(try move(to: 33, source: 0))
+    catcher.setShape(shape)
     catcher.sendEvent(second)
 
     #expect(observer.moves == [first.locationInWindow, second.locationInWindow])

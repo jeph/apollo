@@ -24,6 +24,8 @@ struct ClickableShape {
 
   private let areas: [Area]
 
+  var isEmpty: Bool { areas.isEmpty }
+
   init?(_ value: Any?) {
     guard let values = value as? [[String: Double]] else { return nil }
     var areas: [Area] = []
