@@ -47,6 +47,24 @@ void main() {
       ]);
     });
 
+    test('should stay open when the shortcut ends a call', () async {
+      var isInCall = true;
+      sheet.isInCall = () => isInCall;
+      await sheet.open(resume: true);
+
+      await sheet.toggle();
+
+      expect(windows.opened.single.isShown, isTrue);
+      expect(events, [
+        const AssistantOpened(resume: true),
+        const AssistantOpened(resume: false),
+      ]);
+
+      isInCall = false;
+      await sheet.toggle();
+      expect(windows.opened.single.isClosed, isTrue);
+    });
+
     testWidgets('should keep its window until the sheet has slid out', (
       tester,
     ) async {

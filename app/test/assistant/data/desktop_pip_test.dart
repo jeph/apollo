@@ -229,6 +229,22 @@ void main() {
       ));
     }
 
+    test('should keep his hat when the shortcut ends a call', () async {
+      await allow({PipHat.fez, PipHat.crown});
+      await settle();
+      await sheet.open(resume: true);
+      await settle();
+      expect(await bubble.pipHat(), PipHat.crown);
+      pip.render(_frame(hasChat: true, live: call));
+
+      await sheet.toggle();
+      pip.render(_frame(hasChat: true));
+      await settle();
+
+      expect(sheet.isOpen, isTrue);
+      expect(await bubble.pipHat(), PipHat.crown);
+    });
+
     test(
       'should put on another hat when the sheet opens, if he is away',
       () async {

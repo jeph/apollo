@@ -53,8 +53,15 @@ final class DesktopSheet({
   /// Where the window is, or was before it closed.
   ValueListenable<SheetPlace?> get place => _place;
 
+  /// Whether a call is on, which the shortcut ends while the sheet is open.
+  bool Function() isInCall = () => false;
+
   /// What the shortcut does.
-  Future<void> toggle() => _window == null ? open(resume: false) : close();
+  Future<void> toggle() async {
+    if (_window == null) return await open(resume: false);
+    if (!_hasOpened || !isInCall()) return await close();
+    _events.add(const AssistantOpened(resume: false));
+  }
 
   /// The sheet has slid out, so the window can go.
   void left() {

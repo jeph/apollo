@@ -78,6 +78,9 @@ final class DesktopPip({
   bool _isOut = false;
   bool _isChangingHat = false;
 
+  /// It tells once more that it opened when the shortcut ends a call in it.
+  bool _isSheetOpen = false;
+
   /// Dropped on the X, but the call hasn't ended yet.
   bool _isHangingUp = false;
 
@@ -94,6 +97,7 @@ final class DesktopPip({
         ..sendPipOff = _comeOut
         ..onGone = (() => unawaited(_sheetGone()))
         ..prepare = _prepare
+        ..isInCall = (() => _frame?.live != null)
         ..events.listen(_follow);
       _bubble.changes.listen((_) => unawaited(_read()));
       unawaited(_read());
@@ -164,11 +168,13 @@ final class DesktopPip({
 
   void _follow(AssistantEvent event) {
     switch (event) {
-      case AssistantOpened():
+      case AssistantOpened() when !_isSheetOpen:
+        _isSheetOpen = true;
         _setDismissed(isDismissed: false);
         figure.assistantOpens(DateTime.now());
         unawaited(_changeHat());
       case AssistantClosed():
+        _isSheetOpen = false;
         // What the sheet showed last may be new.
         unawaited(_read());
       case AssistantDismissed():
