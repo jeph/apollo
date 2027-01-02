@@ -705,6 +705,7 @@ The emulator keeps running in the background after `up` returns. All commands pr
 uv run --project dev apollo-dev mac up my-task
 uv run --project dev apollo-dev mac install my-task
 uv run --project dev apollo-dev mac pair my-task
+uv run --project dev apollo-dev mac sound my-task talk.aiff
 uv run --project dev apollo-dev mac run my-task
 uv run --project dev apollo-dev mac shot my-task /tmp/apollo.png
 uv run --project dev apollo-dev mac record my-task /tmp/apollo.mp4 --seconds 5
@@ -719,6 +720,7 @@ uv run --project dev apollo-dev mac down my-task
 | `up` | Creates a fresh VM, boots it without a window and returns when its desktop is ready. macOS runs two Mac VMs at a time, for all projects together, so it may have to wait for up to an hour. It says so. If it fails or you stop it, it deletes the VM again |
 | `install` | Copies this checkout's debug dev build, or the `.app` you name, into the VM's Applications folder and lets it use the microphone, record the screen, and post and watch input. Add `--no-grant` to test what macOS asks. Installing a newer build keeps the pairing and the permissions, also those you allowed by hand |
 | `pair` | Starts the app without its earlier pairing, connects the VM with the stack of the same task, or of the one you name with `--stack`, and pairs them. Run it again after the stack was created anew, because its ports have changed |
+| `sound` | Gives the VM a made-up microphone and speaker, and plays the sound file into the microphone if you name one. Returns when it has been played. `say -o talk.aiff "Hello"` makes such a file |
 | `run` | Opens the app, after quitting an earlier run of it. Add `--app "Apollo.app"` for another installed app, `--env NAME=VALUE` for an environment variable, and `-- --flag value` at the end for arguments |
 | `shot`, `record` | Save a PNG, or an MP4 of up to 180 seconds |
 | `press` | Presses a key or a shortcut, such as `escape` or `shift+alt+space`, as a US keyboard has it. Hold `cmd`, `ctrl`, `alt`, `shift` or `fn` |

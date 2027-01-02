@@ -359,6 +359,13 @@ class MacPairCommand:
 
 
 @dataclasses.dataclass(frozen=True)
+class MacSoundCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    file: pathlib.Path | None
+
+
+@dataclasses.dataclass(frozen=True)
 class MacPressCommand:
     compose_file: pathlib.Path | None
     task_id: str
@@ -470,6 +477,7 @@ MacCommand = (
     | MacInstallCommand
     | MacRunCommand
     | MacPairCommand
+    | MacSoundCommand
     | MacShotCommand
     | MacRecordCommand
     | MacDownCommand
@@ -690,6 +698,16 @@ def _build_mac_subcommands(
     pair_parser.add_argument(
         "--stack",
         help="Task whose stack to pair with (default: the VM's own task).",
+    )
+
+    sound_parser = add_action(
+        "sound", "Give the VM a made-up microphone and speaker, and talk into it."
+    )
+    sound_parser.add_argument(
+        "file",
+        nargs="?",
+        type=pathlib.Path,
+        help="Sound file to play once into the microphone.",
     )
 
     run_parser = add_action("run", "Open an installed app, after quitting it.")
@@ -1331,6 +1349,8 @@ def _parse_mac_command(namespace: argparse.Namespace) -> MacCommand:
             command = MacPairCommand(
                 compose_file, task_id, namespace.app, namespace.stack or task_id
             )
+        case "sound":
+            command = MacSoundCommand(compose_file, task_id, namespace.file)
         case "shot":
             command = MacShotCommand(compose_file, task_id, namespace.output)
         case "record":

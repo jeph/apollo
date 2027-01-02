@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import shutil
 import subprocess
 import uuid
 from typing import IO, TYPE_CHECKING
@@ -36,6 +37,8 @@ def _interpret(script: str) -> tuple[str, ...]:
     source = (_SCRIPTS / script).read_text(encoding="utf-8")
     if script.endswith(".js"):
         return ("osascript", "-l", "JavaScript", "-e", source)
+    if script.endswith(".py"):
+        return ("/usr/bin/python3", "-c", source)
     return ("bash", "-c", source, script)
 
 
@@ -59,8 +62,7 @@ class TartGuest:
 
     def install(self, vm: str, app: pathlib.Path) -> None:
         source = app.resolve()
-        # The VM may keep seeing the old content of a file whose name comes back.
-        archive = self._files.inbox(vm) / f"{uuid.uuid4().hex}.tar"
+        archive = self._new_shared_file(vm, ".tar")
         try:
             self._pack(source, archive)
             self._run_script(
@@ -103,6 +105,25 @@ class TartGuest:
     def forget_pairing(self, vm: str, app: str) -> None:
         self._run_script(vm, "forget_pairing.sh", app)
 
+    def set_up_sound(self, vm: str) -> None:
+        self._run_script(vm, "set_up_sound.py", timeout_seconds=_LONG_SECONDS)
+
+    def play_into_microphone(self, vm: str, file: pathlib.Path) -> None:
+        shared = self._new_shared_file(vm, file.suffix)
+        try:
+            shutil.copyfile(file, shared)
+            self._run_script(
+                vm,
+                "play_into_microphone.js",
+                str(vm_files.GUEST_INBOX / shared.name),
+                timeout_seconds=_LONG_SECONDS,
+            )
+        except OSError as error:
+            msg = f"Could not copy {str(file)!r} for the VM: {error}"
+            raise domain.MacError(msg) from error
+        finally:
+            shared.unlink(missing_ok=True)
+
     def click(self, vm: str, click: domain.Click) -> None:
         self._run_script(
             vm,
@@ -123,6 +144,10 @@ class TartGuest:
     def read_screen(self, vm: str) -> domain.Screen:
         completed = self._run_script(vm, "list_windows.js")
         return _SCREEN.validate_json(completed.stdout)
+
+    def _new_shared_file(self, vm: str, suffix: str) -> pathlib.Path:
+        # The VM may keep seeing the old content of a file whose name comes back.
+        return self._files.inbox(vm) / f"{uuid.uuid4().hex}{suffix}"
 
     def _pack(self, source: pathlib.Path, archive: pathlib.Path) -> None:
         argv = [_MACOS_TAR, "-C", str(source.parent), "-cf", str(archive), source.name]

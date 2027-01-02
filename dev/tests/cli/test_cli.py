@@ -952,6 +952,11 @@ class TestMacArguments:
                 ["pair", "demo", "--stack", "other"],
                 parser.MacPairCommand(None, "demo", "Apollo Dev.app", "other"),
             ),
+            (["sound", "demo"], parser.MacSoundCommand(None, "demo", None)),
+            (
+                ["sound", "demo", "talk.aiff"],
+                parser.MacSoundCommand(None, "demo", pathlib.Path("talk.aiff")),
+            ),
             (["windows", "demo"], parser.MacWindowsCommand(None, "demo")),
             (["down", "demo"], parser.MacDownCommand(None, "demo")),
         ],

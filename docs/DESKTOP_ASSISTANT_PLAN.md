@@ -241,7 +241,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   `apollo-dev mac press|click|drag|windows`, so that a proof can use shortcuts, drag Pip and list what floats over other apps.
 - [x] **7. `dev` — Pair the VM with a stack** `[T]`
   The app in the VM pairs with the task's stack on the host, chats, and reaches the fake voice's media ports.
-- [ ] **7a. `dev` — Sound in the VM** `[T]`
+- [x] **7a. `dev` — Sound in the VM** `[T]`
   `apollo-dev mac sound` gives a VM a made-up microphone and speaker, and plays a file into the microphone. A VM never gets the Mac's real ones.
 - [x] **8. `dev/fake-voice` — Recordings of real Skydive sessions** `[T]`
   Choose sessions from `~/Developer/skydive-experiment-results` that cover every command seen so far, and keep their messages as test data. This repository is public, so remove everything private and check each file by hand. Costs no allowance.

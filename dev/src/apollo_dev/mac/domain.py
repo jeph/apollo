@@ -173,6 +173,13 @@ class PairedMac:
 
 
 @dataclasses.dataclass(frozen=True)
+class MacSound:
+    task_id: str
+    vm: str
+    played: str | None
+
+
+@dataclasses.dataclass(frozen=True)
 class MacRemoved:
     task_id: str
     status: str
@@ -220,6 +227,10 @@ class Guest(Protocol):
     def copy_text(self, vm: str, text: str) -> None: ...
 
     def forget_pairing(self, vm: str, app: str) -> None: ...
+
+    def set_up_sound(self, vm: str) -> None: ...
+
+    def play_into_microphone(self, vm: str, file: pathlib.Path) -> None: ...
 
     def click(self, vm: str, click: Click) -> None: ...
 
@@ -312,6 +323,16 @@ class MacController:
         vm = self._find(task_id)
         self._guest.record_video(vm, output, seconds)
         return SavedFile(task_id, vm, str(output))
+
+    def sound(self, task_id: str, file: pathlib.Path | None) -> MacSound:
+        vm = self._find(task_id)
+        if file is not None and not file.is_file():
+            msg = f"There is no sound file {str(file)!r}."
+            raise stack_domain.InvalidArgumentError(msg)
+        self._guest.set_up_sound(vm)
+        if file is not None:
+            self._guest.play_into_microphone(vm, file)
+        return MacSound(task_id, vm, None if file is None else str(file))
 
     def pair(self, task_id: str, app: str, stack_id: str) -> PairedMac:
         vm = self._find(task_id)

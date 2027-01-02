@@ -110,6 +110,7 @@ class FakeGuest:
         self.clipboard = ""
         self.entered: list[str] = []
         self.chat: list[str] = []
+        self.heard: list[str] = []
         self.is_paired = False
         self.windows = (_window(pid=321),)
 
@@ -144,6 +145,14 @@ class FakeGuest:
         del vm
         if chord == keys.parse_chord("return"):
             (self.chat if self.is_paired else self.entered).append(self.clipboard)
+
+    def set_up_sound(self, vm: str) -> None:
+        del vm
+        self.heard.append("silence")
+
+    def play_into_microphone(self, vm: str, file: pathlib.Path) -> None:
+        del vm
+        self.heard.append(file.name)
 
     def forget_pairing(self, vm: str, app: str) -> None:
         del vm, app
@@ -361,6 +370,31 @@ class TestPair:
             setup.macs.pair("demo", "Apollo Dev.app", "demo")
 
         assert setup.guest.entered == []
+
+
+class TestSound:
+    def test_should_set_up_the_sound_before_it_plays(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        setup = Setup()
+        setup.macs.up("demo")
+        file = tmp_path / "talk.aiff"
+        file.touch()
+
+        setup.macs.sound("demo", file)
+
+        assert setup.guest.heard == ["silence", "talk.aiff"]
+
+    def test_should_refuse_a_missing_file_before_it_changes_the_vm(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        setup = Setup()
+        setup.macs.up("demo")
+
+        with pytest.raises(stack_domain.InvalidArgumentError, match="no sound file"):
+            setup.macs.sound("demo", tmp_path / "talk.aiff")
+
+        assert setup.guest.heard == []
 
 
 class TestDown:

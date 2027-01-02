@@ -352,6 +352,8 @@ class CliApp:
                 result = macs.run(task_id, start)
             case parser.MacPairCommand(app=app, stack_id=stack_id):
                 result = macs.pair(task_id, app, stack_id)
+            case parser.MacSoundCommand(file=file):
+                result = macs.sound(task_id, file)
             case parser.MacShotCommand(output=output):
                 result = macs.shot(task_id, output)
             case parser.MacRecordCommand(output=output, seconds=seconds):

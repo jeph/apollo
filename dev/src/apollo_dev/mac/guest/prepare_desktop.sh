@@ -29,9 +29,10 @@ cat > "$approvals/ScreenCaptureApprovals.plist" << PLIST
 </plist>
 PLIST
 
-# Widgets and Spotlight take most of a busy Mac's time from the app. The cleaner of a
-# nearly full disk, cache_delete, stops every recording of the screen.
-for service in chronod notificationcenterui.agent cache_delete; do
+# Widgets, shortcuts and Spotlight take most of a busy Mac's time from the app, until its
+# sound has gaps. The cleaner of a nearly full disk, cache_delete, stops every recording of
+# the screen.
+for service in chronod notificationcenterui.agent siriactionsd cache_delete; do
   launchctl disable "gui/$UID/com.apple.$service"
   launchctl bootout "gui/$UID/com.apple.$service" 2> /dev/null || true
 done
