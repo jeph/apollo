@@ -221,7 +221,7 @@ class _AssistantSheetState()
       _focus.requestFocus();
       if (_bringsKeyboard) _waitForKeyboard();
     } else if (_hasKeyboard && _place == AssistantPlace.chat) {
-      if (switched || renewed || returned) _focus.requestFocus();
+      if (switched || renewed || returned) _takeKeyboard();
     } else if (switched ||
         asked ||
         introduces ||
@@ -229,6 +229,16 @@ class _AssistantSheetState()
       if (wasTyping) _waitForKeyboard();
       _focus.unfocus();
     }
+  }
+
+  /// With VoiceOver on, a Mac loses the keyboard with a text field that goes
+  /// while it has it. So the search gives it up first.
+  void _takeKeyboard() {
+    if (!_searchFocus.hasFocus) return _focus.requestFocus();
+    _searchFocus.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   void _followHeldBubble() {

@@ -296,8 +296,11 @@ void main() {
         await open(tester);
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);
+        final shown = find.text('New chat');
+        final before = tester.widgetList(shown).length;
         await mouse.moveTo(tester.getCenter(newChat));
         await settle(tester);
+        expect(shown, findsNWidgets(before + 1));
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
 
