@@ -553,8 +553,9 @@ Against the fake Skydive, until Task 115.
 
 - [ ] **114a. `spike` — Input for one app** `[M]`
   Click, drag, scroll, type Unicode and use shortcuts in a background window. Check the result in the target app, the user's focus, cursor and held keys and buttons, including when control is withdrawn during a drag. No global input as a fallback.
-- [ ] **114b. `spike` — Pictures of one app** `[M]`
-  For a single picture and for video, cover the window with another app, move it, resize it and close it. Only the approved content may appear. Check the coordinates, the last picture after Stop and what happens to ink.
+  **Blocked.** On macOS 27.2 sending events to a process left the pointer and global button state alone. Typing and Shift+Right worked in TextEdit and Safari, but clicks, dragging, scrolling and Select All didn't. Giving the event a window number could raise that window over the user's work.
+- [x] **114b. `spike` — Pictures of one app** `[M]`
+  The Mac's window picker lets one stream supply stills and video without access to the whole display. All 42 complete frames excluded other windows, including a second window of the same app and a separate test panel for ink. Use current frame geometry, not the original window bounds. Closing the window suspended the stream without ending it. Discard queued and repeated pictures on suspension, Stop Sharing or a switch. Never follow a replacement by title.
 - [ ] **114c. `plan` — What the sandbox permits** `[D]`
   Match the observed input and capture results. If safe background control isn't possible, keep it hidden and ask Jeph before changing the scope or the sandbox.
 - [ ] **114d. `app` — Which apps may be used** `[U]` `[M]`
