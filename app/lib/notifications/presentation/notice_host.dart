@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/notifications/domain/notice.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +18,9 @@ class const NoticeHost({
   State<NoticeHost> createState() => _NoticeHostState();
 }
 
-class _NoticeHostState() extends State<NoticeHost> with WidgetsBindingObserver {
+class _NoticeHostState()
+    extends State<NoticeHost>
+    with WidgetsBindingObserver, WindowStateObserver {
   late final StreamSubscription<Notice> _subscription;
   late final StreamSubscription<String> _deletions;
   OverlayEntry? _entry;
@@ -28,13 +31,11 @@ class _NoticeHostState() extends State<NoticeHost> with WidgetsBindingObserver {
   bool _promptShown = false;
 
   ChatController get _controller => widget.controller;
-  bool get _foreground =>
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _foreground => windowState == AppLifecycleState.resumed;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _controller.addListener(_scheduleRead);
     _subscription = _controller.notices.listen(_receive);
     _deletions = _controller.deletedConversations.listen((id) {
@@ -56,7 +57,7 @@ class _NoticeHostState() extends State<NoticeHost> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeWindowState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _dismiss();
       return;
@@ -184,7 +185,6 @@ class _NoticeHostState() extends State<NoticeHost> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_scheduleRead);
     unawaited(_subscription.cancel());
     unawaited(_deletions.cancel());

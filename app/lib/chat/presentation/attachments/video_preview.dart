@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_preview.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -61,7 +62,7 @@ class const VideoPreview({
 
 class _VideoPreviewState()
     extends State<VideoPreview>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, WindowStateObserver {
   final GlobalKey _boundary = GlobalKey();
   VideoPlayerController? _player;
   File? _file;
@@ -73,7 +74,6 @@ class _VideoPreviewState()
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
   }
 
@@ -134,7 +134,7 @@ class _VideoPreviewState()
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeWindowState(AppLifecycleState state) {
     if ((state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused) &&
         _player?.value.isPlaying == true) {
@@ -144,7 +144,6 @@ class _VideoPreviewState()
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     unawaited(_release());
     super.dispose();
   }

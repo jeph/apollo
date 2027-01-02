@@ -2,6 +2,8 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/desktop/domain/app_window.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/notifications/presentation/in_app_banner.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +75,45 @@ void main() {
         2,
       );
     });
+
+    testWidgets(
+      'should leave a reply unread while its window is closed or behind '
+      'another one',
+      (tester) async {
+        final window = ValueNotifier<AppWindowState?>((
+          isVisible: true,
+          hasFocus: false,
+        ));
+        addTearDown(window.dispose);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        stack = await TestChatStack.open();
+        await tester.pumpWidget(
+          WindowStateScope(state: window, child: buildChatShell(stack)),
+        );
+        await settleLiveStreams(tester);
+        stack.controller.openConversation('trip');
+        await settleLiveStreams(tester);
+        stack.gatewayClient.emitEvent(reply(1));
+        await settleLiveStreams(tester);
+        expect(stack.controller.isConversationUnread('trip'), isTrue);
+
+        window.value = (isVisible: false, hasFocus: false);
+        stack.gatewayClient.emitEvent(reply(2));
+        await settleLiveStreams(tester);
+        expect(stack.controller.isConversationUnread('trip'), isTrue);
+        expect(stack.gatewayClient.conversationReads, isEmpty);
+
+        window.value = (isVisible: true, hasFocus: true);
+        await settleLiveStreams(tester);
+        expect(stack.controller.isConversationUnread('trip'), isFalse);
+        expect(stack.gatewayClient.conversationReads, [
+          (conversationId: 'trip', throughId: 2),
+        ]);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
 
     testWidgets(
       'should never acknowledge background events or replay them on resume',

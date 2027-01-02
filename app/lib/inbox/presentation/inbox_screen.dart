@@ -2,6 +2,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
 import 'package:apollo/chat/presentation/chat_top_bar.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_card_view.dart';
 import 'package:apollo/shared/desktop.dart';
@@ -42,7 +43,7 @@ class InboxScreen extends StatefulWidget {
 
 class _InboxScreenState()
     extends State<InboxScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, WindowStateObserver {
   final GlobalKey _listKey = GlobalKey();
   int _lastSeen = 0;
   int? _lowestUnreadId;
@@ -52,7 +53,6 @@ class _InboxScreenState()
   void initState() {
     super.initState();
     _updateUnread();
-    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
@@ -73,13 +73,7 @@ class _InboxScreenState()
   }
 
   @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeWindowState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _scheduleRead();
       WidgetsBinding.instance.ensureVisualUpdate();
@@ -101,7 +95,7 @@ class _InboxScreenState()
     final unread = _lowestUnreadId;
     if (!mounted ||
         unread == null ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        windowState != AppLifecycleState.resumed ||
         ModalRoute.isCurrentOf(context) == false ||
         (context.findAncestorWidgetOfExactType<Offstage>()?.offstage ??
             false)) {

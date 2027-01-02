@@ -5,6 +5,8 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
 import 'package:apollo/chat/presentation/voice_button.dart';
+import 'package:apollo/desktop/domain/app_window.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,19 +37,26 @@ class _Recorder implements VoiceRecorder, VoiceRecording {
   @override
   Future<void> cancel() async => discarded = true;
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(
+    WidgetTester tester, {
+    ValueNotifier<AppWindowState?>? window,
+  }) async {
+    final state = window ?? ValueNotifier(null);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ApolloTheme.dark(),
-        home: Scaffold(
-          body: Center(
-            child: VoiceButton(
-              enabled: true,
-              recorder: () => this,
-              onRecorded: sent.add,
-              onError: (error) {
-                if (error != null) errors.add(error);
-              },
+      WindowStateScope(
+        state: state,
+        child: MaterialApp(
+          theme: ApolloTheme.dark(),
+          home: Scaffold(
+            body: Center(
+              child: VoiceButton(
+                enabled: true,
+                recorder: () => this,
+                onRecorded: sent.add,
+                onError: (error) {
+                  if (error != null) errors.add(error);
+                },
+              ),
             ),
           ),
         ),
@@ -100,6 +109,24 @@ void main() {
       expect(recorder.discarded, isTrue);
       expect(recorder.sent, isEmpty);
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('should cancel recording when another window gets the focus', (
+      tester,
+    ) async {
+      final window = ValueNotifier<AppWindowState?>((
+        isVisible: true,
+        hasFocus: true,
+      ));
+      addTearDown(window.dispose);
+      final recorder = _Recorder();
+      await recorder.show(tester, window: window);
+      await tester.tap(find.byType(VoiceButton));
+      await tester.pump(const Duration(seconds: 1));
+      window.value = (isVisible: true, hasFocus: false);
+      await tester.pumpAndSettle();
+      expect(recorder.discarded, isTrue);
+      expect(recorder.sent, isEmpty);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('should send one recording on release after half a second', (
       tester,

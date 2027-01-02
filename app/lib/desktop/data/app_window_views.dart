@@ -14,8 +14,17 @@ final class AppWindowViews(
 }) {
   final _open = ValueNotifier<Map<AppWindow, FlutterView>>(const {});
   final _values = Expando<TextEditingValue>();
+  bool _hadMoreWindows = false;
+
+  final Map<AppWindow, ValueNotifier<AppWindowState?>> _states = {
+    for (final window in AppWindow.values)
+      window: ValueNotifier<AppWindowState?>(null),
+  };
 
   ValueListenable<Map<AppWindow, FlutterView>> get open => _open;
+
+  /// Null until the platform reports the first ones.
+  Map<AppWindow, ValueListenable<AppWindowState?>> get states => _states;
 
   void start() {
     _channel.setMethodCallHandler(_handle);
@@ -30,6 +39,7 @@ final class AppWindowViews(
     if (left != null) _values[left] = left.textEditingValue;
     switch ((call.method, call.arguments)) {
       case ('open', {'window': final String window, 'view': final int id}):
+        _hadMoreWindows = true;
         _open.value = {
           ..._open.value,
           AppWindow.values.byName(window): _find(id: id)!,
@@ -38,14 +48,8 @@ final class AppWindowViews(
       case ('close', final String window):
         _open.value = {..._open.value}..remove(AppWindow.values.byName(window));
         await _nextFrame();
-      case ('focus', final int id):
-        SemanticsBinding.instance.platformDispatcher.onViewFocusChange?.call(
-          ViewFocusEvent(
-            viewId: id,
-            state: ViewFocusState.focused,
-            direction: ViewFocusDirection.undefined,
-          ),
-        );
+      case ('states', final Map<Object?, Object?> states):
+        _update(states);
         await Future<void>.value();
       default:
         throw MissingPluginException();
@@ -66,6 +70,39 @@ final class AppWindowViews(
     field.userUpdateTextEditingValue(
       value.copyWith(selection: left.selection),
       null,
+    );
+  }
+
+  void _update(Map<Object?, Object?> states) {
+    final focused = _focused;
+    for (final MapEntry(key: window, value: state) in _states.entries) {
+      state.value = switch (states[window.name]) {
+        {'isVisible': final bool isVisible, 'hasFocus': final bool hasFocus} =>
+          (isVisible: isVisible, hasFocus: hasFocus),
+        _ => (isVisible: false, hasFocus: false),
+      };
+    }
+    if (_focused case final window? when window != focused) _focus(window);
+  }
+
+  AppWindow? get _focused => AppWindow.values
+      .where((window) => _states[window]!.value?.hasFocus ?? false)
+      .firstOrNull;
+
+  /// Without this, Flutter keeps typing into the window that had the keyboard
+  /// before, also after that one is closed. Until there was another window,
+  /// Apollo's own needs no help.
+  void _focus(AppWindow window) {
+    if (!_hadMoreWindows) return;
+    final platform = SemanticsBinding.instance.platformDispatcher;
+    final view = _open.value[window] ?? platform.implicitView;
+    if (view == null) return;
+    platform.onViewFocusChange?.call(
+      ViewFocusEvent(
+        viewId: view.viewId,
+        state: ViewFocusState.focused,
+        direction: ViewFocusDirection.undefined,
+      ),
     );
   }
 

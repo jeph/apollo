@@ -4,19 +4,15 @@ import FlutterMacOS
 @MainActor
 final class AppViews: NSObject {
   private let engine: MainWindowEngine
+  private let states: WindowStateReporter
   private let channel: FlutterMethodChannel
   private var controllers: [String: FlutterViewController] = [:]
 
-  init(engine: MainWindowEngine) {
+  init(engine: MainWindowEngine, states: WindowStateReporter) {
     self.engine = engine
+    self.states = states
     channel = FlutterMethodChannel(name: "apollo/windows", binaryMessenger: engine.binaryMessenger)
     super.init()
-    NotificationCenter.default.addObserver(
-      self,
-      selector: #selector(windowDidBecomeKey),
-      name: NSWindow.didBecomeKeyNotification,
-      object: nil
-    )
   }
 
   // True after the first picture. False when the view was removed before that, or when this version
@@ -34,13 +30,18 @@ final class AppViews: NSObject {
     ]
     let isShown = await tellFlutter("open", arguments)
     guard controllers[window] === controller else { return false }
-    if !isShown { await removeView(for: window) }
+    if isShown {
+      states.follow(panel, as: window)
+    } else {
+      await removeView(for: window)
+    }
     return isShown
   }
 
   // Call this while the panel still has the view.
   func removeView(for window: String) async {
     guard controllers.removeValue(forKey: window) != nil else { return }
+    states.unfollow(window)
     _ = await tellFlutter("close", window)
   }
 
@@ -52,17 +53,6 @@ final class AppViews: NSObject {
     let identifier = FlutterWindowSupport.viewIdentifier(ofSemantics: update)
     guard identifier != main.viewIdentifier else { return main }
     return controllers.values.first { $0.viewIdentifier == identifier }
-  }
-
-  // Without this, Flutter keeps typing into the window that had the keyboard before, also after
-  // that one is closed.
-  @objc private func windowDidBecomeKey(_ notification: Notification) {
-    guard engine.allowsMoreViews,
-      let window = notification.object as? NSWindow,
-      let controller = window.contentViewController as? FlutterViewController,
-      controller.engine === engine
-    else { return }
-    channel.invokeMethod("focus", arguments: controller.viewIdentifier)
   }
 
   private func tellFlutter(_ method: String, _ arguments: Any) async -> Bool {

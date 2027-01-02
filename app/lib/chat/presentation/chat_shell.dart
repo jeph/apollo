@@ -20,6 +20,7 @@ import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversation_selection.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/overlay/presentation/bubble_layer.dart';
@@ -50,7 +51,9 @@ class const ChatShell({
   State<ChatShell> createState() => _ChatShellState();
 }
 
-class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
+class _ChatShellState()
+    extends State<ChatShell>
+    with WidgetsBindingObserver, WindowStateObserver {
   static const List<LogicalKeyboardKey> _recentChatKeys = [
     LogicalKeyboardKey.digit1,
     LogicalKeyboardKey.digit2,
@@ -83,7 +86,7 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
     final controller = widget.chatController;
     controller.visibility.primary(
       _onScreen ? controller.activeConversationId : null,
-      foreground: isChatVisible(WidgetsBinding.instance.lifecycleState),
+      foreground: isChatVisible(windowState),
     );
   }
 
@@ -117,7 +120,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     widget.bubbles?.addListener(_syncBubbleNavigation);
     widget.chatController.addListener(_onChatChanged);
     _listenForSharedContent();
@@ -130,14 +132,14 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeWindowState(AppLifecycleState state) {
     _syncVisibility();
     _updateForeground();
     if (state == AppLifecycleState.inactive) _publishDestinations();
   }
 
   void _updateForeground() {
-    final state = WidgetsBinding.instance.lifecycleState;
+    final state = windowState;
     final assistant = widget.assistantController;
     final overlayOpen = _bubbleOpen || (assistant?.isOpen ?? false);
     final active = overlayOpen || state == null || isChatVisible(state);
@@ -155,7 +157,6 @@ class _ChatShellState() extends State<ChatShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     widget.chatController.removeListener(_onChatChanged);
     widget.chatController.visibility.primary(null, foreground: false);
     widget.bubbles?.removeListener(_syncBubbleNavigation);

@@ -2,3 +2,7 @@
 /// even while it is closed. Each of the others floats above those before it,
 /// also when one of those takes the keyboard.
 enum AppWindow { main, sheet, pip }
+
+/// `isVisible` is false for a window that is closed, minimised or completely
+/// covered. At most one window has the keyboard, and only a visible one.
+typedef AppWindowState = ({bool isVisible, bool hasFocus});

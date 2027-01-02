@@ -39,11 +39,11 @@ void main() {
       await _pumpApollo(tester);
       await _open(tester);
       await tester.tap(find.byKey(_mainField));
-      await _tell(tester, 'focus', _sheetView);
+      await _tellFocus(tester, 'sheet');
       await tester.tap(find.byKey(_sheetField));
       await tester.pump();
 
-      await _tell(tester, 'focus', tester.view.viewId);
+      await _tellFocus(tester, 'main');
 
       expect(_hasFocus(tester, _mainField), isTrue);
       expect(_hasFocus(tester, _sheetField), isFalse);
@@ -53,12 +53,14 @@ void main() {
       await _pumpApollo(tester);
       await tester.enterText(find.byKey(_mainField), 'half a thought');
       await _open(tester);
-      await _tell(tester, 'focus', _sheetView);
+      await _tellFocus(tester, 'sheet');
       await tester.tap(find.byKey(_sheetField));
       await tester.pump();
 
+      await _tell(tester, 'states', {
+        'main': {'isVisible': true, 'hasFocus': true},
+      });
       await _tell(tester, 'close', 'sheet');
-      await _tell(tester, 'focus', tester.view.viewId);
 
       expect(_hasFocus(tester, _mainField), isTrue);
       expect(
@@ -104,6 +106,7 @@ Future<void> _pumpApollo(WidgetTester tester, {VoidCallback? onPressed}) async {
   await tester.pumpWidget(
     AppWindows(
       open: views.open,
+      states: views.states,
       content: {
         AppWindow.sheet: (_) => _Window('Sheet', _sheetField, onPressed),
       },
@@ -125,6 +128,12 @@ Future<void> _tell(WidgetTester tester, String method, Object arguments) async {
   expect(const StandardMethodCodec().decodeEnvelope((await answer)!), isNull);
   await tester.pump();
 }
+
+Future<void> _tellFocus(WidgetTester tester, String focused) =>
+    _tell(tester, 'states', {
+      for (final window in ['main', 'sheet'])
+        window: {'isVisible': true, 'hasFocus': window == focused},
+    });
 
 bool _hasFocus(WidgetTester tester, Key field) =>
     _editable(tester, field).widget.focusNode.hasFocus;

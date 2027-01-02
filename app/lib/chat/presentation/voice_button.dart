@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +22,7 @@ enum _CaptureState { idle, active, stopping }
 
 class _VoiceButtonState()
     extends State<VoiceButton>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, WindowStateObserver {
   static const _minimum = Duration(milliseconds: 500);
   static const _cancelDistance = 64.0;
   final _tooltip = GlobalKey<TooltipState>();
@@ -34,25 +35,18 @@ class _VoiceButtonState()
   bool _armed = false;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
   void didUpdateWidget(VoiceButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.enabled) _cancel();
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeWindowState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _cancel();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _cancel();
     super.dispose();
   }

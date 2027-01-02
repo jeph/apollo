@@ -9,5 +9,5 @@ trap 'rm -r "$check"' EXIT
 xcrun swiftc -swift-version 6 -warnings-as-errors \
   -F "$frameworks" -framework FlutterMacOS -Xlinker -rpath -Xlinker "$frameworks" \
   "$runner/FlutterWindowSupport.swift" "$runner/MainWindowEngine.swift" \
-  "$runner/WindowPresence.swift" flutter-windows/main.swift -o "$check/flutter-windows"
+  flutter-windows/main.swift -o "$check/flutter-windows"
 "$check/flutter-windows"

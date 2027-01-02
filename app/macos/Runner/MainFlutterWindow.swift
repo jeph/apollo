@@ -4,7 +4,7 @@ import Foundation
 
 class MainFlutterWindow: NSWindow {
   private var updates: MacUpdates?
-  private var lifecycle: MainWindowLifecycle?
+  private var states: WindowStateReporter?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -13,14 +13,14 @@ class MainFlutterWindow: NSWindow {
 
   override func makeKeyAndOrderFront(_ sender: Any?) {
     super.makeKeyAndOrderFront(sender)
-    lifecycle?.windowDidOpenOrClose()
+    states?.windowDidOpenOrClose(self)
   }
 
   override func close() {
     let isFullScreen = styleMask.contains(.fullScreen)
     super.close()
     if isFullScreen, let frameBeforeFullScreen { setFrame(frameBeforeFullScreen, display: false) }
-    lifecycle?.windowDidOpenOrClose()
+    states?.windowDidOpenOrClose(self)
   }
 
   @objc private func willEnterFullScreen(_ notification: Notification) {
@@ -34,11 +34,12 @@ class MainFlutterWindow: NSWindow {
 
   private func configureWindow() {
     let engine = MainWindowEngine(name: "io.flutter", project: nil, allowHeadlessExecution: false)
-    lifecycle = MainWindowLifecycle(window: self, messenger: engine.binaryMessenger)
-    engine.lifecycle = lifecycle
+    let states = WindowStateReporter(messenger: engine.binaryMessenger)
+    states.follow(self, as: WindowStates.main)
+    self.states = states
     isExcludedFromWindowsMenu = true
     let flutterViewController = MainViewController(engine: engine, nibName: nil, bundle: nil)
-    let views = AppViews(engine: engine)
+    let views = AppViews(engine: engine, states: states)
     flutterViewController.views = views
     contentViewController = flutterViewController
     contentMinSize = NSSize(width: 420, height: 480)

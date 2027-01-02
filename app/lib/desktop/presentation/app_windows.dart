@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:apollo/desktop/domain/app_window.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -8,6 +9,7 @@ import 'package:flutter/widgets.dart';
 /// All of them share what is above this widget.
 class const AppWindows({
   required final ValueListenable<Map<AppWindow, FlutterView>> open,
+  required final Map<AppWindow, ValueListenable<AppWindowState?>> states,
   required final Map<AppWindow, WidgetBuilder> content,
   required final Widget child,
   super.key,
@@ -22,12 +24,15 @@ class const AppWindows({
             View(
               key: ValueKey(view.viewId),
               view: view,
-              child: Builder(builder: content[window]!),
+              child: WindowStateScope(
+                state: states[window]!,
+                child: Builder(builder: content[window]!),
+              ),
             ),
         ],
       ),
       child: child!,
     ),
-    child: child,
+    child: WindowStateScope(state: states[AppWindow.main]!, child: child),
   );
 }

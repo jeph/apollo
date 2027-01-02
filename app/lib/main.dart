@@ -496,7 +496,9 @@ Future<void> main() async {
     );
   }
 
-  final windows = isDesktop && parts != null
+  final windows =
+      defaultTargetPlatform == TargetPlatform.macOS ||
+          (isDesktop && parts != null)
       ? (AppWindowViews(
           const MethodChannel('apollo/windows'),
           find: PlatformDispatcher.instance.view,
@@ -569,6 +571,7 @@ Future<void> main() async {
                   ? app
                   : AppWindows(
                       open: windows.open,
+                      states: windows.states,
                       content: const {},
                       child: app,
                     ),

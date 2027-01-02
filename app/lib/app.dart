@@ -10,6 +10,7 @@ import 'package:apollo/chat/domain/shared_content.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/config/domain/app_config.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/notifications/domain/push_service.dart';
 import 'package:apollo/notifications/presentation/notification_permission_screen.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
@@ -46,7 +47,9 @@ class const ApolloApp({
   State<ApolloApp> createState() => _ApolloAppState();
 }
 
-class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
+class _ApolloAppState()
+    extends State<ApolloApp>
+    with WidgetsBindingObserver, WindowStateObserver {
   bool _askingPermission = false;
   bool _viewingUpdates = false;
   bool _hasOutdatedPages = false;
@@ -59,8 +62,7 @@ class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final lifecycle = windowState;
     _hidden =
         lifecycle == AppLifecycleState.hidden ||
         lifecycle == AppLifecycleState.paused;
@@ -83,10 +85,7 @@ class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
       return;
     }
     _push = push
-      ..setForeground(
-        active:
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-      );
+      ..setForeground(active: windowState == AppLifecycleState.resumed);
     _attachPush();
   }
 
@@ -103,7 +102,7 @@ class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeWindowState(AppLifecycleState state) {
     _push?.setForeground(active: state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) _requestLocalNetwork();
     final hidden =
@@ -115,7 +114,6 @@ class _ApolloAppState() extends State<ApolloApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     widget.bubbles?.removeListener(_onBubbleVisibility);
     _push?.dispose();
     widget.sharedContentReceiver?.dispose();

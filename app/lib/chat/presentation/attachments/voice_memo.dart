@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/voice_playback.dart';
 import 'package:apollo/chat/presentation/chat_formatting.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const VoiceMemo({
@@ -18,7 +19,9 @@ class const VoiceMemo({
   State<VoiceMemo> createState() => _VoiceMemoState();
 }
 
-class _VoiceMemoState() extends State<VoiceMemo> with WidgetsBindingObserver {
+class _VoiceMemoState()
+    extends State<VoiceMemo>
+    with WidgetsBindingObserver, WindowStateObserver {
   VoiceTrack? _track;
   StreamSubscription<Duration>? _positions;
   StreamSubscription<bool>? _playing;
@@ -29,7 +32,6 @@ class _VoiceMemoState() extends State<VoiceMemo> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
   }
 
@@ -55,7 +57,7 @@ class _VoiceMemoState() extends State<VoiceMemo> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
+  void didChangeWindowState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed && _active) {
       unawaited(_track?.pause());
     }
@@ -63,7 +65,6 @@ class _VoiceMemoState() extends State<VoiceMemo> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     unawaited(_positions?.cancel());
     unawaited(_playing?.cancel());
     unawaited(_track?.close());

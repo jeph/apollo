@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -73,7 +74,7 @@ final class AmbientClock() {
   }
 }
 
-/// Runs the [AmbientAnimation]s below it while the app has the focus.
+/// Runs the [AmbientAnimation]s below it while their window has the focus.
 class const AmbientScope({required final Widget child, super.key})
     extends StatefulWidget {
   @override
@@ -82,25 +83,23 @@ class const AmbientScope({required final Widget child, super.key})
 
 class _AmbientScopeState()
     extends State<AmbientScope>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, WindowStateObserver {
   final _clock = AmbientClock();
 
   @override
   void initState() {
     super.initState();
-    final binding = WidgetsBinding.instance..addObserver(this);
-    if (binding.lifecycleState case final state?) {
-      didChangeAppLifecycleState(state);
+    if (windowState case final state?) {
+      didChangeWindowState(state);
     }
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
+  void didChangeWindowState(AppLifecycleState state) =>
       _clock.paused = state != AppLifecycleState.resumed;
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _clock.dispose();
     super.dispose();
   }

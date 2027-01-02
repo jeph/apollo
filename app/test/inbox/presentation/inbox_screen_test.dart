@@ -2,6 +2,8 @@ import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
+import 'package:apollo/desktop/domain/app_window.dart';
+import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/inbox/presentation/inbox_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +52,29 @@ void main() {
       TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
         AppLifecycleState.resumed,
       );
+    });
+
+    testWidgets('should read the messages once their window has the focus', (
+      tester,
+    ) async {
+      final window = ValueNotifier<AppWindowState?>((
+        isVisible: true,
+        hasFocus: false,
+      ));
+      addTearDown(window.dispose);
+      final read = <int>[];
+      await tester.pumpWidget(
+        WindowStateScope(
+          state: window,
+          child: _app(_inbox([_card(2)], onRead: read.add)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(read, isEmpty);
+
+      window.value = (isVisible: true, hasFocus: true);
+      await tester.pumpAndSettle();
+      expect(read, [2]);
     });
 
     testWidgets(
