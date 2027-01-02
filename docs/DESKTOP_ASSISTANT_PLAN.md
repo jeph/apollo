@@ -458,7 +458,7 @@ Each task moves code with its tests. Android keeps its behaviour.
 - [ ] **94. `pilot` — Ink** `[K]` `[A]`
   Strokes, colours and the board.
 - [ ] **95. `pilot` — Carry out commands** `[K]` `[A]`
-  The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done.
+  The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done. Which way a positive `dx` scrolls is open until the real service has shown it, so Android keeps its direction until then.
 - [ ] **96. `pilot` — Tools and limits** `[K]` `[A]`
   `open_app`, `open_link` and `read_screen`, and what Skydive may not touch.
 - [ ] **97. `pilot` — Draw ink with the drawing steps** `[K]` `[A]`
@@ -478,10 +478,10 @@ Each task moves code with its tests. Android keeps its behaviour.
 
 Against the fake Skydive, until Task 115.
 
-- [ ] **102. `pilot/domain` — What a computer's hands can do** `[U]`
+- [x] **102. `pilot/domain` — What a computer's hands can do** `[U]`
   Move, click with three buttons, drag, hold with pauses, scroll, type, press and shortcuts with `fn`, open an app or link, read the screen, and notice the user. Fits Mac and Windows.
 - [ ] **103. `pilot/data` — Mouse** `[M]`
-  Move, left and right click, double click, drag and scroll, at the right place on a Retina display.
+  Move, left and right click, double click, drag and scroll, at the right place on a Retina display. The port says what becomes visible, so the open question about `dx` (Task 95) is not decided here.
 - [ ] **104. `pilot/data` — Keyboard** `[M]`
   Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. Key codes are looked up in the layout in use, because a German one swaps Y and Z. No key stays down when a session ends.
 - [ ] **105. `pilot/data` — Open apps and links** `[M]`
