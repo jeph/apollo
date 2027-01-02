@@ -34,17 +34,6 @@ internal fun interface TouchRoom {
     suspend fun during(touch: Deed.Touch, made: suspend () -> Miss?): Miss?
 }
 
-/** What Skydive may do with what is on the screen. */
-internal enum class Freedom {
-    USE,
-
-    /** Apollo itself is open, which only the user may use. */
-    LEAVE,
-
-    /** Apollo's sheet or the lock screen is open. */
-    NOTHING
-}
-
 /** What it takes to use the device. */
 internal class PilotReach(
     val display: () -> ScreenArea,

@@ -50,7 +50,7 @@ internal class PilotSession(
     private val overlay =
         PilotOverlay(phone.service, windows, picture, surroundings.apollo, this)
     private val hands = phone.hands(overlay.ownGesture)
-    private val tools = PilotTools(phone.tools, hands, surroundings.freedom)
+    private val tools = PilotTools(ControlledDevice(phone.tools, hands), surroundings.freedom)
     private val runner = PilotRunner(
         scope,
         picture,

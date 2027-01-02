@@ -27,7 +27,7 @@
 - `app/android/` — Native Android (Kotlin, JDK 21). From `app/`, run `flutter build apk --config-only --release --flavor prod` to prepare the Gradle wrapper and the release plugin list. Leave out `--no-pub`, or test-only plugins stay in that list and break the release build. Then from `app/android/` run
   - `./gradlew androidQuality` for stale shaders of Pip, ktlint, Detekt, Android Lint on dev debug and prod release, and all native JUnit tests. Kotlin compiler, Detekt and Android Lint warnings fail the build. It also lints `app/shared/` and runs its tests on the JVM.
   - `./gradlew ktlintFormat` to format Kotlin sources and Gradle scripts, also those of `app/shared/`.
-- `app/shared/` — Kotlin that Android, Mac and Windows share. Nothing in it may import Android, Java, Apple or Windows. Besides `androidQuality`, run from `app/shared/` on a Mac, because Linux can't build the Mac's part,
+- `app/shared/` — Kotlin that Android, Mac and Windows share. Only the source sets of a single platform, such as `jvmMain` or `macosArm64Main`, may import Java, Apple or Windows. Keep those to what Kotlin itself lacks. Besides `androidQuality`, run from `app/shared/` on a Mac, because Linux can't build the Mac's part,
   - `./gradlew allTests checkExports` for its tests on the JVM and the Mac, and to build its libraries for Mac and Windows and check that they export every function named with `@CName`. It doesn't need the Android SDK.
 - `app/ios/` and `app/macos/` — Native Swift 6, complete concurrency checking and warnings as errors. From the repository root on macOS run
   - `bash dev/check-swift.sh` for strict `swift-format` and SwiftLint checks.

@@ -1,9 +1,6 @@
 package io.jeph.apollo.control
 
-private const val UNSAFE_LINK =
-    "Apollo only opens valid https, http, geo, tel, sms, smsto and mailto links, " +
-        "without user info or dial codes."
-private const val NO_LINK_HANDLER = "No app on this device opens such links."
+internal const val NO_LINK_HANDLER = "No app on this device opens such links."
 private const val NO_FIELD = "No text field is focused. Tap one, or name its element."
 
 private const val HIDDEN_FIELD =
@@ -33,7 +30,7 @@ internal class ActionPlanner(private val apps: DeviceApps) {
 
             is AppMatch.Unclear -> refuse(
                 AndroidControlError.NOT_FOUND,
-                action.unclear(match.closeNames)
+                match.explain(action.name)
             )
         }
     }
@@ -113,11 +110,6 @@ internal class ActionPlanner(private val apps: DeviceApps) {
         val element = now.element(action.element, seen)
         return PlanSpot(apps, action, now).on(element, element.element.performing(action))
     }
-}
-
-private fun AndroidAction.OpenApp.unclear(closeNames: List<String>): String {
-    val missing = "No single app matches \"$name\"."
-    return if (closeNames.isEmpty()) missing else "$missing Close: ${closeNames.joinToString()}."
 }
 
 private fun Sight.focusedField(): ListedElement =

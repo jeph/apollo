@@ -5,6 +5,10 @@ private const val PATH = "-_.!~*'();/:@&=+$,"
 private val ESCAPED = Regex("%([0-9A-Fa-f]{2})")
 private val DIALABLE = Regex("[+0-9A-Za-z().,;= -]+")
 
+const val UNSAFE_LINK =
+    "Apollo only opens valid https, http, geo, tel, sms, smsto and mailto links, " +
+        "without user info or dial codes."
+
 enum class LinkScheme { HTTPS, HTTP, GEO, TEL, SMS, SMSTO, MAILTO }
 
 data class SafeLink(val scheme: LinkScheme, val uri: String) {

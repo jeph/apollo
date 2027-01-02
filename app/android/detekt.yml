@@ -2,7 +2,7 @@ style:
   ForbiddenImport:
     active: true
     includes: ['**/shared/src/**']
-    excludes: ['**/shared/src/jvmTest/**']
+    excludes: ['**/shared/src/{jvm,macosArm64,mingwX64}*/**']
     forbiddenImports:
       - value: 'android.*'
         reason: 'The shared code also runs on Mac and Windows.'

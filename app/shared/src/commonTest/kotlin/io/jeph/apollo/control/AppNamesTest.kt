@@ -1,11 +1,14 @@
 package io.jeph.apollo.control
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class AppNamesTest {
-    private fun app(label: String, packageName: String = "app.${label.hashCode()}") =
-        InstalledApp(ControlledApp(packageName, label), "Main")
+    private data class App(override val id: String, override val names: List<String>) : NamedApp {
+        override val isApollo = false
+    }
+
+    private fun app(name: String, id: String = "app.${name.hashCode()}") = App(id, listOf(name))
 
     private val cafe = app("Café Müller")
     private val decomposed = app("Se\u0301ance")
@@ -17,6 +20,7 @@ class AppNamesTest {
     private val photos = app("Google Photos")
     private val workMail = app("Mail", "com.work.mail")
     private val homeMail = app("Mail", "com.home.mail")
+    private val calculator = App("/Applications/Calculator.app", listOf("Rechner", "Calculator"))
     private val installed = listOf(
         cafe,
         decomposed,
@@ -27,7 +31,8 @@ class AppNamesTest {
         mapsGo,
         photos,
         workMail,
-        homeMail
+        homeMail,
+        calculator
     )
 
     @Test
@@ -41,7 +46,8 @@ class AppNamesTest {
             "maps" to maps,
             " Maps-Go " to mapsGo,
             "photos" to photos,
-            "com.home.mail" to homeMail
+            "com.home.mail" to homeMail,
+            "calculator" to calculator
         )
 
         assertEquals(
@@ -61,8 +67,12 @@ class AppNamesTest {
     @Test
     fun shouldSuggestSimilarNamesInsteadOfGuessing() {
         assertEquals(
-            listOf(AppMatch.Unclear(listOf("Maps", "Maps Go")), AppMatch.Unclear(emptyList())),
-            listOf("Mapz", "🙂").map { matchApp(it, installed) }
+            listOf(
+                AppMatch.Unclear(listOf("Maps", "Maps Go")),
+                AppMatch.Unclear(listOf("Rechner")),
+                AppMatch.Unclear(emptyList())
+            ),
+            listOf("Mapz", "Calculater", "🙂").map { matchApp(it, installed) }
         )
     }
 }

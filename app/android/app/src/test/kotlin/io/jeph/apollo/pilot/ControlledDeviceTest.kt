@@ -11,12 +11,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class PilotToolsTest {
-    private var freedom = Freedom.USE
-
+class ControlledDeviceTest {
     private fun TestScope.device() = FakeDevice(this)
 
-    private fun FakeDevice.pilotTools() = PilotTools(tools, hands) { freedom }
+    private fun FakeDevice.pilotTools() = PilotTools(ControlledDevice(tools, hands)) { Freedom.USE }
 
     @Test
     fun shouldOpenAppsAndReadTheScreen() = runTest {
@@ -42,22 +40,13 @@ class PilotToolsTest {
     }
 
     @Test
-    fun shouldOnlyOpenAnotherAppWhileApolloIsOpen() = runTest {
-        freedom = Freedom.LEAVE
+    fun shouldNameTheAppThatOpensALinkWithoutAHost() = runTest {
         val device = device()
-        val tools = device.pilotTools()
+        val phone = ControlledApp("com.phone", "Phone")
+        device.apps.linkHandler = LinkHandler.App(InstalledApp(phone, "com.phone.Main"))
 
-        assertFalse(tools.use("read_screen", "").isDone)
-        assertTrue(tools.use("open_app", "Maps").isDone)
-    }
+        val answer = device.pilotTools().use("open_link", "tel:123")
 
-    @Test
-    fun shouldDoNothingWhileTheSheetOrTheLockScreenIsOpen() = runTest {
-        freedom = Freedom.NOTHING
-        val device = device()
-        val tools = device.pilotTools()
-
-        assertFalse(tools.use("open_app", "Maps").isDone)
-        assertEquals(emptyList<String>(), device.hands.done)
+        assertEquals(ToolAnswer(isDone = true, "Phone is opening."), answer)
     }
 }
