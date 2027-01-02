@@ -73,7 +73,9 @@ class _AssistantSheetState()
   late final _flight = AnimationController(vsync: this, duration: _flightTime)
     ..addStatusListener((_) => setState(() {}));
   late ChatController _chat = _controller.chat;
+  late ChatPage _page = _chat.page;
   late int _asked = _controller.asked;
+  late AssistantPlace _place = _controller.place;
   late bool _introducing = _controller.isIntroducingLive;
   late bool _isInCall = _controller.isLiveChatOn;
   AssistantEntrance? _entrance;
@@ -132,7 +134,11 @@ class _AssistantSheetState()
   double get _keyboard => View.of(context).viewInsets.bottom;
 
   /// Whether the on-screen keyboard is about to come with the focus.
-  bool get _bringsKeyboard => !isDesktop && _keyboard == 0;
+  bool get _bringsKeyboard => !_hasKeyboard && _keyboard == 0;
+
+  /// With a keyboard of its own, typing covers nothing, so any chat is ready
+  /// for it.
+  bool get _hasKeyboard => isDesktop;
 
   Future<void> _enter() async {
     final entrance = await _controller.enter();
@@ -149,7 +155,9 @@ class _AssistantSheetState()
     }
     // Not earlier, because the keyboard would cover the waiting bubble.
     _typesWithoutLive = _isNewChat && (_controller.opensInLive || _introducing);
-    final types = _isNewChat && !_typesWithoutLive;
+    final types =
+        _isNewChat && !_typesWithoutLive ||
+        _hasKeyboard && _controller.place == AssistantPlace.chat;
     if (types) _focus.requestFocus();
     if (types && _bringsKeyboard) {
       _waitForKeyboard();
@@ -180,17 +188,24 @@ class _AssistantSheetState()
     final asked = _asked != _controller.asked;
     final wasTyping = _focus.hasFocus && _keyboard > 0;
     _chat = _controller.chat;
+    final renewed = _page != _chat.page;
+    _page = _chat.page;
     _asked = _controller.asked;
+    final returned = _place != _controller.place;
+    _place = _controller.place;
     final introduces = _controller.isIntroducingLive && !_introducing;
     _introducing = _controller.isIntroducingLive;
     if (_isInCall && !_controller.isLiveChatOn) _typesWithoutLive = false;
     _isInCall = _controller.isLiveChatOn;
-    if (switched) _replaceFocus();
+    // A page brings its own text field.
+    if (switched || (renewed && _hasKeyboard)) _replaceFocus();
     if (_isNewChat && (switched || _typesWithoutLive)) {
       _typesWithoutLive = _controller.opensInLive || _introducing;
       if (_typesWithoutLive) return;
       _focus.requestFocus();
       if (_bringsKeyboard) _waitForKeyboard();
+    } else if (_hasKeyboard && _place == AssistantPlace.chat) {
+      if (switched || renewed || returned) _focus.requestFocus();
     } else if (switched ||
         asked ||
         introduces ||

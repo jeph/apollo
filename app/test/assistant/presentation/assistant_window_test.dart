@@ -1,4 +1,5 @@
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/sheet_place.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
@@ -104,6 +105,50 @@ void main() {
       Navigator.of(context).pop();
       await settle(tester);
       expect(clickable, resting);
+    });
+
+    group('on a computer', () {
+      final computers = TargetPlatformVariant.only(TargetPlatform.macOS);
+      final composer = find.byKey(const ValueKey('chat-composer-input'));
+
+      /// Like keys, this only reaches a field that listens to them.
+      Future<String> type(WidgetTester tester, String text) async {
+        tester.testTextInput.enterText(text);
+        await tester.pump();
+        return tester.widget<TextField>(composer).controller!.text;
+      }
+
+      testWidgets('should be ready to type in the chat from before', (
+        tester,
+      ) async {
+        await open(tester);
+        expect(await type(tester, 'Hello'), 'Hello');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(tester);
+        expect(await type(tester, 'And then?'), 'And then?');
+
+        platform.emit(const AssistantClosed());
+        await settle(tester);
+        platform.emit(const AssistantOpened(resume: true));
+        await settle(tester);
+
+        expect(assistant.isNewChat, isFalse);
+        expect(await type(tester, 'Go on'), 'Go on');
+      }, variant: computers);
+
+      testWidgets('should be ready to type again after all chats', (
+        tester,
+      ) async {
+        await open(tester);
+        assistant.showPlace(AssistantPlace.allChats);
+        await settle(tester);
+        expect(composer, findsNothing);
+
+        assistant.showPlace(AssistantPlace.chat);
+        await settle(tester);
+
+        expect(await type(tester, 'Hello'), 'Hello');
+      }, variant: computers);
     });
 
     testWidgets('should close with Esc', (tester) async {
