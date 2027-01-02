@@ -451,7 +451,7 @@ Test with the fake voice as much as you like. It costs nothing.
   Until Task 114, the desktop's sheet offers Live but not Pilot. From the sheet and with **Open in Live**, with the introduction and every notice, in words that fit a computer.
 - [x] **85. `live` — Pip during a call** `[M]`
   Listening, talking, thinking, muted and on hold.
-- [ ] **86. `live` — Chat during a call** `[M]`
+- [x] **86. `live` — Chat during a call** `[M]`
   Typing, reading along and turning the chat off.
 - [ ] **87. `live` — Ending and interruptions** `[M]`
   Hang up, the X, a quiet call, sleep, a locked screen, a lost connection, and headphones that come and go. In Task 18 the microphone stayed silent after such a change, once for more than 12 seconds, so notice when nothing is sent and start it again.
