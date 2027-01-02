@@ -278,7 +278,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 - [x] **20. `spike` — Does Skydive accept a Mac?** `[Q]`
   So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. Only Task 115 waits for this.
 - [ ] **20a. `pilot` — Android's Pilot with the real Skydive** `[Q]` `[A]`
-  Play the scenes of Task 12 with today's app against the real service, with made-up content on an emulator. Keep the recordings and the app's behaviour as the baseline for Task 123, and add what differs to the fake. `voice real` no longer counts sessions and minutes in all, only the time of each session and the 80% limit.
+  Play the scenes of Task 12 with today's app against the real service, with made-up content on an emulator. Use an APK from before Task 92 (`b439bccf`), so the move of Pilot's logic doesn't have to wait. Keep the recordings and the app's behaviour as the baseline for Task 123, and add what differs to the fake. `voice real` no longer counts sessions and minutes in all, only the time of each session and the 80% limit.
 - [x] **21. `plan` — Go or change course** `[D]`
   The orchestrator reads every result, updates the decisions and rewrites the tasks they affect. Ask Jeph only if Pip can no longer have one implementation, the sandbox has to go or a feature would be lost.
 
@@ -665,7 +665,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 92: 12, 23
 - 93: 92
 - 94: 92
-- 95: 20a, 93, 94
+- 95: 93, 94
 - 96: 95
 - 97: 35, 94
 - 98: 96, 97
@@ -694,7 +694,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 120: 116
 - 121: 26, 89, 114
 - 122: 121
-- 123: 115, 116, 117
+- 123: 20a, 115, 116, 117
 - 124: 115, 116
 - 125: 116, 117, 122
 - 126: 118, 119, 120, 124, 125
