@@ -392,6 +392,7 @@ Future<void> main() async {
     openWindow: openWindow,
     bubble: assistantBubble,
     agentName: () => agent.name,
+    newId: idGenerator.nextClientMessageId,
   );
   final shelf = parts == null
       ? null

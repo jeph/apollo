@@ -27,6 +27,8 @@ import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/pilot/data/android_pilot_device.dart';
 import 'package:apollo/pilot/data/desktop_pilot_device.dart';
+import 'package:apollo/pilot/data/mac_screen_share.dart';
+import 'package:apollo/pilot/data/web_rtc_pilot_line.dart';
 import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/microphone.dart';
@@ -72,6 +74,7 @@ AssistantParts? assistantParts({
   required Future<void> Function() openWindow,
   required AssistantBubbleRepository bubble,
   required String Function() agentName,
+  required String Function() newId,
   bool isDebugBuild = kDebugMode,
   bool isDesktopAskedFor = const bool.fromEnvironment(
     'APOLLO_DESKTOP_ASSISTANT',
@@ -89,17 +92,23 @@ AssistantParts? assistantParts({
     pausePlayback: pausePlayback,
     appName: appName,
     openWindow: openWindow,
+    newId: newId,
   ),
   _ => null,
 };
+
+const _microphoneLoudness = 'apollo/live-microphone-loudness';
 
 Future<VoiceLine> _openVoiceLine({
   required Future<void> Function(bool isMuted) muteMicrophone,
 }) => WebRtcVoiceLine.open(
   muteMicrophone: muteMicrophone,
-  microphoneLoudness: const EventChannel('apollo/live-microphone-loudness'),
+  microphoneLoudness: const EventChannel(_microphoneLoudness),
   voiceLoudness: const EventChannel('apollo/live-voice-loudness'),
 );
+
+Future<void> _muteOnMac(bool isMuted) =>
+    const MethodChannel('apollo/live-mute').invokeMethod<void>('set', isMuted);
 
 AssistantParts _macParts(
   Microphone microphone,
@@ -108,6 +117,7 @@ AssistantParts _macParts(
   required Future<void> Function() pausePlayback,
   required String appName,
   required Future<void> Function() openWindow,
+  required String Function() newId,
 }) {
   const device = DesktopMicrophone(AudioRecorder.new);
   final windows = MacFloatingWindows(
@@ -142,12 +152,21 @@ AssistantParts _macParts(
       microphone,
       pausePlayback: pausePlayback,
     ),
-    openVoiceLine: () => _openVoiceLine(
-      muteMicrophone: (isMuted) =>
-          const MethodChannel('apollo/live-mute')
-              .invokeMethod<void>('set', isMuted),
+    openVoiceLine: () => _openVoiceLine(muteMicrophone: _muteOnMac),
+    pilotDevice: DesktopPilotDevice(
+      displays: displays,
+      share: MacScreenShare(
+        const MethodChannel('apollo/screen-share'),
+        prepareWebRtc: prepareWebRtc,
+      ),
+      openLine: (screen, picture) => WebRtcPilotLine.open(
+        screen: screen,
+        picture: picture,
+        muteMicrophone: _muteOnMac,
+        microphoneLoudness: const EventChannel(_microphoneLoudness),
+      ),
+      newId: newId,
     ),
-    pilotDevice: const DesktopPilotDevice(),
     callKinds: const [CallKind.live],
     desktop: (
       sheet: sheet,

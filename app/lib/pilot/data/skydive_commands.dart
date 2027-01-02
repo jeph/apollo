@@ -9,6 +9,10 @@ const maxSkydiveTextBytes = 8192;
 
 const _cutNote = ' […] The rest is only in Apollo.';
 
+/// Skydive forgets what it heard last, which may be half a sentence.
+String audioClearMessage({required String eventId}) =>
+    jsonEncode({'type': 'audio_clear', 'event_id': eventId});
+
 String toolResultMessage(
   String callId, {
   required String eventId,

@@ -34,6 +34,7 @@ void main() {
         openWindow: () async {},
         bubble: MemoryAssistantBubbleRepository(),
         agentName: () => 'Hermes',
+        newId: () => 'an-id',
         isDebugBuild: isDebugBuild,
         isDesktopAskedFor: isDesktopAskedFor,
       );

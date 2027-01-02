@@ -7,14 +7,6 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 const _channelName = 'oai-events';
 
-/// The device finds a new way to the provider by itself after a change of
-/// network. The offer needs no addresses, because the provider only answers.
-const _connectionSettings = {
-  'sdpSemantics': 'unified-plan',
-  'bundlePolicy': 'max-bundle',
-  'continualGatheringPolicy': 'gather_continually',
-};
-
 const Map<String, Object> _offerSettings = {
   'mandatory': {'OfferToReceiveAudio': true, 'OfferToReceiveVideo': false},
   'optional': <Object>[],
@@ -42,7 +34,7 @@ final class WebRtcVoiceLine._(
   }) => _during('open', () async {
     await prepareWebRtc();
     final line = WebRtcVoiceLine._(
-      await createPeerConnection(_connectionSettings),
+      await createPeerConnection(webRtcConnectionSettings),
       microphoneLoudness,
       voiceLoudness,
       muteMicrophone,
@@ -164,13 +156,5 @@ final class WebRtcVoiceLine._(
   }
 }
 
-/// The library throws text as well as exceptions.
-Future<T> _during<T>(String step, Future<T> Function() action) async {
-  try {
-    return await action();
-  } on String {
-    throw VoiceLineException(step);
-  } on PlatformException {
-    throw VoiceLineException(step);
-  }
-}
+Future<T> _during<T>(String step, Future<T> Function() action) =>
+    askWebRtc(VoiceLineException(step), action);
