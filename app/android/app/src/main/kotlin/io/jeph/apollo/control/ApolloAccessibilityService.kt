@@ -58,7 +58,9 @@ class ApolloAccessibilityService : AccessibilityService() {
      * reduced accessibility, in which clicks do nothing.
      */
     private fun rest() {
-        serviceInfo = serviceInfo.apply {
+        // Android has already taken the service away when onUnbind ends a watch.
+        val info = serviceInfo ?: return
+        serviceInfo = info.apply {
             packageNames = arrayOf(NO_APP)
             flags = 0
         }

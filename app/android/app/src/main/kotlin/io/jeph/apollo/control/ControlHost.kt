@@ -43,7 +43,7 @@ internal class ControlHost(private val app: ApolloApplication) {
 
     fun disconnected(service: ApolloAccessibilityService) {
         val lost = phone?.takeIf { it.service === service } ?: return
-        app.pilot.end()
+        app.pilot.controlLost()
         lost.control.end(AndroidControlError.OFF)
         phone = null
         channel?.invokeMethod("changed", null)

@@ -490,6 +490,21 @@ def _turning(play: stage.Stage) -> None:
     )
 
 
+@domain.scene(
+    "pilot-control-taken-away",
+    "Turning off Mobile control ends Pilot and the sheet says why",
+    not_on_mac="mac-pilot-control-taken-away takes away control of the Mac.",
+)
+def _control_taken_away(play: stage.Stage) -> None:
+    pilot = play.pilot().open_page()
+    pilot.start(orders.CUE)
+    play.forbid_android_control()
+    pilot.see_it_over("client_left")
+    play.see("Pilot needs Mobile control")
+    play.shoot("notice")
+    play.see_microphone_free()
+
+
 @domain.shared_scene(
     "pilot-stop",
     "Stop ends the session at once, and nothing more is tapped",
@@ -643,6 +658,7 @@ CHAPTER = domain.Chapter(
         _leaving,
         _asking_hermes,
         _turning,
+        _control_taken_away,
         _stopping,
         _touching,
         _touching_mid_batch,

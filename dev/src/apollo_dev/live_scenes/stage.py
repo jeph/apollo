@@ -84,7 +84,7 @@ class Stage(shared_stage.SharedStage):
         self.hide_private_notifications(is_hidden=False)
         # The keyboard would explain handwriting, as console touches look like a pen.
         self.shell("settings put secure stylus_handwriting_enabled 0")
-        self.shell("settings delete secure enabled_accessibility_services")
+        self.forbid_android_control()
         self.wake()
         # Android restarts its assistant at once, which would write old settings back.
         self.shell(f"cmd role remove-role-holder {_ASSISTANT_ROLE} {APP}")
@@ -145,6 +145,9 @@ class Stage(shared_stage.SharedStage):
     def allow_bubble(self, *, is_allowed: bool) -> None:
         mode = "allow" if is_allowed else "deny"
         self.shell(f"appops set {APP} SYSTEM_ALERT_WINDOW {mode}")
+
+    def forbid_android_control(self) -> None:
+        self.shell("settings delete secure enabled_accessibility_services")
 
     def allow_android_control(self) -> None:
         self._set_app_preference(app_preferences.CONTROLS_DEVICE, value=True)

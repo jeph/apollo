@@ -36,7 +36,7 @@ class PilotService : Service() {
 
     override fun onDestroy() {
         // This can come while the next session is still being opened.
-        if (pilot.isShared) pilot.end()
+        if (pilot.isShared) pilot.ended("closed")
         super.onDestroy()
     }
 

@@ -50,6 +50,7 @@ final class AndroidPilotDevice(
       ('refused', _) => const PilotRefused(),
       ('connected', _) => const PilotConnected(),
       ('interrupted', _) => const PilotInterrupted(),
+      ('controlOff', _) => const PilotControlLost(),
       ('closed', _) => const PilotClosed(),
       ('message', final String text) => PilotMessage(text),
       ('said', final String text) => PilotSaid(text),

@@ -31,9 +31,10 @@ internal class PilotHost(private val app: ApolloApplication) : PilotSessionListe
         channel = null
     }
 
-    /** Android or Mobile control ended it. */
-    fun end() {
-        if (isOn) ended("closed")
+    fun controlLost() {
+        if (!isOn) return
+        refuse("controlOff")
+        ended("controlOff")
     }
 
     private fun handle(call: MethodCall, reply: MethodChannel.Result) {

@@ -85,6 +85,7 @@ void main() {
       await android('acted');
       await android('level', 0.5);
       await android('stopped');
+      await android('controlOff');
       await android('closed');
 
       expect(events, const [
@@ -97,6 +98,7 @@ void main() {
         PilotActed(),
         PilotLevel(0.5),
         PilotStopped(),
+        PilotControlLost(),
         PilotClosed(),
       ]);
     });
