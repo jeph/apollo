@@ -763,6 +763,42 @@ uv run --project dev apollo-dev live run my-task --output /tmp/live-scenes
 
 The output folder gets `results.md` with a table of all results, screenshots, and for each failed scene a `.txt` with what was on the screen and what the voice was told. If you use the folder again, only the scenes you repeat are replaced. The table shows how busy your computer was, because a busy one can make scenes fail. Look at the screenshots of passed scenes too: the command can't judge how something looks. The emulator hears only silence, so check with a real phone that the voice understands speech.
 
+### Measure what Pip costs on Android
+
+`apollo-dev pip cost` measures release builds on a task's emulator while Pip is at rest, asleep, in Battery Saver, without animations, in a silent call and while he talks. It counts the frames he draws, the Java memory he allocates for each and the processor time of each. To see what a change costs, build both commits and let it measure them in turn:
+
+```bash
+(cd app && flutter build apk --debug --flavor dev --target-platform android-arm64)
+(cd app && flutter build apk --release --flavor dev --target-platform android-arm64)
+uv run --project dev apollo-dev pip cost my-task /tmp/pip.json --before-apk /path/to/old/app-dev-release.apk
+```
+
+It needs the task's stack, its emulator and a paired app, [set up as above](#run-an-android-emulator). The command installs the debug build to write Pip's settings, measures the release builds, and then brings the debug build and the old settings back. Don't use the task for anything else meanwhile. All six situations with both builds take about an hour and a half.
+
+| Option | What it does |
+| --- | --- |
+| `--before-apk` | The old build. Its numbers go to `pip.before.json`. Without it, only one build is measured |
+| `--release-apk`, `--debug-apk` | Other builds than those of this checkout |
+| `--situation` | One of `rest`, `asleep`, `battery-saver`, `no-animations`, `silent-call` and `talking`. Repeat it for more |
+| `--repeats`, `--seconds` | How often to measure each situation, and how long each time |
+| `--hat` | The hat he wears, or `none`. By default it is the Santa hat, because a soft tip makes the most work |
+
+The command makes sure that Pip is in each situation: that his window is visible, that he blinks at rest and never does while asleep, that Battery Saver is on, and that the call listens or talks. Look at the pictures beside the file too. Where he stands still there are no frames, so nothing per frame either.
+
+`pip compare-cost before.json after.json` compares two files again. A number is `worse` or `better` only if the change is larger than the noise between runs of the same build, and only if every pair of measurements agrees. `unclear` means that the noise could hide a change, or that the computer was too busy to believe one. The exit code is 1 if anything is `worse` or `unclear`. You can also compare files from different runs, but then only the memory and the wanted frames are of much use, because the computer's load changes.
+
+| Number | How far to trust it on an emulator |
+| --- | --- |
+| Objects and bytes per frame | Exact, however busy the computer is. Android records every Java object made while drawing. Native and graphics memory isn't included |
+| Wanted frames per minute | Good. This is how often Pip would draw if nothing held him up, and at rest without his blinks and moves |
+| Frames per minute | Rough. A busy computer drops frames, and at rest it depends on which moves he happens to make |
+| Processor time per frame, on the main and the render thread | Only between builds measured in turn. The emulator leaves the GPU's work to the computer, and a phone takes another time |
+| Frames per minute and objects per frame while moving | At rest only, for blinks and moves. The frames are good and the objects rough, because he picks another move each time. `pip compare` checks how long each move takes |
+| Other Java memory and processor time per minute | Rough. This is everything that the app does between his frames, also when he stands still. In a call it counts the main thread only, because others work on the sound |
+| Battery | Not at all. Use a phone |
+
+The dev release build is the one that ships, except for its name, its colors, the missing updater, and a manifest entry that lets `adb` record its memory. Android compiles all of it before the measurement. A phone at first compiles only what it uses often, so it can be slower.
+
 ### Pair a simulator or emulator by hand
 
 Use a debug `dev` build and load the shell variables from [the local stack](#local-docker-stack). The iOS Simulator shares the Mac's loopback address. On Android, run `adb reverse tcp:$RELAY_PORT tcp:$RELAY_PORT` for the emulator first.

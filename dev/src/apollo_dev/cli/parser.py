@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Literal
 from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import domain as live_scenes_domain
 from apollo_dev.mac import domain as mac_domain
+from apollo_dev.pip import cost_domain as pip_cost_domain
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.real_voice import pilot_budget
 from apollo_dev.stack import domain as stack_domain
@@ -22,6 +23,7 @@ PILOT_LEDGER = "~/.local/state/apollo-dev/real-pilot-sessions.json"
 
 _ALL_PERCENT = 100
 _ALL_COLOR_STEPS = 255
+_HAT = re.compile(r"[a-z]+")
 _ANDROID_VERSION = re.compile(r"\d+(\.\d+)?")
 
 OutputFormat = Literal["json", "env"]
@@ -425,6 +427,24 @@ class PipCompareCommand:
     tolerance: int
 
 
+@dataclasses.dataclass(frozen=True)
+class PipCostCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    output: pathlib.Path
+    options: pip_cost_domain.Options
+    release_apk: pathlib.Path | None
+    debug_apk: pathlib.Path | None
+    before_apk: pathlib.Path | None
+
+
+@dataclasses.dataclass(frozen=True)
+class PipCompareCostCommand:
+    compose_file: pathlib.Path | None
+    before: pathlib.Path
+    after: pathlib.Path
+
+
 StackCommand = (
     StackUpCommand
     | StackInfoCommand
@@ -484,7 +504,7 @@ MacCommand = (
     | MacScreenCommand
 )
 LiveCommand = LiveListCommand | LiveRunCommand
-PipCommand = PipDrawCommand | PipCompareCommand
+PipCommand = PipDrawCommand | PipCompareCommand | PipCostCommand | PipCompareCostCommand
 ParsedCommand = (
     StackCommand
     | DeviceCommand
@@ -1184,6 +1204,70 @@ def _build_pip_subcommands(
         ),
     )
 
+    _add_pip_cost_parsers(pip_sub)
+
+
+def _add_pip_cost_parsers(
+    pip_subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    cost_parser = pip_subparsers.add_parser(
+        "cost",
+        help=(
+            "Measure what a release build draws, computes and allocates for Pip. "
+            "The app must be paired with the task's stack."
+        ),
+    )
+    cost_parser.add_argument("task_id", help="Task ID of the stack and the emulator.")
+    cost_parser.add_argument(
+        "output", type=pathlib.Path, help="JSON file to write, with pictures beside it."
+    )
+    cost_parser.add_argument(
+        "--situation",
+        dest="situations",
+        action="append",
+        choices=[str(situation) for situation in pip_cost_domain.Situation],
+        help="What to measure. Repeat it for more (default: all).",
+    )
+    cost_parser.add_argument(
+        "--repeats",
+        type=int,
+        default=pip_cost_domain.DEFAULT_REPEATS,
+        help="How often to measure each situation (default: %(default)s).",
+    )
+    cost_parser.add_argument(
+        "--seconds",
+        type=int,
+        default=pip_cost_domain.DEFAULT_SECONDS,
+        help="How long to count frames each time (default: %(default)s).",
+    )
+    cost_parser.add_argument(
+        "--hat",
+        default=pip_cost_domain.DEFAULT_HAT,
+        help=(
+            f"The hat he wears, or '{pip_cost_domain.NO_HAT}' (default: %(default)s)."
+        ),
+    )
+    for name in ("release", "debug"):
+        cost_parser.add_argument(
+            f"--{name}-apk",
+            type=pathlib.Path,
+            help=f"The {name} dev build (default: the one of this checkout).",
+        )
+    cost_parser.add_argument(
+        "--before-apk",
+        type=pathlib.Path,
+        help=(
+            "A release dev build to measure in turn with the other and compare it "
+            "with. Its file ends in '.before.json'."
+        ),
+    )
+    compare_parser = pip_subparsers.add_parser(
+        "compare-cost",
+        help="Compare two files of 'pip cost', and fail if anything got worse.",
+    )
+    compare_parser.add_argument("before", type=pathlib.Path)
+    compare_parser.add_argument("after", type=pathlib.Path)
+
 
 def _build_live_subcommands(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
@@ -1542,11 +1626,45 @@ def _parse_pip_command(namespace: argparse.Namespace) -> PipCommand:
         return PipDrawCommand(
             namespace.compose_file, namespace.task_id, namespace.output
         )
-    return PipCompareCommand(
+    if namespace.pip_action == "compare":
+        return PipCompareCommand(
+            namespace.compose_file,
+            namespace.first,
+            namespace.second,
+            namespace.tolerance,
+        )
+    if namespace.pip_action == "compare-cost":
+        return PipCompareCostCommand(
+            namespace.compose_file, namespace.before, namespace.after
+        )
+    return _parse_pip_cost_command(namespace)
+
+
+def _parse_pip_cost_command(namespace: argparse.Namespace) -> PipCostCommand:
+    limits = pip_cost_domain
+    if namespace.repeats < limits.MIN_REPEATS:
+        msg = f"--repeats must be at least {limits.MIN_REPEATS} to show the spread."
+        raise UsageError(msg)
+    if not limits.MIN_SECONDS <= namespace.seconds <= limits.MAX_SECONDS:
+        msg = f"--seconds must be from {limits.MIN_SECONDS} to {limits.MAX_SECONDS}."
+        raise UsageError(msg)
+    if not _HAT.fullmatch(namespace.hat):
+        msg = f"{namespace.hat!r} is not the name of a hat."
+        raise UsageError(msg)
+    wanted = namespace.situations or list(limits.Situation)
+    return PipCostCommand(
         namespace.compose_file,
-        namespace.first,
-        namespace.second,
-        namespace.tolerance,
+        namespace.task_id,
+        namespace.output,
+        limits.Options(
+            namespace.repeats,
+            namespace.seconds,
+            namespace.hat,
+            tuple(situation for situation in limits.Situation if situation in wanted),
+        ),
+        release_apk=namespace.release_apk,
+        debug_apk=namespace.debug_apk,
+        before_apk=namespace.before_apk,
     )
 
 

@@ -231,7 +231,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
 
 - [x] **1. `dev` — Pictures of Pip on Android** `[T]`
   One command draws a fixed set of pictures on the emulator: every look, every idle move and hat change at fixed times, the wand, and all 69 hats at rest and tilted. Two runs of the same commit give the same pictures. It reports the largest difference between two sets.
-- [ ] **2. `dev` — Cost of Pip on Android** `[T]`
+- [x] **2. `dev` — Cost of Pip on Android** `[T]`
   One command measures a release build at rest, asleep, in a silent call, while talking, in Battery Saver and with animations off: frames drawn per minute, processor time per frame and memory allocated per frame. It repeats each run and reports the spread.
 - [ ] **3. `dev` — Record today's Pip** `[A]`
   Before any Pip code moves, keep the pictures and the memory numbers, and write them with the commit under [Android baseline](#android-baseline). Processor time and frames follow when the Mac is quiet. They don't hold anything up, because Task 41 builds this commit again.

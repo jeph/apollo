@@ -9,7 +9,7 @@ import shlex
 import sys
 import time
 from collections.abc import Callable, Mapping
-from typing import TextIO
+from typing import Literal, TextIO
 
 import httpx
 
@@ -36,6 +36,8 @@ from apollo_dev.mac import (
     vm_files,
 )
 from apollo_dev.mac import domain as mac_domain
+from apollo_dev.pip import cost_command as pip_cost
+from apollo_dev.pip import cost_domain as pip_cost_domain
 from apollo_dev.pip import (
     pictures_android_adapter,
     pictures_domain,
@@ -89,8 +91,9 @@ def default_app_folder() -> pathlib.Path:
     return pathlib.Path(__file__).resolve().parents[4] / "app"
 
 
-def default_apk() -> pathlib.Path:
-    return default_app_folder() / "build/app/outputs/flutter-apk/app-dev-debug.apk"
+def default_apk(build: Literal["debug", "release"] = "debug") -> pathlib.Path:
+    outputs = default_app_folder() / "build/app/outputs"
+    return outputs / f"flutter-apk/app-dev-{build}.apk"
 
 
 def default_mac_app() -> pathlib.Path:
@@ -256,25 +259,55 @@ class CliApp:
     def _execute_live(self, command: parser.LiveCommand) -> int:
         if isinstance(command, parser.LiveListCommand):
             return live_scenes.list_scenes(self._streams.stdout)
-        task_id = command.task_id
-        ports = stage.Ports(
-            driver=adb_adapter.AdbDriver(
-                android_sdk.locate(os.environ, pathlib.Path.home()).adb
+        return live_scenes.play_scenes(
+            self._create_device().find(command.task_id).serial,
+            self._stage_ports(command.task_id, _adb_driver()),
+            _host_load,
+            command.options,
+            self._streams.stdout,
+        )
+
+    def _measure_pip(self, command: parser.PipCostCommand) -> int:
+        # Its trace processor would slow down every other command.
+        traces = importlib.import_module("apollo_dev.pip.cost_trace_adapter")
+        devices = self._create_device()
+        task_id, output = command.task_id, command.output
+        serial = devices.find(task_id).serial
+        driver = _adb_driver()
+        device = stage.Stage(
+            serial, self._stage_ports(task_id, driver), output.stem, output.parent
+        )
+        return pip_cost.measure(
+            pip_cost.Ports(
+                device,
+                traces.PerfettoTracer(driver, serial, stage.APP),
+                lambda apk: driver.install(serial, apk, should_grant=True),
+                pip_cost.Host(os.cpu_count() or 1, _host_load),
             ),
+            pip_cost.Builds(
+                debug=command.debug_apk or default_apk(),
+                release=command.release_apk or default_apk("release"),
+                before=command.before_apk,
+            ),
+            command.options,
+            output,
+            self._streams.stdout,
+        )
+
+    def _stage_ports(self, task_id: str, driver: adb_adapter.AdbDriver) -> stage.Ports:
+        return stage.Ports(
+            driver=driver,
             voice=self._voice_factory(self._stack.resolve_url(task_id, "fake-voice")),
             llm=self._llm_factory(self._stack.resolve_url(task_id, "fake-llm")),
             hermes=hermes_adapter.StackHermes(self._stack, task_id),
             clock=clock_adapter.SystemClock(),
         )
-        return live_scenes.play_scenes(
-            self._create_device().find(task_id).serial,
-            ports,
-            lambda: os.getloadavg()[0],
-            command.options,
-            self._streams.stdout,
-        )
 
     def _execute_pip(self, command: parser.PipCommand) -> int:
+        if isinstance(command, parser.PipCostCommand):
+            return self._measure_pip(command)
+        if isinstance(command, parser.PipCompareCostCommand):
+            return pip_cost.compare(command.before, command.after, self._streams.stdout)
         folders = pictures_files_adapter.LocalPictureFolders()
         if isinstance(command, parser.PipCompareCommand):
             comparison = pictures_domain.compare(
@@ -514,6 +547,16 @@ class CliApp:
         return _EXIT_OK
 
 
+def _adb_driver() -> adb_adapter.AdbDriver:
+    return adb_adapter.AdbDriver(
+        android_sdk.locate(os.environ, pathlib.Path.home()).adb
+    )
+
+
+def _host_load() -> float:
+    return os.getloadavg()[0]
+
+
 def _device_controller(
     stack: stack_domain.StackController,
 ) -> device_domain.DeviceController:
@@ -654,6 +697,7 @@ def run_cli(
             fakes_domain.SchemaError,
             live_scenes_domain.UnknownSceneError,
             pictures_domain.PicturesError,
+            pip_cost_domain.NotComparableError,
         ) as error:
             err_stream.write(f"error: {error}\n")
             return _EXIT_VALIDATION_ERROR
@@ -666,6 +710,7 @@ def run_cli(
             fakes_domain.TransportError,
             voice_domain.UnknownCallError,
             skydive_domain.UnknownSessionError,
+            live_scenes_domain.SceneFailedError,
         ) as error:
             err_stream.write(f"error: {error}\n")
             return _EXIT_RUNTIME_ERROR

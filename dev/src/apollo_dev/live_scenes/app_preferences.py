@@ -19,15 +19,36 @@ _VALUE = b"\x12"
 _BOOLEAN = b"\x08"
 
 
-def assistant_command(name: str, *, value: bool | int) -> str:
-    kind = "boolean" if isinstance(value, bool) else "long"
-    entry = f'<{kind} name="{name}" value="{str(value).lower()}" />'
-    old = f'<{kind} name="{name}" value="[^"]*" />'
+type Value = bool | int | str
+
+
+def assistant_command(name: str, *, value: Value) -> str:
+    entry, old = _assistant_entry(name, value)
     return (
         f"[ -s {ASSISTANT_FILE} ] || {{ mkdir -p shared_prefs; "
         f"echo '<map></map>' > {ASSISTANT_FILE}; }}; "
         f"sed -i -e 's|{old}||' -e 's|</map>|{entry}</map>|' {ASSISTANT_FILE}"
     )
+
+
+def _assistant_entry(name: str, value: Value) -> tuple[str, str]:
+    if isinstance(value, str):
+        start = f'<string name="{name}">'
+        return f"{start}{value}</string>", f"{start}[^<]*</string>"
+    kind = "boolean" if isinstance(value, bool) else "long"
+    start = f'<{kind} name="{name}" value="'
+    return f'{start}{str(value).lower()}" />', f'{start}[^"]*" />'
+
+
+def back_up_command(backup: str) -> str:
+    """Keep an older backup, which an interrupted run has left."""
+    return (
+        f"[ -f {backup} ] || [ ! -f {ASSISTANT_FILE} ] || cp {ASSISTANT_FILE} {backup}"
+    )
+
+
+def restore_command(backup: str) -> str:
+    return f"[ ! -f {backup} ] || mv {backup} {ASSISTANT_FILE}"
 
 
 def forget_assistant_text_command(name: str) -> str:

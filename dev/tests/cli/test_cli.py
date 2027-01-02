@@ -11,6 +11,7 @@ from apollo_dev.cli import app, parser
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.mac import domain as mac_domain
+from apollo_dev.pip import cost_domain as pip_cost_domain
 from apollo_dev.real_voice import domain as real_voice_domain
 from apollo_dev.skydive import domain as skydive_domain
 from apollo_dev.voice import domain as voice_domain
@@ -982,3 +983,35 @@ class TestMacArguments:
             parser.parse_args(["mac", "run", "demo", *arguments])
 
         assert raised.value.code == 2
+
+
+class TestPipArguments:
+    def test_should_measure_every_situation_in_its_usual_order_by_default(
+        self,
+    ) -> None:
+        command = parser.parse_args(["pip", "cost", "demo", "pip.json"])
+
+        assert command == parser.PipCostCommand(
+            None,
+            "demo",
+            pathlib.Path("pip.json"),
+            pip_cost_domain.Options(),
+            release_apk=None,
+            debug_apk=None,
+            before_apk=None,
+        )
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            ["--repeats", "2"],
+            ["--seconds", "9"],
+            ["--seconds", "61"],
+            ["--hat", "Santa<"],
+        ],
+    )
+    def test_should_refuse_what_it_could_not_measure(
+        self, arguments: list[str]
+    ) -> None:
+        with pytest.raises(parser.UsageError):
+            parser.parse_args(["pip", "cost", "demo", "pip.json", *arguments])

@@ -71,7 +71,12 @@ class Stage:
         self.shell(f"locksettings clear --old {PIN} || true")
         self._voice.reset()
 
-    def prepare(self) -> None:
+    def prepare(
+        self,
+        preferences: Mapping[str, app_preferences.Value] | None = None,
+        backup: str | None = None,
+    ) -> None:
+        """Start the app afresh with these [preferences] on top of the usual ones."""
         self.tidy_up()
         self.shell("settings put system accelerometer_rotation 0")
         self.shell("settings put system user_rotation 0")
@@ -85,6 +90,8 @@ class Stage:
         # Android restarts its assistant at once, which would write old settings back.
         self.shell(f"cmd role remove-role-holder {_ASSISTANT_ROLE} {APP}")
         self.kill_apollo()
+        if backup is not None:
+            self._run_as_app(app_preferences.back_up_command(backup))
         self._hermes.finish_work()
         self._llm.reset()
         self.allow_microphone()
@@ -94,12 +101,19 @@ class Stage:
         for text in (app_preferences.AGENT_NAME, app_preferences.LAST_VIEW):
             self._run_as_app(app_preferences.forget_assistant_text_command(text))
         self._run_as_app(f"rm -f {app_preferences.APP_FILE}")
+        for preference, value in (preferences or {}).items():
+            self.set_preference(preference, value=value)
         self.set_introduced(value=True)
         self.shell(f"cmd role add-role-holder {_ASSISTANT_ROLE} {APP}")
         # A new assistant loses screen access, and Apollo has already started by now.
         self.allow_screen_access()
         self._old_news = self._news()
         self.restart_apollo()
+
+    def restore_preferences(self, backup: str) -> None:
+        self.shell(f"cmd role remove-role-holder {_ASSISTANT_ROLE} {APP}")
+        self.kill_apollo()
+        self._run_as_app(app_preferences.restore_command(backup))
 
     # What the device, the user and the voice do.
 
@@ -109,7 +123,7 @@ class Stage:
     def pause(self, seconds: float) -> None:
         self._clock.sleep(seconds)
 
-    def set_preference(self, name: str, *, value: bool | int) -> None:
+    def set_preference(self, name: str, *, value: app_preferences.Value) -> None:
         self._run_as_app(app_preferences.assistant_command(name, value=value))
 
     def set_introduced(self, *, value: bool) -> None:
@@ -170,6 +184,9 @@ class Stage:
         """Leave the app in front, and wait until that can't close a new card."""
         self._press(_KEY_HOME)
         self.pause(2 * BRIEF_SECONDS)
+
+    def turn_screen_off(self) -> None:
+        self._press(_KEY_SLEEP)
 
     def wake(self) -> None:
         self._press(_KEY_WAKE)
@@ -236,6 +253,10 @@ class Stage:
         self.open_card()
         self.tap("Talk live")
         self.see_bubble("listening")
+
+    def end_call(self) -> None:
+        self._voice.reset()
+        self.see_no_bubble()
 
     def type_in_card(self, text: str) -> None:
         self.tap("Ask ")
@@ -400,6 +421,13 @@ class Stage:
                 frames.append((left, top, right, bottom))
                 is_wanted = False
         return tuple(frames)
+
+    def shows_window(self, title: str) -> bool:
+        windows = self.shell("dumpsys window windows").split("  Window #")
+        return any(
+            f" {title}}}:" in window.partition("\n")[0] and "isVisible=true" in window
+            for window in windows
+        )
 
     def shoot(self, what: str) -> None:
         path = self._folder / f"{self._name}-{len(self.pictures) + 1}-{what}.png"
