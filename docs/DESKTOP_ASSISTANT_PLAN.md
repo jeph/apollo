@@ -2,7 +2,7 @@
 
 Status: in progress on `dev`. The Mac assistant stays hidden in releases until Task 127.
 
-**The goal.** The assistant, Pip, Live and Pilot work on the Mac as they do on Android, over any app. On the Mac, both Pilot and Hermes use apps the user approves, without taking over the user's pointer or keyboard. Windows can follow without a redesign. Android doesn't get slower, use more battery or lose anything.
+**The goal.** The assistant, Pip, Live and Pilot work on the Mac as they do on Android, over any app. On the Mac, both Pilot and Hermes use the real pointer and keyboard in the foreground window the user chooses. Windows can follow without a redesign. Android doesn't get slower, use more battery or lose anything.
 
 ## How to use this plan
 
@@ -188,8 +188,8 @@ Every task runs the checks of `AGENTS.md` for the directories it touches. The ta
 | Pip at the edge, with hats, moves and sleep. **New:** he stays when Apollo opens | The same |
 | Live, with buttons and approvals beside Pip | The same, except for the headset button |
 | Hermes looks at the screen | Hermes sees only the approved target |
-| Mobile control from an assistant chat or Live | Hermes can use approved apps on the Mac while the user works in another app |
-| Pilot, with ink, banner, confirmation and wand | The same, with its own cursor and the same app permissions as Hermes |
+| Mobile control from an assistant chat or Live | Hermes can use the chosen window while it's in front. The user can take over or stop it |
+| Pilot, with ink, banner, confirmation and wand | The same, with the same foreground controls and app permissions as Hermes |
 | Runs in the background | On the Mac, closing the window never quits Apollo, with the assistant on or off. With it on, there is a menu bar icon too. **Open at login** is a setting |
 
 Apollo's own window stays where it is while the sheet is open. It is in the background and keeps up with everything, also when both show the same chat.
@@ -216,7 +216,7 @@ Tasks 14 to 20 tried the risky parts in small experiments. All of them worked, s
 - **Opening an app with Pilot.** As on Android before Task 92, a click can overtake `open_app` if Skydive sends it without waiting for the answer. Waiting for the sheet to close preserves the order of the requests, not when they finish.
 - **Skydive's keys on a Mac.** Nothing is translated. In 28 real sessions (Task 20) Skydive accepted `macos` and used ⌘C, ⌘Tab, ⌥⌫, `fn` and Spotlight by itself. Some keys only come if they are offered: F1 to F12, Mission Control, Show Desktop, moving between Spaces, and the screenshot.
 - **Skydive's limits.** A picture may have at most 16,384 blocks of 16 by 16 pixels, about 2720x1536. Above that, Skydive closes the channel without a word. After "Stop" it still sends commands it had already decided on, so Apollo has to drop those itself. A session ends with `session.close`, and after Skydive's own hang-up Apollo has to close it.
-- **Permissions for Pilot on a Mac** (Task 19): controlling the computer, and screen recording, which asks a second time at the first picture. Noticing the user's clicks needs none. Noticing keys without a further permission works through the system's idle counters. Without the permission to control, macOS drops clicks and keys silently, so Apollo has to check first. A mark on Apollo's own events tells them apart from the user's.
+- **Permissions on a Mac.** The user picks a window to share. This doesn't require access to the whole display. Control also needs approval for the app and permission from macOS. Noticing the user's clicks needs none. Noticing keys without a further permission works through the system's idle counters. Without the permission to control, macOS drops clicks and keys silently, so Apollo has to check first. A mark on Apollo's own events tells them apart from the user's.
 - **The Mac app needs macOS 27,** which only runs on Apple silicon, so there is no Intel version to build.
 
 ## Not in this plan
@@ -549,23 +549,24 @@ Against the fake Skydive, until Task 115.
 
 ### Using apps on the Mac
 
-[Codex Computer Use](https://learn.chatgpt.com/docs/computer-use) is the reference for app approvals and working alongside the user. [Cua Driver](https://cua.ai/docs/cua-driver/concepts/how-cua-driver-works) shows how to tie an action to what the agent saw. Apollo implements its own tools, using only public APIs within its sandbox. The whole-display and foreground experiments above don't prove this works.
+[Codex Computer Use](https://learn.chatgpt.com/docs/computer-use) is the reference for app approvals. [Cua Driver](https://cua.ai/docs/cua-driver/concepts/how-cua-driver-works) shows how to tie an action to what the agent saw. Apollo implements its own tools, using only public APIs within its sandbox. Unlike Codex on the Mac, it works in the foreground.
 
-- [ ] **114a. `spike` — Input for one app** `[M]`
-  Click, drag, scroll, type Unicode and use shortcuts in a background window. Check the result in the target app, the user's focus, cursor and held keys and buttons, including when control is withdrawn during a drag. No global input as a fallback.
-  **Blocked.** On macOS 27.2 sending events to a process left the pointer and global button state alone. Typing and Shift+Right worked in TextEdit and Safari, but clicks, dragging, scrolling and Select All didn't. Giving the event a window number could raise that window over the user's work.
+- [x] **114a. `spike` — Can one app take input in the background?** `[M]`
+  Not reliably. On macOS 27.2 sending events to a process left the pointer and global button state alone. Typing and Shift+Right worked in TextEdit and Safari, but clicks, dragging, scrolling and Select All didn't. Giving the event a window number could raise that window over the user's work. No working background drag to withdraw permission from.
 - [x] **114b. `spike` — Pictures of one app** `[M]`
   The Mac's window picker lets one stream supply stills and video without access to the whole display. All 42 complete frames excluded other windows, including a second window of the same app and a separate test panel for ink. Use current frame geometry, not the original window bounds. Closing the window suspended the stream without ending it. Discard queued and repeated pictures on suspension, Stop Sharing or a switch. Never follow a replacement by title.
-- [ ] **114c. `plan` — What the sandbox permits** `[D]`
-  Match the observed input and capture results. If safe background control isn't possible, keep it hidden and ask Jeph before changing the scope or the sandbox.
+- [x] **114c. `plan` — What the sandbox permits** `[D]`
+  Jeph chose foreground control of a selected window. Keep the sandbox, show who is in control, and explain how to recover if macOS stops accepting releases. No background operation, private APIs or separate helper.
 - [ ] **114d. `app` — Which apps may be used** `[U]` `[M]`
   The user approves an app for this task or saves the choice and can revoke it in Settings. Neither model can give itself permission. Block Apollo, terminals, administrator authentication and security prompts. A control request never approves itself by timing out.
 - [ ] **114e. `app` — One pair of eyes and hands** `[U]` `[M]`
-  Pilot and Hermes share target selection, capture, input and cancellation. Check the app, window and coordinates against a fresh view before acting. Invalidate pending actions and pictures on a change of target, takeover, Stop, lock or lost access. Tell the user what is under control. Don't confuse posting an event with confirming its effect.
+  Pilot and Hermes share target selection, capture, input and cancellation. Check the foreground app, window and coordinates against a fresh view before acting. Invalidate pending actions and pictures on a change of target, takeover, Stop, lock or lost access. Tell the user what is under control. Don't confuse posting an event with confirming its effect.
+- [ ] **114h. `app` — Losing control with a key or button down** `[U]` `[M]`
+  Cancel the work and let go immediately. If macOS may have ignored a release, tell the user which inputs may be down and how to clear them. Test ordinary takeover and revocation without a click during a drag with Shift down. Show that the user can recover, not just that Apollo tried to let go.
 - [ ] **114f. `plugin` — Hermes uses Mac apps** `[U]` `[M]` `[A]`
   Offer Apollo's own desktop tools through the existing bridge for a request from the assistant or Live on this Mac. Bind each action to the right device, conversation, request and approved target. Exercise it through the relay with the fake model. Refuse stale, competing and unsolicited actions. Preserve Android's tools and prove that requests from elsewhere gain no access.
 - [ ] **114g. `pilot` — Pilot uses the same approved targets** `[U]` `[M]`
-  Use the same checks for video, reading, drawing, keys, opening apps and links, and every pointer action. Exercise denial and revocation, overlapping windows, interacting with a different app and taking over the target. Verify that no app outside the grant receives input or appears in a picture.
+  Use the same checks for video, reading, drawing, keys, opening apps and links, and every pointer action. Exercise denial and revocation, overlapping windows, switching to a different app and taking over the target. Require a fresh selection for a different window. Verify that no app outside the grant receives input or appears in a picture.
 
 - [ ] **114. `pilot` — A whole Pilot session** `[M]`
   Start it from the sheet with its introduction and notices. Every scene of Task 12 that fits a computer runs against the fake, and every way to end it leaves nothing on the screen.
@@ -773,7 +774,8 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 114e: 114d
 - 114f: 114e
 - 114g: 114e
-- 114: 49d, 84, 101a, 105, 106, 109, 110, 111, 112, 113, 114f, 114g
+- 114h: 114e
+- 114: 49d, 84, 101a, 105, 106, 109, 110, 111, 112, 113, 114f, 114g, 114h
 - 115: 20, 113a, 114
 - 116: 44, 48, 49d, 63, 65b, 67, 68, 69, 71, 76, 88, 89, 91, 91a, 91b, 91c, 91d, 114
 - 117: 48, 68, 73, 75, 78, 81, 95a, 95b, 98, 101
@@ -815,3 +817,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-02.** Task 87: on the Mac, changing a microphone or speaker can leave the call silent or crash the app. Even calling back automatically can leave the microphone silent. Live and Pilot end the call and offer **Try again** instead.
 - **2027-01-02.** Task 115: real Skydive sent commands just after the user took over. On both Android and the Mac, dropping the queue isn't enough: an order based on an earlier picture can still arrive and type into the field the user just touched. On Android, forget any drag or key saved for the next touch too, so letting go can't finish the old gesture.
 - **2027-01-02.** Jeph wants Apollo's own tools for both Pilot and the regular Hermes bridge, following Codex on the Mac. Tasks 114a to 114g replace the plan to let only Pilot operate the Mac. In the VM a click to revoke control released Shift and the mouse button before permission went away. Revoking without a click ended Pilot and capture, but macOS left both inputs down despite Apollo trying to release them. Prove isolation before enabling control.
+- **2027-01-02.** The Mac picker isolated the picture but the public APIs we tried couldn't drive a background window reliably. Jeph chose explicit foreground control for both Pilot and Hermes, with visible takeover and recovery for stuck inputs (114h). Keep control hidden until proven.
