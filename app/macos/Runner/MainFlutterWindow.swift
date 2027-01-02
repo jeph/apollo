@@ -8,6 +8,7 @@ class MainFlutterWindow: NSWindow {
   private var displays: Displays?
   private var floatingWindows: FloatingWindows?
   private var computerApps: ComputerApps?
+  private var statusIcon: StatusIcon?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -55,6 +56,7 @@ class MainFlutterWindow: NSWindow {
     computerApps = ComputerApps(messenger: messenger)
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     answerTimeZone(through: messenger)
+    statusIcon = StatusIcon(messenger: messenger)
   }
 
   private func configureWindow() {
@@ -86,10 +88,17 @@ class MainFlutterWindow: NSWindow {
     titlebarSeparatorStyle = .none
     let channel = FlutterMethodChannel(name: "apollo/window", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "setTitleBar" else {
-        ApolloMethodNotImplemented(result)
-        return
-      }
+      self?.handle(call, result: result)
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "open":
+      NSApp.activate(ignoringOtherApps: true)
+      makeKeyAndOrderFront(nil)
+      result(nil)
+    case "setTitleBar":
       guard let style = call.arguments as? [String: Any],
         let background = style["background"] as? Int,
         let dark = style["dark"] as? Bool
@@ -98,14 +107,20 @@ class MainFlutterWindow: NSWindow {
           FlutterError(code: "invalid_style", message: "Invalid title bar style", details: nil))
         return
       }
-      self?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-      self?.backgroundColor = NSColor(
-        srgbRed: CGFloat((background >> 16) & 0xFF) / 255,
-        green: CGFloat((background >> 8) & 0xFF) / 255,
-        blue: CGFloat(background & 0xFF) / 255,
-        alpha: 1
-      )
+      setTitleBar(background: background, dark: dark)
       result(nil)
+    default:
+      ApolloMethodNotImplemented(result)
     }
+  }
+
+  private func setTitleBar(background: Int, dark: Bool) {
+    appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    backgroundColor = NSColor(
+      srgbRed: CGFloat((background >> 16) & 0xFF) / 255,
+      green: CGFloat((background >> 8) & 0xFF) / 255,
+      blue: CGFloat(background & 0xFF) / 255,
+      alpha: 1
+    )
   }
 }

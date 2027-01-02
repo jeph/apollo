@@ -375,7 +375,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Two faults of today's Mac app that the sheet would inherit. VoiceOver can't reach what Flutter merges into a text field, such as the composer's buttons and most of the pairing page. And the composer stops taking letters after ⌘A and Delete until you click it. Fix both for the Mac and check that TalkBack on Android still reads the same.
 - [x] **60b. `appearance` — Names for icon buttons on the Mac** `[U]`
   VoiceOver says only "button" for a button that has an icon and a tooltip, because Flutter doesn't pass tooltips on to the Mac. The theme gives every such button its tooltip as its name. A test finds buttons without a name on the main screens. Android's tree stays the same.
-- [ ] **61. `desktop` — Keep running** `[M]`
+- [x] **61. `desktop` — Keep running** `[M]`
   With the assistant on, a menu bar icon opens the assistant, opens Apollo or quits. The assistant works with Apollo's window closed and doesn't bring it back. On Windows, closing the window quits Apollo as long as the assistant is off.
 - [ ] **62. `desktop` — Global shortcut** `[M]`
   Opens the assistant from any app, with ⇧⌥Space at first. Says so if macOS refuses the shortcut. Stored as keys, not as Mac key codes.

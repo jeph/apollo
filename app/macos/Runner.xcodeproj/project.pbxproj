@@ -45,6 +45,7 @@
 		A60000000000000000000005 /* WindowStatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000004 /* WindowStatesTests.swift */; };
 		A60000000000000000000007 /* MainWindowEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000006 /* MainWindowEngine.swift */; };
 		A60000000000000000000009 /* WindowStateReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000008 /* WindowStateReporter.swift */; };
+		A61000000000000000000002 /* StatusIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A61000000000000000000001 /* StatusIcon.swift */; };
 		A49A00000000000000000002 /* AppViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49A00000000000000000001 /* AppViews.swift */; };
 		A49A00000000000000000004 /* FlutterWindowSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49A00000000000000000003 /* FlutterWindowSupport.swift */; };
 		DA0500000000000000090005 /* DisplayPlaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000090006 /* DisplayPlaceTests.swift */; };
@@ -103,6 +104,7 @@
 		A60000000000000000000004 /* WindowStatesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/WindowStatesTests.swift; sourceTree = "<group>"; };
 		A60000000000000000000006 /* MainWindowEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowEngine.swift; sourceTree = "<group>"; };
 		A60000000000000000000008 /* WindowStateReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowStateReporter.swift; sourceTree = "<group>"; };
+		A61000000000000000000001 /* StatusIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusIcon.swift; sourceTree = "<group>"; };
 		A49A00000000000000000001 /* AppViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViews.swift; sourceTree = "<group>"; };
 		A49A00000000000000000003 /* FlutterWindowSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlutterWindowSupport.swift; sourceTree = "<group>"; };
 		DA0500000000000000090006 /* DisplayPlaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/DisplayPlaceTests.swift; sourceTree = "<group>"; };
@@ -211,6 +213,7 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				A44000000000000000000003 /* PasteShortcut.swift */,
 				A60000000000000000000006 /* MainWindowEngine.swift */,
+				A61000000000000000000001 /* StatusIcon.swift */,
 				A60000000000000000000008 /* WindowStateReporter.swift */,
 				A49A00000000000000000001 /* AppViews.swift */,
 				A49A00000000000000000003 /* FlutterWindowSupport.swift */,
@@ -417,6 +420,7 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				A44000000000000000000002 /* PasteShortcut.swift in Sources */,
 				A60000000000000000000007 /* MainWindowEngine.swift in Sources */,
+				A61000000000000000000002 /* StatusIcon.swift in Sources */,
 				A60000000000000000000009 /* WindowStateReporter.swift in Sources */,
 				A49A00000000000000000002 /* AppViews.swift in Sources */,
 				A49A00000000000000000004 /* FlutterWindowSupport.swift in Sources */,

@@ -29,6 +29,7 @@ final class const DesktopAssistant(
   required final DesktopMicrophone _microphone,
   required final Uri _microphoneSettings,
   required final Future<bool> Function(Uri uri) _launch,
+  required final Future<void> Function() _openApp,
 }) implements AssistantPlatform {
   @override
   BubbleHandover? get handover => null;
@@ -89,7 +90,7 @@ final class const DesktopAssistant(
   Future<void> openSheet() => _fail();
 
   @override
-  Future<void> openApp() => _fail();
+  Future<void> openApp() => _openApp();
 
   @override
   Future<void> showMessage(String text) => _fail();

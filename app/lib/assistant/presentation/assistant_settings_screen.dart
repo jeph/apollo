@@ -20,6 +20,7 @@ import 'package:apollo/assistant/presentation/auto_dismiss_page.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/assistant/presentation/pip_hat_page.dart';
 import 'package:apollo/assistant/presentation/pip_sleep_page.dart';
+import 'package:apollo/desktop/presentation/desktop_assistant_section.dart';
 import 'package:material_ui/material_ui.dart';
 
 typedef AssistantSettingsPorts = ({
@@ -31,6 +32,9 @@ typedef AssistantSettingsPorts = ({
 
   /// Null where Hermes can't operate the device itself.
   AndroidControlPorts? androidControl,
+
+  /// Null where the system itself turns the assistant on.
+  DesktopAssistantPorts? desktop,
 });
 
 enum _Request {
@@ -202,6 +206,10 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
   Widget build(BuildContext context) => ApolloSettingsPage(
     title: 'Assistant',
     children: [
+      if (widget.ports.desktop case final desktop?) ...[
+        DesktopAssistantSection(ports: desktop, system: _system),
+        const SizedBox(height: 22),
+      ],
       ApolloGroupedCard(
         rows: [
           if (_system.hasDefaultAssistant) _assistantRow(),

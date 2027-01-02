@@ -661,6 +661,13 @@ final class AssistantController({
   /// Closes the sheet and takes the bubble away with it.
   Future<void> dismiss() => _request(_platform.dismiss);
 
+  Future<void> openSheet() => _request(_platform.openSheet);
+
+  Future<void> turnOff() async {
+    _live.hangUp();
+    await dismiss();
+  }
+
   Future<void> openApp() async {
     await _request(_platform.openApp);
     _live.leaveChat();

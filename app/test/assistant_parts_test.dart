@@ -28,6 +28,8 @@ void main() {
         preferences: SharedPreferencesAsync(),
         microphone: Microphone(),
         pausePlayback: () async {},
+        appName: 'Apollo',
+        openWindow: () async {},
         isDebugBuild: isDebugBuild,
         isDesktopAskedFor: isDesktopAskedFor,
       );

@@ -4,6 +4,8 @@ import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/desktop/data/method_channel_status_icon.dart';
+import 'package:apollo/desktop/domain/status_icon.dart';
 import 'package:apollo/live/data/android_headset_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/desktop_live_microphone.dart';
@@ -32,7 +34,11 @@ typedef AssistantParts = ({
   LiveMicrophone microphone,
   Future<VoiceLine> Function() openVoiceLine,
   PilotDevice pilotDevice,
+  DesktopEntrances? desktop,
 });
+
+/// How the user reaches the assistant on a computer.
+typedef DesktopEntrances = ({StatusIcon statusIcon});
 
 /// Null where Apollo has no assistant. On the Mac, only a debug build started
 /// with `--dart-define=APOLLO_DESKTOP_ASSISTANT=true` has one.
@@ -40,6 +46,8 @@ AssistantParts? assistantParts({
   required SharedPreferencesAsync preferences,
   required Microphone microphone,
   required Future<void> Function() pausePlayback,
+  required String appName,
+  required Future<void> Function() openWindow,
   bool isDebugBuild = kDebugMode,
   bool isDesktopAskedFor = const bool.fromEnvironment(
     'APOLLO_DESKTOP_ASSISTANT',
@@ -53,6 +61,8 @@ AssistantParts? assistantParts({
   TargetPlatform.macOS when isDebugBuild && isDesktopAskedFor => _macParts(
     microphone,
     pausePlayback: pausePlayback,
+    appName: appName,
+    openWindow: openWindow,
   ),
   _ => null,
 };
@@ -68,6 +78,8 @@ Future<VoiceLine> _openVoiceLine({
 AssistantParts _macParts(
   Microphone microphone, {
   required Future<void> Function() pausePlayback,
+  required String appName,
+  required Future<void> Function() openWindow,
 }) {
   const device = DesktopMicrophone(AudioRecorder.new);
   return (
@@ -76,6 +88,7 @@ AssistantParts _macParts(
       microphone: device,
       microphoneSettings: macMicrophoneSettings,
       launch: launchUrl,
+      openApp: openWindow,
     ),
     androidControl: null,
     headset: null,
@@ -90,6 +103,12 @@ AssistantParts _macParts(
               .invokeMethod<void>('set', isMuted),
     ),
     pilotDevice: const DesktopPilotDevice(),
+    desktop: (
+      statusIcon: MethodChannelStatusIcon(
+        const MethodChannel('apollo/status-icon'),
+        appName: appName,
+      ),
+    ),
   );
 }
 
@@ -122,5 +141,6 @@ AssistantParts _androidParts(
       const MethodChannel('apollo/pilot'),
       prepareWebRtc: prepareWebRtc,
     ),
+    desktop: null,
   );
 }

@@ -99,6 +99,7 @@ void main() {
             preferences: MemoryAssistantPreferencesRepository(),
             bubble: edge,
             autoDismiss: autoDismiss,
+            desktop: null,
             live: liveSettings,
             androidControl: (
               platform: FakeAndroidControl(),

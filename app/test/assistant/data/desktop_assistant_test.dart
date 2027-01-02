@@ -21,6 +21,7 @@ void main() {
         macSystem,
         microphone: DesktopMicrophone(system.createRecorder),
         microphoneSettings: macMicrophoneSettings,
+        openApp: () async {},
         launch: (uri) async {
           opened.add(uri);
           return opens;

@@ -203,6 +203,7 @@ void main() {
             preferences: MemoryAssistantPreferencesRepository(),
             bubble: bubble,
             autoDismiss: await memoryAutoDismiss(),
+            desktop: null,
             live: await memoryLiveSettings(),
             androidControl: (
               platform: FakeAndroidControl(),

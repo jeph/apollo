@@ -69,6 +69,7 @@ void main() {
               preferences: repository ?? preferences,
               bubble: bubble,
               autoDismiss: autoDismiss,
+              desktop: null,
               live: live,
               androidControl: hasAndroidControl
                   ? (
@@ -1114,6 +1115,7 @@ void main() {
           preferences: MemoryAssistantPreferencesRepository(),
           bubble: MemoryAssistantBubbleRepository(),
           autoDismiss: await memoryAutoDismiss(),
+          desktop: null,
           live: await memoryLiveSettings(),
           androidControl: (
             platform: FakeAndroidControl(),
@@ -1140,6 +1142,7 @@ void main() {
             preferences: MemoryAssistantPreferencesRepository(),
             bubble: MemoryAssistantBubbleRepository(),
             autoDismiss: await memoryAutoDismiss(),
+            desktop: null,
             live: await memoryLiveSettings(),
             androidControl: null,
           ),

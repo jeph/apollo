@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math';
+import 'dart:ui' show AppExitType;
 
 import 'package:apollo/agent/data/shared_preferences_agent_name_repository.dart';
 import 'package:apollo/agent/presentation/agent_name_controller.dart';
@@ -11,6 +12,7 @@ import 'package:apollo/appearance/data/shared_preferences_appearance_repository.
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_preferences.dart';
+import 'package:apollo/assistant/data/shared_preferences_assistant_switch.dart';
 import 'package:apollo/assistant/data/shared_preferences_assistant_view.dart';
 import 'package:apollo/assistant/data/shared_preferences_auto_dismiss.dart';
 import 'package:apollo/assistant/data/shared_preferences_chat_shelf.dart';
@@ -20,6 +22,7 @@ import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
+import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/assistant_parts.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
@@ -52,6 +55,8 @@ import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/presentation/copy_logs_button.dart';
 import 'package:apollo/desktop/data/app_window_views.dart';
 import 'package:apollo/desktop/presentation/app_windows.dart';
+import 'package:apollo/desktop/presentation/assistant_entrances.dart';
+import 'package:apollo/desktop/presentation/desktop_assistant_section.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/data/rpc_call_starter.dart';
@@ -356,10 +361,14 @@ Future<void> main() async {
     ),
   );
   final microphone = Microphone();
+  const window = MethodChannel('apollo/window');
+  Future<void> openWindow() => window.invokeMethod('open');
   final parts = assistantParts(
     preferences: preferences,
     microphone: microphone,
     pausePlayback: playback.pause,
+    appName: config.appName,
+    openWindow: openWindow,
   );
   final shelf = parts == null
       ? null
@@ -386,18 +395,6 @@ Future<void> main() async {
         const MethodChannel('apollo/time-zone').invokeMethod<String>('name');
     final autoDismiss = await AutoDismissController.load(
       SharedPreferencesAutoDismiss(preferences),
-    );
-    assistant = (
-      platform: platform,
-      preferences: assistantPreferences,
-      bubble: SharedPreferencesAssistantBubble(),
-      autoDismiss: autoDismiss,
-      live: (
-        settings: liveSettings,
-        setup: RpcLiveSetup(() => gatewayClient.rpcClient),
-        headset: headset,
-      ),
-      androidControl: androidControl,
     );
     assistantController = AssistantController(
       createChat: chatController.createView,
@@ -464,9 +461,37 @@ Future<void> main() async {
       ),
     );
     await assistantController.initialize();
+    DesktopAssistantPorts? desktopAssistant;
+    if (parts.desktop case final desktop?) {
+      final assistantSwitch = await AssistantSwitchController.load(
+        SharedPreferencesAssistantSwitch(preferences),
+      );
+      AssistantEntrances(
+        assistant: assistantSwitch,
+        icon: desktop.statusIcon,
+        openAssistant: assistantController.openSheet,
+        openApp: openWindow,
+        quit: () =>
+            ServicesBinding.instance.exitApplication(AppExitType.cancelable),
+        stopAssistant: assistantController.turnOff,
+      );
+      desktopAssistant = (assistant: assistantSwitch);
+    }
+    assistant = (
+      platform: platform,
+      preferences: assistantPreferences,
+      bubble: SharedPreferencesAssistantBubble(),
+      autoDismiss: autoDismiss,
+      live: (
+        settings: liveSettings,
+        setup: RpcLiveSetup(() => gatewayClient.rpcClient),
+        headset: headset,
+      ),
+      androidControl: androidControl,
+      desktop: desktopAssistant,
+    );
   }
 
-  const window = MethodChannel('apollo/window');
   Future<bool> launch(Uri uri) async {
     if (assistantController != null && assistantController.isOpen) {
       return await assistantController.openLink(uri);
