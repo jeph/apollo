@@ -1,9 +1,9 @@
 package io.jeph.apollo.assistant
 
-internal enum class SideContent { BUTTONS, QUESTION }
+enum class SideContent { BUTTONS, QUESTION }
 
 /** Decides what is beside the bubble in a Live call. */
-internal class OpenSide {
+class OpenSide {
     private var question: String? = null
     private var showsButtons = false
 

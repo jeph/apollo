@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -23,7 +22,7 @@ internal class ApprovalContent(
     context: Context,
     parent: ViewGroup,
     private val approval: LiveApproval,
-    @StringRes notWhole: Int?,
+    notWhole: String?,
     private val width: Int,
     onChoice: (ApprovalChoice) -> Unit,
     onOpenChat: () -> Unit
@@ -44,23 +43,15 @@ internal class ApprovalContent(
             useCodeFont()
             if (!isWhole) maxLines = START_LINES
         }
-        val details = if (isWhole) approval.reason else context.getString(requireNotNull(notWhole))
-        text(R.id.live_approval_details, details).useAppFont("Medium")
+        text(R.id.live_approval_details, notWhole ?: approval.reason).useAppFont("Medium")
         text(R.id.live_approval_deadline, approval.deadline).useAppFont("Medium")
         text(R.id.live_approval_error, approval.error).useAppFont("Medium")
         if (!isWhole) {
-            val open = context.getString(R.string.live_approval_open)
-            addLine(listOf(button(open, ChoiceStyle.PRIMARY, onOpenChat)))
+            addLine(listOf(button(approval.openChat, ChoiceStyle.PRIMARY, onOpenChat)))
         }
-        approval.choices.filter { isWhole || !it.needsWholeCommand }.lines().forEach { line ->
-            addLine(
-                line.map { choice ->
-                    button(choice.label, choice.style) { onChoice(choice) }.apply {
-                        isEnabled = !approval.isSubmitting
-                        if (!isEnabled) alpha = RESTING_ALPHA
-                    }
-                }
-            )
+        approval.lines.forEach { line ->
+            val choices = line.filter { isWhole || !it.needsWholeCommand }
+            if (choices.isNotEmpty()) addLine(choices.map { button(it, onChoice) })
         }
         height = measure(view)
     }
@@ -85,6 +76,12 @@ internal class ApprovalContent(
             }
         }
     }
+
+    private fun button(choice: ApprovalChoice, onChoice: (ApprovalChoice) -> Unit) =
+        button(choice.label, choice.style) { onChoice(choice) }.apply {
+            isEnabled = !approval.isSubmitting
+            if (!isEnabled) alpha = RESTING_ALPHA
+        }
 
     private fun button(label: String, style: ChoiceStyle, onClick: () -> Unit): Button {
         val layout = when (style) {

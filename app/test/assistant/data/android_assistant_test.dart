@@ -184,12 +184,76 @@ void main() {
               'isMuted': false,
               'isOnHold': false,
               'isHermesWorking': false,
+              'description': 'Live, has a result',
+            },
+            'side': {
+              'buttons': [
+                {'gesture': 'toggleChat', 'label': 'Chat', 'isOn': false},
+                {'gesture': 'toggleMute', 'label': 'Mute', 'isOn': false},
+                {'gesture': 'hangUp', 'label': 'Hang up', 'isOn': false},
+              ],
+              'tap': 'Show or hide buttons',
+              'drop': 'Hang up and remove bubble',
             },
             'isChatOn': false,
             'approval': null,
           },
         ),
       ]);
+    });
+
+    group('the buttons of a Live call', () {
+      AssistantFrame frame(BubbleLook? live) => (
+        mood: AssistantMood.resting,
+        appearance: AppearanceMode.auto,
+        reachesBottomEdge: false,
+        title: null,
+        keepsBubble: false,
+        seat: null,
+        live: live,
+        isChatOn: false,
+        approval: null,
+      );
+      BubbleLook look(LiveLook look, {bool isMuted = false}) => (
+        look: look,
+        isMuted: isMuted,
+        isOnHold: false,
+        isHermesWorking: false,
+      );
+      List<bool> sent() => [
+        for (final call in calls) (call.arguments as Map).containsKey('side'),
+      ];
+
+      test('should only be sent when they change or a call begins', () async {
+        answer(() => null);
+
+        for (final live in [
+          look(LiveLook.listening),
+          look(LiveLook.talking),
+          look(LiveLook.talking, isMuted: true),
+          look(LiveLook.resting, isMuted: true),
+          null,
+          look(LiveLook.resting, isMuted: true),
+        ]) {
+          await assistant.render(frame(live));
+        }
+
+        expect(sent(), [true, false, true, false, false, true]);
+      });
+
+      test('should be sent again after Android refused a look', () async {
+        var fails = true;
+        answer(() => fails ? throw PlatformException(code: 'error') : null);
+        await expectLater(
+          assistant.render(frame(look(LiveLook.listening))),
+          throwsA(AssistantFailure.failed),
+        );
+
+        fails = false;
+        await assistant.render(frame(look(LiveLook.listening)));
+
+        expect(sent(), [true, true]);
+      });
     });
 
     for (final (method, ask) in [
@@ -256,19 +320,27 @@ void main() {
             "It won't run unless you answer within 1 minute 30 seconds.",
         'error': 'Try again.',
         'isSubmitting': true,
-        'choices': [
-          {
-            'id': 'once',
-            'label': 'Allow Once',
-            'style': 'primary',
-            'needsWholeCommand': true,
-          },
-          {
-            'id': 'deny',
-            'label': 'Deny',
-            'style': 'danger',
-            'needsWholeCommand': false,
-          },
+        'tooLong':
+            'Not everything fits here. '
+            'Open the chat to read all of it and answer.',
+        'openChat': 'Open chat',
+        'lines': [
+          [
+            {
+              'id': 'once',
+              'label': 'Allow Once',
+              'style': 'primary',
+              'needsWholeCommand': true,
+            },
+          ],
+          [
+            {
+              'id': 'deny',
+              'label': 'Deny',
+              'style': 'danger',
+              'needsWholeCommand': false,
+            },
+          ],
         ],
       });
     });

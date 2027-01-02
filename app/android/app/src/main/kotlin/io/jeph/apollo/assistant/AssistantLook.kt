@@ -33,6 +33,10 @@ internal class AssistantLook(
     val seat: OrbPlace?,
     val live: BubbleLook?,
 
+    /** What TalkBack says of the bubble during the call, after the agent's name. */
+    val callDescription: String?,
+    val call: CallSide?,
+
     /** Whether the call goes on beside the sheet, which a tap on the bubble then opens. */
     val isChatOn: Boolean,
     val approval: LiveApproval?
@@ -42,7 +46,8 @@ internal class AssistantLook(
     fun endsCallOf(previous: AssistantLook?) = previous?.live != null && live == null
 }
 
-internal fun MethodCall.assistantLook() = AssistantLook(
+/** Dart only sends the [AssistantLook.call] when it isn't the one of the [previous] look. */
+internal fun MethodCall.assistantLook(previous: AssistantLook?) = AssistantLook(
     mood = OrbMood.valueOf(requireNotNull(argument<String>("mood")).uppercase(Locale.ROOT)),
     appearance = Appearance.valueOf(
         requireNotNull(argument<String>("appearance")).uppercase(Locale.ROOT)
@@ -58,6 +63,10 @@ internal fun MethodCall.assistantLook() = AssistantLook(
             isMuted = it.getValue("isMuted") as Boolean,
             isOnHold = it.getValue("isOnHold") as Boolean
         )
+    },
+    callDescription = argument<Map<String, Any>>("live")?.getValue("description") as String?,
+    call = argument<Map<String, Any>>("live")?.let {
+        argument<Map<String, Any>>("side")?.callSide() ?: requireNotNull(previous?.call)
     },
     isChatOn = requireNotNull(argument("isChatOn")),
     approval = argument<Map<String, Any?>>("approval")?.liveApproval()

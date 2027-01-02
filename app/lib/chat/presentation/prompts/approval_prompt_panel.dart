@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/chat/domain/approval_rules.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_controls.dart';
@@ -20,7 +21,7 @@ class const ApprovalPromptPanel({
     final colors = context.apolloColors;
     final reason = approvalReason(approval);
     final deadline = approvalDeadline(approval);
-    final actionGroups = _groupApprovalActions(approval.actions);
+    final actionGroups = approvalLines(approval.actions);
 
     return Column(
       key: const ValueKey<String>('approval-prompt-panel'),
@@ -125,24 +126,4 @@ class const ApprovalPromptPanel({
             ),
     );
   }
-}
-
-List<List<ChatPromptAction>> _groupApprovalActions(
-  List<ChatPromptAction> actions,
-) {
-  final groups = <List<ChatPromptAction>>[];
-  var index = 0;
-  while (index < actions.length) {
-    final current = actions[index];
-    if (current.style == ChatPromptActionStyle.secondary &&
-        index + 1 < actions.length &&
-        actions[index + 1].style == ChatPromptActionStyle.secondary) {
-      groups.add(<ChatPromptAction>[current, actions[index + 1]]);
-      index += 2;
-      continue;
-    }
-    groups.add(<ChatPromptAction>[current]);
-    index += 1;
-  }
-  return groups;
 }

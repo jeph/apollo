@@ -5,28 +5,35 @@ import org.junit.Test
 
 class LiveApprovalTest {
     @Test
-    fun shouldPutTwoSecondaryChoicesInOneLineAsInTheChat() {
-        val once = choice("once", ChoiceStyle.PRIMARY)
-        val session = choice("session", ChoiceStyle.SECONDARY)
-        val always = choice("always", ChoiceStyle.SECONDARY)
-        val deny = choice("deny", ChoiceStyle.DANGER)
+    fun shouldTakeTheLinesOfChoicesAsDartSendsThem() {
+        val approval = mapOf(
+            "id" to "prompt-7",
+            "question" to "Run this command?",
+            "command" to "rm -rf /volume1/old",
+            "reason" to null,
+            "deadline" to null,
+            "error" to null,
+            "isSubmitting" to false,
+            "tooLong" to "Not everything fits here.",
+            "openChat" to "Open chat",
+            "lines" to listOf(
+                listOf(choice("session", "secondary"), choice("always", "secondary")),
+                listOf(choice("deny", "danger", needsWholeCommand = false))
+            )
+        ).liveApproval()
 
         assertEquals(
-            listOf(listOf(once), listOf(session, always), listOf(deny)),
-            listOf(once, session, always, deny).lines()
-        )
-        assertEquals(
-            listOf(listOf(once), listOf(session), listOf(deny)),
-            listOf(once, session, deny).lines()
+            listOf(
+                listOf(
+                    ApprovalChoice("session", "session", ChoiceStyle.SECONDARY, true),
+                    ApprovalChoice("always", "always", ChoiceStyle.SECONDARY, true)
+                ),
+                listOf(ApprovalChoice("deny", "deny", ChoiceStyle.DANGER, false))
+            ),
+            approval.lines
         )
     }
 
-    @Test
-    fun shouldShowCharactersThatHideOrReorderACommand() {
-        assertEquals("cat <U+202E>txt.exe<U+200B>", visibleCommand("cat \u202Etxt.exe\u200B"))
-        assertEquals("ls<U+000D>\nrm\t-r 'שלום' 🚋", visibleCommand("ls\r\nrm\t-r 'שלום' 🚋"))
-    }
-
-    private fun choice(id: String, style: ChoiceStyle) =
-        ApprovalChoice(id, label = id, style, needsWholeCommand = false)
+    private fun choice(id: String, style: String, needsWholeCommand: Boolean = true) =
+        mapOf("id" to id, "label" to id, "style" to style, "needsWholeCommand" to needsWholeCommand)
 }

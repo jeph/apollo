@@ -14,6 +14,10 @@ typedef BubbleLook = ({
   bool isHermesWorking,
 });
 
+extension BubbleLookSound on BubbleLook {
+  bool get hearsUser => !isMuted && !isOnHold;
+}
+
 @immutable
 sealed class const LiveState() {
   BubbleLook get bubble => const LiveIdle().bubble;
@@ -48,7 +52,7 @@ final class const LiveOngoing({
   final int openRequests = 0,
   final bool isResultNext = false,
 }) extends LiveState with ValueEquality {
-  bool get hearsUser => !isMuted && !isOnHold;
+  bool get hearsUser => bubble.hearsUser;
 
   bool get isQuiet =>
       phase == LivePhase.listening &&

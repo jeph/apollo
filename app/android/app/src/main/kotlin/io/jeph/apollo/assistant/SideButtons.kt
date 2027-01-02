@@ -102,11 +102,11 @@ internal class SideButtons(
         (inflate(R.layout.live_icon_button, panel, false) as ImageButton).apply {
             contentDescription = button.label
             setImageResource(button.icon)
-            imageTintList = context.getColorStateList(button.tint)
+            imageTintList = context.getColorStateList(button.kind.tint)
             isActivated = button.isOn
             setOnClickListener {
                 onClose()
-                onGesture(button.gesture)
+                onGesture(button.kind.gesture)
             }
         }
 

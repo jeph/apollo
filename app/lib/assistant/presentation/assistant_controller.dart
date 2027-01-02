@@ -26,6 +26,7 @@ import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/headset_button.dart';
 import 'package:apollo/live/domain/live_chat.dart';
+import 'package:apollo/live/domain/live_state.dart';
 import 'package:flutter/foundation.dart';
 
 /// A chat to open in Apollo, or a new one, and what to tell the user there.
@@ -242,11 +243,7 @@ final class AssistantController({
   }
 
   /// Whether a tap makes the call hear the user again.
-  bool get isLiveMuted => switch (_live.look) {
-    (:final isMuted, :final isOnHold, look: _, isHermesWorking: _) =>
-      isMuted || isOnHold,
-    null => false,
-  };
+  bool get isLiveMuted => !(_live.look?.hearsUser ?? true);
 
   /// The chat of the Live call.
   String? get liveConversationId => _live.conversationId;

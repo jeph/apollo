@@ -2,36 +2,11 @@ package io.jeph.apollo.assistant
 
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
-import io.jeph.apollo.R
-import io.jeph.apollo.assistant.orb.BubbleLook
-import io.jeph.apollo.assistant.orb.LiveLook
 
-internal fun liveDescription(agentName: String, live: BubbleLook) = buildString {
-    append("$agentName Live")
-    when (live.look) {
-        LiveLook.RESTING -> Unit
-        LiveLook.LISTENING -> append(", listening")
-        LiveLook.TALKING -> append(", talking")
-        LiveLook.RESULT_NEXT -> append(", has a result")
-    }
-    if (live.isMuted) append(", muted")
-    if (live.isOnHold) append(", on hold")
-    if (live.isHermesWorking) append(", Hermes is working")
-}
-
-internal fun AccessibilityNodeInfo.nameLiveActions(
-    chat: SideButton,
-    mute: SideButton,
-    hangUp: SideButton
-) {
-    replaceAction(
-        AccessibilityNodeInfo.ACTION_CLICK,
-        if (chat.isOn) "Open chat" else "Show or hide buttons"
-    )
-    replaceAction(AccessibilityNodeInfo.ACTION_DISMISS, "Hang up and remove bubble")
-    addAction(AccessibilityAction(R.id.toggle_chat, chat.label))
-    addAction(AccessibilityAction(R.id.toggle_mute, mute.label))
-    addAction(AccessibilityAction(R.id.hang_up, hangUp.label))
+internal fun AccessibilityNodeInfo.nameLiveActions(call: CallSide) {
+    replaceAction(AccessibilityNodeInfo.ACTION_CLICK, call.tap)
+    replaceAction(AccessibilityNodeInfo.ACTION_DISMISS, call.drop)
+    call.buttons.forEach { addAction(AccessibilityAction(it.kind.action, it.label)) }
 }
 
 private fun AccessibilityNodeInfo.replaceAction(id: Int, label: String) {

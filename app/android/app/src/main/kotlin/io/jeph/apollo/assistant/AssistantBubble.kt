@@ -11,7 +11,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.content.edit
 import androidx.core.graphics.withScale
 import androidx.core.os.bundleOf
-import io.jeph.apollo.R
 import io.jeph.apollo.agent.agentName
 import io.jeph.apollo.assistant.orb.AssistantOrb
 import io.jeph.apollo.assistant.orb.LIVE_REACH
@@ -232,7 +231,7 @@ internal class AssistantBubble(
         view().apply {
             val agentName = app.agentName
             val title = look?.title?.takeIf { working || memory.showedChat }
-            contentDescription = look?.live?.let { liveDescription(agentName, it) }
+            contentDescription = look?.callDescription?.let { "$agentName $it" }
                 ?: bubbleDescription(agentName, title, mood, memory.needsAnswer)
             show()
             invalidate()
@@ -242,9 +241,9 @@ internal class AssistantBubble(
 
     private fun showSide() {
         val look = look
-        val live = look?.live
-        if (live == null || view().dragged) return side.hide()
-        side.show(look, live, CardSpot(dock, home.rightEdge, screen, view().alpha))
+        val call = look?.call
+        if (call == null || view().dragged) return side.hide()
+        side.show(look, call, CardSpot(dock, home.rightEdge, screen, view().alpha))
     }
 
     fun afterFrame(action: () -> Unit) {
@@ -308,22 +307,11 @@ internal class AssistantBubble(
 
             override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(info)
-                look?.live?.let {
-                    info.nameLiveActions(
-                        chatButton(context, isChatOn),
-                        it.muteButton(context),
-                        hangUpButton(context)
-                    )
-                }
+                look?.call?.let(info::nameLiveActions)
             }
 
             override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
-                val gesture = when (action) {
-                    R.id.toggle_mute -> BubbleGesture.TOGGLE_MUTE
-                    R.id.toggle_chat -> BubbleGesture.TOGGLE_CHAT
-                    R.id.hang_up -> BubbleGesture.HANG_UP
-                    else -> null
-                }
+                val gesture = SideButtonKind.entries.find { it.action == action }?.gesture
                 if (gesture == null || look?.live == null) {
                     return super.performAccessibilityAction(action, arguments)
                 }

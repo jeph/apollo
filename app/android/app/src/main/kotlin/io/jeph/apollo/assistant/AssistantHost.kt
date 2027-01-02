@@ -119,7 +119,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
             "openLink" -> openLink((call.arguments as String).toUri(), reply)
 
             "render" -> {
-                render(call.assistantLook())
+                render(call.assistantLook(bubble.look))
                 reply.success(null)
             }
 

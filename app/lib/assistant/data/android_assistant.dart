@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:apollo/android_control/domain/android_control.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_system.dart';
+import 'package:apollo/assistant/domain/call_side.dart';
+import 'package:apollo/chat/domain/approval_rules.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
 import 'package:apollo/live/domain/live_chat.dart';
+import 'package:apollo/live/domain/live_state.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 const AssistantSystem androidSystem = (
@@ -31,6 +35,9 @@ final class AndroidAssistant(
     onListen: () => _channel.setMethodCallHandler(_receive),
     onCancel: () => _channel.setMethodCallHandler(null),
   );
+
+  /// The buttons that Android already has for the call that is on.
+  List<CallButton>? _sentButtons;
 
   @override
   AssistantSystem get system => androidSystem;
@@ -75,9 +82,14 @@ final class AndroidAssistant(
   }
 
   @override
-  Future<void> render(AssistantFrame frame) {
-    final AssistantFrame(:seat, :live, :approval) = frame;
-    return _invoke('render', {
+  Future<void> render(AssistantFrame frame) async {
+    final AssistantFrame(:seat, :live, :isChatOn, :approval) = frame;
+    final buttons = live == null
+        ? null
+        : callButtons(isChatOn: isChatOn, isMuted: !live.hearsUser);
+    final hasNewButtons = !listEquals(buttons, _sentButtons);
+    _sentButtons = buttons;
+    final arguments = {
       'mood': frame.mood.name,
       'appearance': frame.appearance.name,
       'coversNavigationBar': frame.reachesBottomEdge,
@@ -91,10 +103,30 @@ final class AndroidAssistant(
               'isMuted': live.isMuted,
               'isOnHold': live.isOnHold,
               'isHermesWorking': live.isHermesWorking,
+              'description': callDescription(live),
             },
-      'isChatOn': frame.isChatOn,
+      if (buttons != null && hasNewButtons)
+        'side': {
+          'buttons': [
+            for (final button in buttons)
+              {
+                'gesture': button.gesture.name,
+                'label': button.label,
+                'isOn': button.isOn,
+              },
+          ],
+          'tap': callTapLabel(isChatOn: isChatOn),
+          'drop': callDropLabel,
+        },
+      'isChatOn': isChatOn,
       'approval': approval == null ? null : _approval(approval),
-    });
+    };
+    try {
+      await _invoke('render', arguments);
+    } on AssistantFailure {
+      _sentButtons = null;
+      rethrow;
+    }
   }
 
   Map<String, double> _placeMap(OrbPlace place) => {
@@ -109,19 +141,24 @@ final class AndroidAssistant(
     return {
       'id': approval.promptId,
       'question': approvalQuestion,
-      'command': prompt.command,
+      'command': visibleCommand(prompt.command),
       'reason': reason == null ? null : '$approvalReasonLabel: $reason',
       'deadline': approvalDeadline(prompt),
       'error': approval.error,
       'isSubmitting': approval.isSubmitting,
-      'choices': [
-        for (final action in prompt.actions)
-          {
-            'id': action.choice,
-            'label': action.label,
-            'style': action.style.name,
-            'needsWholeCommand': action.choice != denyApprovalChoice,
-          },
+      'tooLong': approvalTooLong,
+      'openChat': approvalOpenChat,
+      'lines': [
+        for (final line in approvalLines(prompt.actions))
+          [
+            for (final action in line)
+              {
+                'id': action.choice,
+                'label': action.label,
+                'style': action.style.name,
+                'needsWholeCommand': needsWholeCommand(action),
+              },
+          ],
       ],
     };
   }

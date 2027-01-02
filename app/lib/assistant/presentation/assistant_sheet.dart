@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/call_side.dart';
 import 'package:apollo/assistant/presentation/assistant_all_chats.dart';
 import 'package:apollo/assistant/presentation/assistant_call_button.dart';
 import 'package:apollo/assistant/presentation/assistant_card_content.dart';
@@ -437,7 +438,10 @@ class _AssistantSheetState()
 
   AssistantCallRow get _callRow {
     final from = _origin;
-    final isMuted = _controller.isLiveMuted;
+    final [chat, mute, hangUp] = callButtons(
+      isChatOn: true,
+      isMuted: _controller.isLiveMuted,
+    );
     return (
       label: '${_controller.callKind.label} call',
       isBubbleOnRight:
@@ -445,22 +449,22 @@ class _AssistantSheetState()
       buttons: [
         AssistantCallButton(
           key: const ValueKey('call-chat'),
-          label: 'Turn chat off',
+          label: chat.label,
           icon: Icons.chat_outlined,
-          isOn: true,
+          isOn: chat.isOn,
           onTap: _controller.toggleLiveChat,
         ),
         AssistantCallButton(
           key: const ValueKey('call-mute'),
-          label: isMuted ? 'Unmute' : 'Mute',
-          icon: isMuted ? Icons.mic_off_outlined : Icons.mic_none_rounded,
-          isOn: isMuted,
+          label: mute.label,
+          icon: mute.isOn ? Icons.mic_off_outlined : Icons.mic_none_rounded,
+          isOn: mute.isOn,
           onTap: _controller.toggleLiveMute,
         ),
       ],
       hangUp: AssistantCallButton(
         key: const ValueKey('call-hang-up'),
-        label: 'Hang up',
+        label: hangUp.label,
         icon: Icons.call_end_rounded,
         isAlert: true,
         onTap: _controller.hangUpLive,

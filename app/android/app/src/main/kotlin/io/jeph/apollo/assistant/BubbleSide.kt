@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
 import io.jeph.apollo.R
-import io.jeph.apollo.assistant.orb.BubbleLook
 
 /** What is beside the bubble in a Live call: a question of Hermes, or buttons. */
 internal class BubbleSide(
@@ -18,21 +17,12 @@ internal class BubbleSide(
     private val open = OpenSide()
     val windows get() = listOfNotNull(card.window, buttons.window)
 
-    fun show(look: AssistantLook, live: BubbleLook, spot: CardSpot) {
+    fun show(look: AssistantLook, call: CallSide, spot: CardSpot) {
         val dark = look.appearance.isDark(context.resources.configuration)
         val content = open.follow(look.approval?.id)
         when (content) {
-            SideContent.BUTTONS -> {
-                val choices = listOf(
-                    chatButton(context, look.isChatOn),
-                    live.muteButton(context),
-                    hangUpButton(context)
-                )
-                buttons.show(choices, dark, spot)
-            }
-
+            SideContent.BUTTONS -> buttons.show(call.buttons, dark, spot)
             SideContent.QUESTION -> buttons.hide()
-
             null -> buttons.fold()
         }
         val question = look.approval?.takeIf { content == SideContent.QUESTION }

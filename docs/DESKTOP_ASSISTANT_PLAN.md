@@ -197,6 +197,7 @@ Tasks 14 to 20 tried the risky parts in small experiments. All of them worked, s
 
 - **Pip's code** is Kotlin Multiplatform in `app/shared/`. Task 14 built it on this Mac for Android (as `jvm()`), for the Mac and for Windows, and ran Pip's whole movement as a Mac program. Android includes it like any other module. The desktop app builds it alone with its own Gradle wrapper, so it needs Java but not Android's SDK.
 - **The library gets into the desktop app** through a Dart build hook, `app/hook/build.dart`, which is the same for Mac and Windows. A call from Dart takes about 15 nanoseconds and writing a whole frame about a microsecond. Kotlin has no Windows version for ARM, so a PC with an ARM chip runs Apollo in emulation.
+- **The words beside Pip** in a call, which are the three buttons and the approval card, are written once, in Dart. It already wrote the approval and runs during every call. Android gets them with the look of the bubble, and the desktop's widgets use them directly. Shared Kotlin can't tell all hidden characters apart, which matters for a command that someone approves.
 - **Pip's drawing** is simple steps that shared code calls one after another. Android draws each one at once. Desktop collects them for Flutter.
 - **Pip's shaders** stay Android's files. Flutter's are generated from them by a script. Task 15 converted Pip and all 69 hats, and no picture differs from Android's by more than 2 of 255. Three rules make that work: pack a shader's values into one array, because Metal allows only 31 separate ones, draw without `isAntiAlias`, and keep a hat's picture as `rgbaFloat32`.
 - **A hat's first use** costs the computer 0.3 to 0.6 seconds of compiling, once per Mac, and everything in the same engine stands still meanwhile. So hats load one at a time, before they are needed, and never while something moves. On GitHub's Windows runner, which has no graphics chip, all 141 shaders draw without an error, and the slowest, the hearts, takes 2.5 seconds at first (Task 26).
@@ -421,8 +422,8 @@ Test with the fake voice as much as you like. It costs nothing.
   Of the user and the voice, for Pip's light and mouth, every 30 ms and with the same values as on Android. A little Swift at the same two points, behind the port that Android fills.
 - [x] **80. `live/data` — Language and time zone** `[U]`
   The computer's own, in the format that Android sends.
-- [ ] **81. `live` — What appears beside Pip** `[K]` `[A]`
-  The rules, wording and order of the three buttons and the approval card move into shared Kotlin. Android's views show them as before.
+- [x] **81. `live` — What appears beside Pip** `[K]` `[U]` `[A]`
+  The words and order of the three buttons and the approval card move into Dart, which also decides how hidden characters in a command are shown. Whether buttons or a question are beside him, and the second in which no touch counts, move into shared Kotlin. Android's views show them as before.
 - [ ] **82. `live` — Buttons beside Pip** `[M]`
   Chat, mute and hang up.
 - [ ] **83. `live` — Approval beside Pip** `[M]`

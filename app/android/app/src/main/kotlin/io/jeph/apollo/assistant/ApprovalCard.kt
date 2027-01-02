@@ -64,12 +64,12 @@ internal class ApprovalCard(
         shown = look
         val whole = content(look, notWhole = null)
         val fits = whole.height <= look.room.maxHeight
-        put(if (fits) whole else content(look, R.string.live_approval_too_long))
+        put(if (fits) whole else content(look, look.approval.tooLong))
     }
 
     private fun showCovered(look: Look) {
         if (content?.isWhole != true) return
-        put(content(look, R.string.live_approval_covered))
+        put(content(look, context.getString(R.string.live_approval_covered)))
         val height = height(look.room)
         place(look.room, params.x, params.y + params.height - height, height)
     }
@@ -79,7 +79,7 @@ internal class ApprovalCard(
         frame.show(content)
     }
 
-    private fun content(look: Look, notWhole: Int?): ApprovalContent = ApprovalContent(
+    private fun content(look: Look, notWhole: String?): ApprovalContent = ApprovalContent(
         context.themed(look.dark),
         frame,
         look.approval,
