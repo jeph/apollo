@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING
 import httpx
 
 from apollo_dev.device import domain as device_domain
-from apollo_dev.live_scenes import domain, rehearsal, stage
+from apollo_dev.live_scenes import domain, practice_page, rehearsal, stage
 from apollo_dev.llm import http_adapter as llm_http_adapter
+from apollo_dev.skydive import http_adapter as skydive_http_adapter
 from apollo_dev.voice import http_adapter as voice_http_adapter
 
 if TYPE_CHECKING:
@@ -64,8 +65,11 @@ class FakeDriver:
 
 
 def _answer(request: httpx.Request) -> httpx.Response:
-    is_reset = request.url.path == "/_control/reset"
-    return httpx.Response(200, json={"status": "reset"} if is_reset else {"calls": []})
+    answers: dict[str, dict[str, object]] = {
+        "/_control/reset": {"status": "reset"},
+        "/_control/skydive/sessions": {"sessions": []},
+    }
+    return httpx.Response(200, json=answers.get(request.url.path, {"calls": []}))
 
 
 class FakeHermes:
@@ -85,6 +89,8 @@ class Theatre:
         ports = stage.Ports(
             driver=self.driver,
             voice=voice_http_adapter.HttpFakeVoiceClient("http://voice", http),
+            skydive=skydive_http_adapter.HttpFakeSkydiveClient("http://voice", http),
+            page=practice_page.PracticePage(),
             llm=llm_http_adapter.HttpFakeLlmClient("http://llm", http),
             hermes=FakeHermes(),
             clock=FakeClock(),

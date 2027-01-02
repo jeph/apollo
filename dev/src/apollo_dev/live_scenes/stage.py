@@ -14,7 +14,9 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable, Mapping
 
+    from apollo_dev.live_scenes import practice_page
     from apollo_dev.llm import domain as llm_domain
+    from apollo_dev.skydive import domain as skydive_domain
 
 APP = adb_adapter.APP_PACKAGE
 BUBBLE = "Apollo Live"
@@ -36,12 +38,18 @@ _LEFT_BUTTON = 1
 _NO_BUTTON = 0
 _DRAG_STEPS = 12
 _X_HEIGHT = 0.907
+_CONTROL_WINDOW = "Apollo mobile control"
+_STOP_FROM_RIGHT = 0.08
+
+_CONTROL_SECONDS = 180.0
 
 
 @dataclasses.dataclass(frozen=True)
 class Ports:
     driver: domain.SceneDriver
     voice: voice_domain.FakeVoiceClient
+    skydive: skydive_domain.FakeSkydiveClient
+    page: practice_page.PracticePage
     llm: llm_domain.FakeLlmClient
     hermes: domain.Hermes
     clock: device_domain.Clock
@@ -56,6 +64,8 @@ class Stage:
         self._serial = serial
         self._driver = ports.driver
         self._voice = ports.voice
+        self.skydive = ports.skydive
+        self.page = ports.page
         self._llm = ports.llm
         self._hermes = ports.hermes
         self._clock = ports.clock
@@ -68,6 +78,8 @@ class Stage:
         """Undo what would outlast a scene: a phone call, no network, a PIN, a call."""
         self.end_phone_call()
         self.set_offline(is_offline=False)
+        self.shell(f"appops set {APP} PROJECT_MEDIA default")
+        self.shell("am clear-debug-app")
         self.shell(f"locksettings clear --old {PIN} || true")
         self._voice.reset()
 
@@ -152,6 +164,7 @@ class Stage:
             f"settings put secure enabled_accessibility_services {_ACCESSIBILITY}"
         )
         self.shell("settings put secure accessibility_enabled 1")
+        self.see_android_control()
 
     def open_apollo(self) -> None:
         self.shell(f"am start -W -n {adb_adapter.APP_ACTIVITY}")
@@ -291,6 +304,19 @@ class Stage:
         width, _, height = self.shell("wm size").split()[-1].partition("x")
         return int(width), int(height)
 
+    def touch_control_bar(self, from_right: float = _STOP_FROM_RIGHT) -> None:
+        """Touch the bar at this share of its width. By default, that is Stop."""
+        bar = self.control_bar()
+        if bar is None:
+            msg = "Expected the mobile control bar."
+            raise domain.SceneFailedError(msg)
+        left, top, right, bottom = bar
+        self.touch(
+            device_domain.Point(
+                round(right - (right - left) * from_right), (top + bottom) // 2
+            )
+        )
+
     def touch(self, point: device_domain.Point) -> None:
         self._mouse(point, _LEFT_BUTTON)
         self._mouse(point, _NO_BUTTON)
@@ -346,6 +372,12 @@ class Stage:
     def see_no_closed_bubble(self, name: str) -> None:
         self.pause(2 * BRIEF_SECONDS)
         self.check(f"no bubble called {name!r}", passed=not self._closed_bubble(name))
+
+    def see_android_control(self) -> None:
+        """Wait for mobile control, which looking at the screen turns off briefly."""
+        self.wait_until(
+            "that mobile control is on", self._has_android_control, _CONTROL_SECONDS
+        )
 
     def see_microphone_free(self) -> None:
         self.wait_until(
@@ -429,10 +461,24 @@ class Stage:
             for window in windows
         )
 
+    def control_bar(self) -> tuple[int, int, int, int] | None:
+        """Find the bar that says who uses the device, and its Stop."""
+        width, _ = self.screen_size()
+        bars = [
+            frame
+            for frame in self.windows_called(_CONTROL_WINDOW)
+            if frame[2] - frame[0] > width // 2 and frame[3] - frame[1] < width // 2
+        ]
+        return bars[0] if bars else None
+
     def shoot(self, what: str) -> None:
+        self.take_picture(what)
+
+    def take_picture(self, what: str) -> pathlib.Path:
         path = self._folder / f"{self._name}-{len(self.pictures) + 1}-{what}.png"
         self._driver.screenshot(self._serial, path)
         self.pictures.append(path.name)
+        return path
 
     def check(self, what: str, *, passed: bool) -> None:
         if not passed:
@@ -454,6 +500,11 @@ class Stage:
 
     def describe_screen(self) -> str:
         return device_domain.describe(self._windows())
+
+    def _has_android_control(self) -> bool:
+        state = self.shell("dumpsys accessibility")
+        bound = state.partition("Bound services:{")[2].partition("}")[0]
+        return "Apollo" in bound
 
     def _start_apollo(self) -> None:
         self.open_apollo()

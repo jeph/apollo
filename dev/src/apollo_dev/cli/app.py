@@ -24,7 +24,7 @@ from apollo_dev.device import domain as device_domain
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.live_scenes import command as live_scenes
 from apollo_dev.live_scenes import domain as live_scenes_domain
-from apollo_dev.live_scenes import hermes_adapter, stage
+from apollo_dev.live_scenes import hermes_adapter, practice_page, stage
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
@@ -259,13 +259,14 @@ class CliApp:
     def _execute_live(self, command: parser.LiveCommand) -> int:
         if isinstance(command, parser.LiveListCommand):
             return live_scenes.list_scenes(self._streams.stdout)
-        return live_scenes.play_scenes(
-            self._create_device().find(command.task_id).serial,
-            self._stage_ports(command.task_id, _adb_driver()),
-            _host_load,
-            command.options,
-            self._streams.stdout,
-        )
+        with practice_page.PracticePage() as page:
+            return live_scenes.play_scenes(
+                self._create_device().find(command.task_id).serial,
+                self._stage_ports(command.task_id, _adb_driver(), page),
+                _host_load,
+                command.options,
+                self._streams.stdout,
+            )
 
     def _measure_pip(self, command: parser.PipCostCommand) -> int:
         # Its trace processor would slow down every other command.
@@ -274,30 +275,37 @@ class CliApp:
         task_id, output = command.task_id, command.output
         serial = devices.find(task_id).serial
         driver = _adb_driver()
-        device = stage.Stage(
-            serial, self._stage_ports(task_id, driver), output.stem, output.parent
-        )
-        return pip_cost.measure(
-            pip_cost.Ports(
-                device,
-                traces.PerfettoTracer(driver, serial, stage.APP),
-                lambda apk: driver.install(serial, apk, should_grant=True),
-                pip_cost.Host(os.cpu_count() or 1, _host_load),
-            ),
-            pip_cost.Builds(
-                debug=command.debug_apk or default_apk(),
-                release=command.release_apk or default_apk("release"),
-                before=command.before_apk,
-            ),
-            command.options,
-            output,
-            self._streams.stdout,
-        )
+        with practice_page.PracticePage() as page:
+            ports = self._stage_ports(task_id, driver, page)
+            return pip_cost.measure(
+                pip_cost.Ports(
+                    stage.Stage(serial, ports, output.stem, output.parent),
+                    traces.PerfettoTracer(driver, serial, stage.APP),
+                    lambda apk: driver.install(serial, apk, should_grant=True),
+                    pip_cost.Host(os.cpu_count() or 1, _host_load),
+                ),
+                pip_cost.Builds(
+                    debug=command.debug_apk or default_apk(),
+                    release=command.release_apk or default_apk("release"),
+                    before=command.before_apk,
+                ),
+                command.options,
+                output,
+                self._streams.stdout,
+            )
 
-    def _stage_ports(self, task_id: str, driver: adb_adapter.AdbDriver) -> stage.Ports:
+    def _stage_ports(
+        self,
+        task_id: str,
+        driver: adb_adapter.AdbDriver,
+        page: practice_page.PracticePage,
+    ) -> stage.Ports:
+        voice_url = self._stack.resolve_url(task_id, "fake-voice")
         return stage.Ports(
             driver=driver,
-            voice=self._voice_factory(self._stack.resolve_url(task_id, "fake-voice")),
+            voice=self._voice_factory(voice_url),
+            skydive=self._skydive_factory(voice_url),
+            page=page,
             llm=self._llm_factory(self._stack.resolve_url(task_id, "fake-llm")),
             hermes=hermes_adapter.StackHermes(self._stack, task_id),
             clock=clock_adapter.SystemClock(),

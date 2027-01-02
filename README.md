@@ -749,9 +749,9 @@ Each picture is a PNG with a clear background, and its name stays the same when 
 
 `compare` prints every picture that differs, the largest difference first, and the largest of all. A difference is how far one colour or the opacity of a pixel is off, from 0 to 255. `pixels` counts how many are off. It exits with 1 if anything differs, including a picture that only one set has or that now shows something else. Add `--tolerance 2` to accept differences of up to 2.
 
-### Play Live calls on the emulator
+### Play Live calls and Pilot on the emulator
 
-`apollo-dev live run` plays Live calls on a task's emulator by itself and checks what the device shows, what the voice says and what Hermes gets. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. A release doesn't need a run of all of them, which takes over an hour.
+`apollo-dev live run` plays Live calls and Pilot sessions on a task's emulator by itself and checks what the device shows, what the voice says and what Hermes gets. For Pilot, it opens a practice page in Chrome that reports each touch and what is typed, and also checks which results Skydive gets back. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. For a change to Pilot, those are all that start with `pilot-`. A release doesn't need a run of all of them, which takes over an hour.
 
 ```bash
 uv run --project dev apollo-dev live list

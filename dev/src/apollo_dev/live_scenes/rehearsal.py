@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from apollo_dev.device import domain as device_domain
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.live_scenes import call_log, domain, stage
+from apollo_dev.skydive import domain as skydive_domain
 from apollo_dev.stack import domain as stack_domain
 from apollo_dev.voice import domain as voice_domain
 
@@ -18,6 +19,7 @@ _FAILURES = (
     device_domain.DeviceError,
     fakes_domain.SchemaError,
     fakes_domain.TransportError,
+    skydive_domain.UnknownSessionError,
     stack_domain.CommandFailedError,
     voice_domain.UnknownCallError,
 )
@@ -74,6 +76,12 @@ class Rehearsal:
         lines: list[str] = []
         try:
             played.shoot("failed")
+            lines += [str(report) for report in played.page.reports()]
+            for session in played.skydive.sessions():
+                lines.append(
+                    f"The Pilot session is {session.state} ({session.ended_by})."
+                )
+                lines += map(str, (*session.commands, *session.tools))
             lines.append(played.describe_screen())
             call = played.call()
             lines.append(f"The call is {call.state}, ended by {call.ended_by}.")

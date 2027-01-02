@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Practice page</title>
+    <style>
+      body {
+        background: #fff;
+        font: 18px sans-serif;
+        height: 4000px;
+        margin: 0;
+        padding: 130px 16px 0;
+      }
+      button,
+      input,
+      #field {
+        box-sizing: border-box;
+        display: block;
+        font: inherit;
+        height: 56px;
+        margin: 0 0 20px;
+        width: 60%;
+      }
+      button {
+        touch-action: manipulation;
+        user-select: none;
+      }
+      #field {
+        background: #ddd;
+        height: 180px;
+        touch-action: none;
+        user-select: none;
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Practice page</h1>
+    <button id="first">First button</button>
+    <button id="second">Second button</button>
+    <form>
+      <input id="name" aria-label="Name" autocomplete="off" enterkeyhint="done" />
+    </form>
+    <div id="field">Drag here</div>
+    <script>
+      let last = Promise.resolve();
+      const report = (what, more = {}) => {
+        const body = JSON.stringify({ what, ...more });
+        last = last.then(() => fetch("/reports", { method: "POST", body }));
+      };
+      const boxes = () =>
+        Object.fromEntries(
+          [...document.querySelectorAll("[id]")].map((it) => {
+            const box = it.getBoundingClientRect();
+            return [it.id, [box.x, box.y, box.width, box.height]];
+          }),
+        );
+      const name = document.getElementById("name");
+      let down;
+      addEventListener("pointerdown", (event) => {
+        down = event;
+        report("down", {
+          on: event.target.id,
+          x: event.clientX,
+          y: event.clientY,
+          scale: devicePixelRatio,
+          boxes: boxes(),
+        });
+      });
+      document.getElementById("field").addEventListener("pointerup", (event) =>
+        report("dragged", {
+          from: [down.clientX, down.clientY],
+          to: [event.clientX, event.clientY],
+          ms: Math.round(event.timeStamp - down.timeStamp),
+        }),
+      );
+      addEventListener("click", (event) => report("click", { on: event.target.id }));
+      addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        report("long press", { on: event.target.id });
+      });
+      addEventListener("scrollend", () => report("scrolled", { y: scrollY }));
+      name.addEventListener("input", () => report("typed", { text: name.value }));
+      name.form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        report("entered", { text: name.value });
+      });
+      report("opened", { path: location.pathname });
+    </script>
+  </body>
+</html>

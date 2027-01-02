@@ -253,7 +253,7 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   Sends scripted commands and tool calls in the recorded format and keeps the results it gets back. Can send commands late, out of order and on an old picture, cancel a confirmation, hang up and drop the connection.
 - [x] **11. `dev` — Script the fake Skydive** `[T]`
   `apollo-dev skydive queue|sessions|inspect|reset`, as `apollo-dev voice` does for Live. Document it in the README.
-- [ ] **12. `dev` — Pilot scenes on Android** `[A]`
+- [x] **12. `dev` — Pilot scenes on Android** `[A]`
   Play today's Pilot against the fake: tap, type, scroll, drag, ink, confirm and cancel, the three tools, Stop, a touch by the user and a lost connection. These scenes guard Android when the code moves.
 - [x] **13. `dev` — Spend the real allowance carefully** `[T]`
   `voice real` counts Pilot sessions and seconds against [the budget](#real-skydive), runs one at a time, and prints the allowance before and after each. A debug build ends a Pilot session by itself after a set time, because the command can't. Prove all of it against the fake.

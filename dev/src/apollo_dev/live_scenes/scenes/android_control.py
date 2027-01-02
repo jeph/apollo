@@ -10,9 +10,7 @@ if TYPE_CHECKING:
 
 _REQUEST = "Open the clock for me."
 _ANSWER = "The clock is open, and your alarms are on the first page."
-_PILL = "Apollo mobile control"
 _RESUME_FROM_RIGHT = 0.4
-_STOP_FROM_RIGHT = 0.08
 _WORK_SECONDS = 25
 
 
@@ -27,31 +25,8 @@ def _start_controlling(play: stage.Stage) -> None:
     )
     play.start_live()
     play.cue()
-    play.wait_until("the mobile control bar", lambda: bool(_bar(play)))
+    play.wait_until("the mobile control bar", lambda: bool(play.control_bar()))
     play.shoot("controlling")
-
-
-def _bar(play: stage.Stage) -> tuple[int, int, int, int] | None:
-    width, _ = play.screen_size()
-    bars = [
-        frame
-        for frame in play.windows_called(_PILL)
-        if frame[2] - frame[0] > width // 2 and frame[3] - frame[1] < width // 2
-    ]
-    return bars[0] if bars else None
-
-
-def _touch_bar(play: stage.Stage, from_right: float) -> None:
-    bar = _bar(play)
-    if bar is None:
-        msg = "Expected the mobile control bar."
-        raise domain.SceneFailedError(msg)
-    left, top, right, bottom = bar
-    play.touch(
-        device_domain.Point(
-            round(right - (right - left) * from_right), (top + bottom) // 2
-        )
-    )
 
 
 def _touch_the_screen(play: stage.Stage) -> None:
@@ -67,7 +42,7 @@ def _touch_the_screen(play: stage.Stage) -> None:
 def _to_the_end(play: stage.Stage) -> None:
     _start_controlling(play)
     play.hear(_ANSWER)
-    play.wait_until("that the bar is gone", lambda: not _bar(play))
+    play.wait_until("that the bar is gone", lambda: not play.control_bar())
     play.shoot("told")
     play.see_call("active")
 
@@ -85,7 +60,7 @@ def _pausing(play: stage.Stage) -> None:
     play.pause(_WORK_SECONDS + 5)
     play.check("that Hermes waits while paused", passed=not play.given(_ANSWER))
     play.see_call("active")
-    _touch_bar(play, _RESUME_FROM_RIGHT)
+    play.touch_control_bar(_RESUME_FROM_RIGHT)
     play.hear(_ANSWER)
     play.shoot("told")
 
@@ -97,8 +72,8 @@ def _pausing(play: stage.Stage) -> None:
 )
 def _stopping(play: stage.Stage) -> None:
     _start_controlling(play)
-    _touch_bar(play, _STOP_FROM_RIGHT)
-    play.wait_until("that the bar is gone", lambda: not _bar(play))
+    play.touch_control_bar()
+    play.wait_until("that the bar is gone", lambda: not play.control_bar())
     play.shoot("stopped")
     play.hear(_ANSWER)
     play.check(
