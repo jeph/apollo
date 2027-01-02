@@ -475,7 +475,7 @@ Each task moves code with its tests. Android keeps its behaviour.
 - [x] **94. `pilot` — Ink** `[K]` `[A]`
   Strokes, colours and the board.
 - [ ] **95. `pilot` — Carry out commands** `[K]` `[A]`
-  The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done. Which way a positive `dx` scrolls is open until the real service has shown it, so Android keeps its direction until then.
+  The runner, confirmations with their countdown, and what happens when the user takes over. A finger or a mouse does the work behind a port. Fix one fault of today on purpose, in a commit of its own: when the user touches the screen in the middle of an order, Skydive must still hear about the steps already done. Fix a second one the same way: sideways scrolling goes the wrong way round today. In 20a's real sessions, a positive `dx` showed what is further right on Android and Windows and what is further left on a Mac. `dy` is the same everywhere. The direction belongs to each platform's hands, not to the runner.
 - [ ] **96. `pilot` — Tools and limits** `[K]` `[A]`
   `open_app`, `open_link` and `read_screen`, and what Skydive may not touch.
 - [x] **97. `pilot` — Draw ink with the drawing steps** `[K]` `[A]`
@@ -498,7 +498,7 @@ Against the fake Skydive, until Task 115.
 - [x] **102. `pilot/domain` — What a computer's hands can do** `[U]`
   Move, click with three buttons, drag, hold with pauses, scroll, type, press and shortcuts with `fn`, open an app or link, read the screen, and notice the user. Fits Mac and Windows.
 - [ ] **103. `pilot/data` — Mouse** `[M]`
-  Move, left and right click, double click, drag and scroll, at the right place on a Retina display. The port says what becomes visible, so the open question about `dx` (Task 95) is not decided here.
+  Move, left and right click, double click, drag and scroll, at the right place on a Retina display. On a Mac, a positive `dx` shows what is further left (Task 95).
 - [ ] **104. `pilot/data` — Keyboard** `[M]`
   Text in any language, emoji, special keys and shortcuts, with different keyboard layouts and an input method on. Key codes are looked up in the layout in use, because a German one swaps Y and Z. No key stays down when a session ends.
 - [x] **105. `pilot/data` — Open apps and links** `[M]`
@@ -738,3 +738,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** Opening the sheet no longer waits for Pip's drawing: Task 65 opens it, and Task 65a brings Pip into it.
 - **2027-01-01.** Task 18 showed that Live's sound works on the Mac with the package Apollo already has. Loudness needs a little native code on each system.
 - **2027-01-01.** Task 21: every experiment worked, so the plan goes on as it was. Skydive accepts a Mac with its own keys (Task 101a), which ends the plan to translate a PC's. Pilot's tasks on the Mac now say what Task 19 found about permissions, keys and pictures.
+- **2027-01-02.** The real sessions of Task 20a showed two faults in today's Android Pilot: it loses the results of finished steps when the user touches the screen, and it scrolls sideways the wrong way round. Both are fixed on purpose in Task 95, in commits of their own.
