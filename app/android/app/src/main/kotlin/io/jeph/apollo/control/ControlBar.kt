@@ -5,7 +5,6 @@ import android.view.ContextThemeWrapper
 import android.view.View.MeasureSpec
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import androidx.annotation.StringRes
 import io.jeph.apollo.R
 import io.jeph.apollo.overlay.safeArea
 import kotlin.math.roundToInt
@@ -25,7 +24,7 @@ internal class ControlBar(
     private val context: Context,
     private val windows: WindowManager,
     private val listener: ControlBarListener,
-    @StringRes private val stopLabel: Int,
+    private val stopLabel: String,
     private val placement: BarPlacement,
     /** Gets where the user drags the bar. Without it, the user can't. */
     onDragged: ((bar: ScreenArea, area: ScreenArea) -> Unit)? = null

@@ -3,6 +3,7 @@ package io.jeph.apollo.pilot.desktop
 import io.jeph.apollo.control.ScreenArea
 import io.jeph.apollo.drawing.Step
 import io.jeph.apollo.pilot.PictureFrame
+import io.jeph.apollo.pilot.QuestionView
 import io.jeph.apollo.pilot.list
 import io.jeph.apollo.pilot.number
 import io.jeph.apollo.pilot.text
@@ -36,7 +37,8 @@ class DesktopPilotTest {
         "releaseButton" to JsonNull,
         "pressKey" to JsonNull,
         "releaseKey" to JsonNull,
-        "type" to JsonNull
+        "type" to JsonNull,
+        "removeQuestion" to JsonNull
     )
     private val sent = mutableListOf<JsonObject>()
 
@@ -157,8 +159,9 @@ class DesktopPilotTest {
     @Test
     fun shouldCloseAQuestionThatTheUserNoLongerNeedsToAnswer() {
         take(event = """{"event":"started"}""")
+        answers["showQuestion"] = JsonPrimitive(QuestionView.WHOLE.ordinal)
         order(CONFIRM, CLICK)
-        assertEquals("confirm", done.last())
+        assertContains(done, "awaitAnswer")
 
         take(now = 500, """{"event":"userActed"}""")
 
@@ -169,13 +172,40 @@ class DesktopPilotTest {
     @Test
     fun shouldClickOnlyAfterTheUserAgreed() {
         take(event = """{"event":"started"}""")
-        answers["confirm"] = JsonPrimitive(false)
+        answers["showQuestion"] = JsonPrimitive(QuestionView.WHOLE.ordinal)
+        answers["awaitAnswer"] = JsonPrimitive(false)
         order(CONFIRM)
         assertEquals(0, done.count { it == "pressButton" })
 
-        answers["confirm"] = JsonPrimitive(true)
+        answers["awaitAnswer"] = JsonPrimitive(true)
         order(CONFIRM)
         assertEquals(1, done.count { it == "pressButton" })
+    }
+
+    @Test
+    fun shouldClickWithoutAnAnswerOnlyOnceTheTimeIsUp() {
+        take(event = """{"event":"started"}""")
+        answers["showQuestion"] = JsonPrimitive(QuestionView.WHOLE.ordinal)
+        order(CONFIRM)
+        (1L..4L).forEach { take(now = it * 1_000) }
+        assertEquals(0, done.count { it == "pressButton" })
+
+        take(now = 5_000)
+        assertEquals(1, done.count { it == "pressButton" })
+        assertContains(done, "cancelConfirm")
+    }
+
+    @Test
+    fun shouldNotClickWhenTheQuestionCannotBeRead() {
+        take(event = """{"event":"started"}""")
+        answers["showQuestion"] = JsonPrimitive(QuestionView.CUT_OFF.ordinal)
+        order(CONFIRM)
+        (1L..10L).forEach { take(now = it * 1_000) }
+        answers["showQuestion"] = JsonPrimitive(QuestionView.NOTHING.ordinal)
+        order(CONFIRM, now = 10_000)
+        (11L..20L).forEach { take(now = it * 1_000) }
+
+        assertEquals(0, done.count { it == "pressButton" })
     }
 
     @Test

@@ -30,7 +30,7 @@ internal class ControlOverlay(
         context,
         windows,
         listener,
-        R.string.android_control_stop_label,
+        context.getString(R.string.android_control_stop_label),
         object : BarPlacement {
             override fun place(wanted: ScreenArea, area: ScreenArea) = placeOverlay(
                 wanted,

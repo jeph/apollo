@@ -6,7 +6,7 @@ import kotlin.math.roundToInt
 private const val MIDDLE = 0.5f
 
 /** Where a bar is, as shares of the room around it, so that it can go along when the screen turns. */
-internal data class BarSpot(val across: Float, val down: Float) {
+data class BarSpot(val across: Float, val down: Float) {
     fun place(bar: ScreenArea, area: ScreenArea): ScreenArea {
         val left = area.left + ((area.width - bar.width) * across).roundToInt()
         val top = area.top + ((area.height - bar.height) * down).roundToInt()

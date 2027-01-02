@@ -54,6 +54,10 @@ final class ComputerPilot({
   Timer? _timer;
   bool _isClosed = false;
 
+  /// What came before the banner was there. Null from then on. Without one,
+  /// nobody could stop Skydive, so nothing of this ever happens.
+  List<Map<String, Object?>>? _early = [];
+
   /// Skydive's ink. It can't be shown any more after [close].
   late final ink = KotlinPlayer(drawing: _rules, shaders: DrawingShaders());
 
@@ -65,8 +69,19 @@ final class ComputerPilot({
     _rules.drawInk(pixelRatio);
   }
 
-  /// Skydive may begin.
-  void start() => _take({'event': 'started'});
+  /// Skydive may begin, if the user can see that and stop it.
+  Future<void> start() async {
+    final isShown = await _parts.screen.showBanner(
+      _display,
+      onStop: () => _listener.tell(const PilotStopped()),
+    );
+    if (_isClosed) return;
+    if (!isShown) return _listener.tell(const PilotClosed());
+    final early = _early!;
+    _early = null;
+    _take({'event': 'started'});
+    early.forEach(_take);
+  }
 
   void receive(String message) =>
       _take({'event': 'received', 'message': message});
@@ -93,15 +108,19 @@ final class ComputerPilot({
     if (_isClosed) return;
     _isClosed = true;
     _timer?.cancel();
-    _parts.screen.cancelConfirm();
     ink.dispose();
     _rules.close();
     _inkChanges.dispose();
     await _parts.hands.releaseAll();
+    await _parts.screen.close();
   }
 
   void _take([Map<String, Object?>? event]) {
     if (_isClosed) return;
+    if (_early case final early?) {
+      if (event != null) early.add(event);
+      return;
+    }
     _due = _rules.advance(_now(), event: event);
     // A step can end in another event, or close this.
     while (!_isClosed) {
@@ -135,10 +154,12 @@ final class ComputerPilot({
         _inkChanges.tell();
       case {'do': 'castMagic'}:
         _parts.screen.castMagic();
-      case {'do': 'cancelConfirm'}:
-        _parts.screen.cancelConfirm();
       case {'step': final int number}:
         unawaited(_answer(number, step));
+      case {'do': 'sayOnQuestion', 'text': final String text}:
+        _parts.screen.sayOnQuestion(text);
+      case {'do': 'cancelConfirm'}:
+        unawaited(_parts.screen.cancelConfirm());
       default:
         unawaited(_hands.carryOut(step));
     }
@@ -151,17 +172,13 @@ final class ComputerPilot({
 
   Future<Object?> _resultOf(Map<String, Object?> step) => switch (step) {
     {
-      'do': 'confirm',
-      'what': final String what,
-      'ms': final int ms,
-      'x': final num x,
-      'y': final num y,
+      'do': 'showQuestion',
+      'title': final String title,
+      'isAtTop': final bool isAtTop,
     } =>
-      _parts.screen.confirm((
-        what: what,
-        place: (display: _display, point: (x: x.toDouble(), y: y.toDouble())),
-        time: Duration(milliseconds: ms),
-      )),
+      _showQuestion((title: title, isAtTop: isAtTop)),
+    {'do': 'awaitAnswer'} => _parts.screen.awaitAnswer(),
+    {'do': 'removeQuestion'} => _parts.screen.cancelConfirm().then((_) => null),
     {'do': 'listApps'} => _listApps(),
     {'do': 'openApp', 'app': final String id} => _open(
       () => _parts.apps.open(_apps[id]!),
@@ -172,6 +189,9 @@ final class ComputerPilot({
     {'do': 'readScreen'} => _readScreen(),
     _ => _hands.carryOut(step),
   };
+
+  Future<int> _showQuestion(PilotQuestion question) async =>
+      (await _parts.screen.showQuestion(question)).index;
 
   OrderedHands get _hands => OrderedHands(_parts.hands, _display);
 

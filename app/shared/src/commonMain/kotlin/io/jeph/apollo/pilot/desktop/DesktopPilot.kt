@@ -15,9 +15,15 @@ import io.jeph.apollo.pilot.PilotListener
 import io.jeph.apollo.pilot.PilotNotes
 import io.jeph.apollo.pilot.PilotParts
 import io.jeph.apollo.pilot.PilotTools
+import io.jeph.apollo.pilot.QuestionView
 import io.jeph.apollo.pilot.SkydiveCommand
+import io.jeph.apollo.pilot.awaitConsent
+import io.jeph.apollo.pilot.confirmTitle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -108,16 +114,28 @@ internal class DesktopPilot(private val picture: PictureFrame, display: ScreenAr
 
         override suspend fun confirm(confirm: SkydiveCommand.Confirm, at: PicturePoint): Boolean =
             try {
-                val place = picture.onDisplay(at, display)
-                steps.ask("confirm") {
-                    put("what", confirm.what)
-                    put("ms", confirm.ms)
-                    put("x", place.x)
-                    put("y", place.y)
-                }.jsonPrimitive.boolean
+                coroutineScope {
+                    val view = showQuestion(confirm.what, at)
+                    val answer = async { steps.ask("awaitAnswer").jsonPrimitive.boolean }
+                    val mayGoOn = awaitConsent(confirm.ms, view, answer) { text ->
+                        steps.tell("sayOnQuestion") { put("text", text) }
+                    }
+                    answer.cancel()
+                    // It would get the click that the user has just agreed to.
+                    if (mayGoOn) steps.ask("removeQuestion")
+                    mayGoOn
+                }
             } finally {
                 cancelConfirm()
             }
+
+        private suspend fun showQuestion(what: String, at: PicturePoint): QuestionView {
+            val view = steps.ask("showQuestion") {
+                put("title", confirmTitle(what))
+                put("isAtTop", picture.isInLowerHalf(at))
+            }
+            return QuestionView.entries[view.jsonPrimitive.int]
+        }
 
         override fun cancelConfirm() = steps.tell("cancelConfirm")
     }

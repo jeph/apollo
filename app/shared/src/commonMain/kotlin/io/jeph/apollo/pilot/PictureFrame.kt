@@ -27,6 +27,9 @@ data class PictureFrame(val width: Int, val height: Int) {
         )
     }
 
+    /** A question about something there belongs at the top, where it doesn't cover it. */
+    fun isInLowerHalf(point: PicturePoint) = point.y > height / 2
+
     companion object {
         private const val HALF = 0.5f
 

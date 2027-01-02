@@ -1,8 +1,8 @@
 package io.jeph.apollo.pilot
 
 import io.jeph.apollo.control.ScreenArea
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class BarSpotTest {
     private val portrait = ScreenArea(0, 50, 400, 850)

@@ -12,6 +12,7 @@ final class ScreenShare: NSObject {
   private let messenger: FlutterBinaryMessenger
   private let windows: FloatingWindows
   private var video: ScreenVideo?
+  private var wakefulness: NSObjectProtocol?
 
   init(messenger: FlutterBinaryMessenger, windows: FloatingWindows) {
     channel = FlutterMethodChannel(name: "apollo/screen-share", binaryMessenger: messenger)
@@ -77,6 +78,7 @@ final class ScreenShare: NSObject {
     guard self.video === video else { return Self.failure("failed") }
     webRTC.localTracks?[track.trackId] = LocalVideoTrack(track: track)
     video.onStop = { webRTC.localTracks?[track.trackId] = nil }
+    keepDisplayAwake()
     // Skydive can ask for the text at any time from now on.
     Task.detached(priority: .utility) { await TextReader.prepare() }
     return track.trackId
@@ -85,6 +87,15 @@ final class ScreenShare: NSObject {
   private func stop() {
     video?.stop()
     video = nil
+    if let wakefulness { ProcessInfo.processInfo.endActivity(wakefulness) }
+    wakefulness = nil
+  }
+
+  /// The user may only watch, and has to see what Skydive does and asks.
+  private func keepDisplayAwake() {
+    wakefulness = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiated, .idleDisplaySleepDisabled],
+      reason: "Skydive uses the screen")
   }
 
   private func ended(_ ended: ScreenVideo, _ error: Error) {

@@ -29,7 +29,13 @@ final class _Computer
   final sent = <Map<String, Object?>>[];
   final told = <PilotEvent>[];
   PilotQuestion? question;
+  String consequence = '';
   Completer<bool> agreement = Completer();
+
+  /// Null if it is there at once.
+  Completer<bool>? banner;
+  QuestionView view = .whole;
+  late void Function() stop;
   HandsFailure? failure;
 
   @override
@@ -89,16 +95,34 @@ final class _Computer
   );
 
   @override
-  Future<bool> confirm(PilotQuestion question) {
-    this.question = question;
-    return agreement.future;
+  Future<bool> showBanner(
+    String display, {
+    required void Function() onStop,
+  }) async {
+    stop = onStop;
+    return await banner?.future ?? true;
   }
 
   @override
-  void cancelConfirm() {
-    question = null;
-    if (!agreement.isCompleted) agreement.complete(false);
+  Future<QuestionView> showQuestion(PilotQuestion question) async {
+    this.question = question;
+    return view;
   }
+
+  @override
+  Future<bool> awaitAnswer() => agreement.future;
+
+  @override
+  void sayOnQuestion(String text) => consequence = text;
+
+  @override
+  Future<void> cancelConfirm() async {
+    question = null;
+    done.add('question gone');
+  }
+
+  @override
+  Future<void> close() async => done.add('screen closed');
 
   @override
   void castMagic() {}
@@ -121,31 +145,34 @@ void main() {
     late Duration now;
     late ComputerPilot pilot;
 
-    setUp(() {
+    ComputerPilot make() => ComputerPilot(
+      picture: (width: 1000, height: 500),
+      display: const Display(
+        id: 'laptop',
+        left: 0,
+        top: 0,
+        width: 2000,
+        height: 1000,
+        free: (left: 0, top: 0, right: 2000, bottom: 1000),
+      ),
+      parts: (
+        hands: computer,
+        apps: computer,
+        reader: computer,
+        screen: computer,
+      ),
+      listener: computer,
+      now: () => now,
+      startTimer: timers.start,
+    );
+
+    setUp(() async {
       computer = _Computer();
       timers = FakeTimers();
       now = const Duration(hours: 5);
-      pilot = ComputerPilot(
-        picture: (width: 1000, height: 500),
-        display: const Display(
-          id: 'laptop',
-          left: 0,
-          top: 0,
-          width: 2000,
-          height: 1000,
-          free: (left: 0, top: 0, right: 2000, bottom: 1000),
-        ),
-        parts: (
-          hands: computer,
-          apps: computer,
-          reader: computer,
-          screen: computer,
-        ),
-        listener: computer,
-        now: () => now,
-        startTimer: timers.start,
-      )..start();
+      pilot = make();
       addTearDown(pilot.close);
+      await pilot.start();
     });
 
     Future<void> pass(Duration time) async {
@@ -249,11 +276,8 @@ void main() {
         },
         {'type': 'click'},
       ]);
-      expect(computer.question, (
-        what: 'Send',
-        place: (display: 'laptop', point: (x: 201.0, y: 101.0)),
-        time: const Duration(seconds: 5),
-      ));
+      expect(computer.question, (title: 'Send', isAtTop: false));
+      expect(computer.consequence, 'Pilot goes on in 5 seconds.');
 
       pilot.userActed();
       await pumpEventQueue();
@@ -272,6 +296,83 @@ void main() {
 
       expect(computer.done, [SpecialKey.meta, 'release all']);
       expect(computer.sent.last['text'], contains('what you held was let go'));
+    });
+
+    test('should click only once the question is gone', () async {
+      await order([
+        {
+          'type': 'confirm',
+          'at': [100, 400],
+          'title': 'Send',
+        },
+      ]);
+      expect(computer.question!.isAtTop, isTrue);
+      computer.agreement.complete(true);
+      await pumpEventQueue();
+
+      expect(
+        computer.done.indexOf('question gone'),
+        lessThan(computer.done.indexOf('left down')),
+      );
+    });
+
+    test('should not click when the question is cut off', () async {
+      computer.view = .cutOff;
+      await order([
+        {
+          'type': 'confirm',
+          'at': [100, 50],
+          'ms': 5000,
+        },
+      ]);
+      for (var second = 0; second < 5; second++) {
+        await pass(const Duration(seconds: 1));
+      }
+
+      expect(computer.question, isNull);
+      expect(computer.done, isNot(contains('left down')));
+    });
+
+    test('should end when the user stops it', () {
+      computer.stop();
+      expect(computer.told, [const PilotStopped()]);
+    });
+
+    test('should do nothing before the user can stop it', () async {
+      const openMail =
+          '{"type":"tool.call","call_id":"7","name":"open_app",'
+          '"arguments":{"any":"mail"}}';
+      computer.banner = Completer();
+      pilot = make();
+      addTearDown(pilot.close);
+      final starting = pilot.start();
+      pilot.receive(openMail);
+      await pumpEventQueue();
+      expect(computer.done, isEmpty);
+
+      computer.banner!.complete(true);
+      await starting;
+      await pumpEventQueue();
+      expect(computer.done, [_mail]);
+    });
+
+    test('should never do anything if the user could not stop it', () async {
+      computer.banner = Completer()..complete(false);
+      pilot = make();
+      addTearDown(pilot.close);
+      await pilot.start();
+      await order([
+        {'type': 'type', 'text': 'Hi'},
+      ]);
+      pilot.userActed();
+      await order([
+        {'type': 'type', 'text': 'Hi'},
+      ]);
+      await pass(const Duration(seconds: 1));
+
+      expect(computer.told, [const PilotClosed()]);
+      expect(computer.done, isEmpty);
+      expect(computer.sent, isEmpty);
     });
 
     test('should open apps and read the screen', () async {
@@ -299,7 +400,8 @@ void main() {
         ..receive('late');
       await pass(const Duration(minutes: 1));
 
-      expect(computer.done.last, 'release all');
+      expect(computer.done, contains('release all'));
+      expect(computer.done.last, 'screen closed');
       expect(computer.sent, isEmpty);
     });
 

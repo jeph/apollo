@@ -24,7 +24,7 @@ class PilotService : Service() {
             startForeground(
                 NOTIFICATION_ID,
                 ongoingNotification(CHANNEL_ID, "Pilot")
-                    .setContentTitle("Pilot is on")
+                    .setContentTitle(PILOT_ON)
                     .setContentText("It sees your screen and can use it. $agentName helps.")
                     .build(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION

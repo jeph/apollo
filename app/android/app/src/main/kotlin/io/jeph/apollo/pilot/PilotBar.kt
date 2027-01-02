@@ -3,7 +3,6 @@ package io.jeph.apollo.pilot
 import android.content.Context
 import android.graphics.Rect
 import android.view.WindowManager
-import io.jeph.apollo.R
 import io.jeph.apollo.control.BarPlacement
 import io.jeph.apollo.control.ControlBar
 import io.jeph.apollo.control.ControlBarListener
@@ -15,7 +14,7 @@ import io.jeph.apollo.control.toScreenArea
 
 /** Says that Pilot is on. It stays where the user drags it for the rest of the session. */
 internal class PilotBar(
-    private val context: Context,
+    context: Context,
     windows: WindowManager,
     bubbles: () -> List<Rect>,
     listener: ControlBarListener
@@ -25,7 +24,7 @@ internal class PilotBar(
         context,
         windows,
         listener,
-        R.string.pilot_stop_label,
+        STOP_PILOT,
         object : BarPlacement {
             override fun place(wanted: ScreenArea, area: ScreenArea) = spot?.place(wanted, area)
                 ?: placeOverlay(wanted, area, bubbles().map { it.toScreenArea() })
@@ -41,7 +40,7 @@ internal class PilotBar(
 
     /** Returns false if Android refuses to show it. */
     fun show(): Boolean {
-        bar.show(ControlStatus.Step(context.getString(R.string.pilot_on)))
+        bar.show(ControlStatus.Step(PILOT_ON))
         return bar.box != null
     }
 

@@ -21,3 +21,10 @@ data class ScreenArea(val left: Int, val top: Int, val right: Int, val bottom: I
         minOf(bottom, other.bottom)
     )
 }
+
+/** Leaves out the end of this area where [bar] is. */
+fun ScreenArea.besides(bar: ScreenArea?): ScreenArea = when {
+    bar == null || bar.within(this).isEmpty -> this
+    bar.top + bar.bottom < top + bottom -> copy(top = bar.bottom)
+    else -> copy(bottom = bar.top)
+}

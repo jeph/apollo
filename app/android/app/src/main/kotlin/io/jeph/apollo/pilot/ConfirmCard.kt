@@ -36,22 +36,20 @@ internal class ConfirmCard(
         setPadding(padding, padding, padding, padding)
         updatePadding(bottom = ((SHADOW_BELOW_DP + PADDING_DP) * density).toInt())
         val title = text(R.color.assistant_ink, TITLE_SP, "SemiBold")
-        title.text = what.ifEmpty { context.getString(R.string.pilot_confirm) }
-            .replaceFirstChar(Char::uppercase)
+        title.text = confirmTitle(what)
         addView(title)
         addView(countdown)
         addView(
             LinearLayout(context).apply {
                 gravity = Gravity.END
-                addView(button(R.string.pilot_confirm_cancel, false) { onAnswer(false) })
-                addView(button(R.string.pilot_confirm_now, true) { onAnswer(true) })
+                addView(button(CONFIRM_DECLINE, false) { onAnswer(false) })
+                addView(button(CONFIRM_AGREE, true) { onAnswer(true) })
             }
         )
     }
 
-    fun count(seconds: Int) {
-        countdown.text =
-            context.resources.getQuantityString(R.plurals.pilot_confirm_countdown, seconds, seconds)
+    fun say(text: String) {
+        countdown.text = text
     }
 
     private fun text(color: Int, sp: Float, weight: String) = TextView(context).apply {
@@ -61,12 +59,12 @@ internal class ConfirmCard(
         setPadding(0, 0, 0, (GAP_DP * density).toInt())
     }
 
-    private fun button(label: Int, isMain: Boolean, onClick: () -> Unit): TextView {
+    private fun button(label: String, isMain: Boolean, onClick: () -> Unit): TextView {
         val ink = if (isMain) R.color.assistant_accent_ink else R.color.assistant_ink
         val ground =
             if (isMain) R.drawable.android_control_resume else R.drawable.android_control_stop
         return text(ink, TEXT_SP, "SemiBold").apply {
-            setText(label)
+            text = label
             setBackgroundResource(ground)
             gravity = Gravity.CENTER
             minHeight = (BUTTON_DP * density).toInt()

@@ -13,9 +13,7 @@ import io.jeph.apollo.control.UserTouches
 import io.jeph.apollo.control.toScreenArea
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 
-private const val SECOND_MS = 1_000L
 private const val CARD_LEAVES_MS = 150L
 
 internal interface PilotOverlayListener {
@@ -93,10 +91,11 @@ internal class PilotOverlay(
     override suspend fun confirm(confirm: SkydiveCommand.Confirm, at: PicturePoint): Boolean {
         val answer = CompletableDeferred<Boolean>().also { answer = it }
         val card = ConfirmCard(themed, confirm.what) { answer.complete(it) }
-        val edge = if (at.y > picture.height / 2) Gravity.TOP else Gravity.BOTTOM
+        val edge = if (picture.isInLowerHalf(at)) Gravity.TOP else Gravity.BOTTOM
         if (!windows.showCard(card.view, edge, bar.clearArea)) return false
         return try {
-            card.countDown(confirm.ms, answer)
+            // It could be cut off on a small screen with a large font, which nothing notices yet.
+            awaitConsent(confirm.ms, QuestionView.WHOLE, answer, card::say)
         } finally {
             this.answer = null
             windows.remove(card.view)
@@ -115,15 +114,4 @@ private class BarListener(private val listener: PilotOverlayListener) : ControlB
 
     // Pilot is never paused.
     override fun onResume() = Unit
-}
-
-/** Returns the answer, or true if there is none in time. */
-private suspend fun ConfirmCard.countDown(ms: Long, answer: CompletableDeferred<Boolean>): Boolean {
-    var left = ms
-    while (left > 0) {
-        count(((left + SECOND_MS - 1) / SECOND_MS).toInt())
-        withTimeoutOrNull(minOf(left, SECOND_MS)) { answer.await() }?.let { return it }
-        left -= SECOND_MS
-    }
-    return true
 }
