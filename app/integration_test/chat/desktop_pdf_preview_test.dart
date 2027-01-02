@@ -18,6 +18,10 @@ final class _NoFiles implements AttachmentFiles {
   ) => throw UnimplementedError();
 
   @override
+  Future<List<OutgoingAttachment>?> paste(List<OutgoingAttachment> existing) =>
+      throw UnimplementedError();
+
+  @override
   Future<bool> save({
     required String name,
     required String mimeType,
