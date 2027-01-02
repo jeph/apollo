@@ -206,7 +206,7 @@ Tasks 14 to 20 tried the risky parts in small experiments. All of them worked, s
 - **Pip's window** is two windows of a fixed size. One shows him and ignores the mouse. A plain native one holds his clickable shape and passes clicks on. Task 16 saw this work without any permission and without taking the focus. Resizing is avoided, because it stops the app until Flutter has drawn again. On Windows, a transparent window is the biggest unknown.
 - **The first shortcut** is ⇧⌥Space on the Mac, because ⌥Space is taken on Jeph's. Windows gets one of its own later, because Alt+Space opens a window's menu there.
 - **The Mac's sandbox stays.** Apple says that sandboxed apps may post mouse and keyboard input but can't use Accessibility, so Pilot reads text from a picture.
-- **Live's sound** is the package Apollo already has, `flutter_webrtc`. Task 18 made calls to the fake voice from a sandboxed Mac build. The mute Android uses sends real silence on the Mac and turns the orange dot off. On Windows it does nothing, so a small native processor has to blank the sound there. The package reports loudness too slowly for Pip's mouth (every 130 ms, Android measures every 30), so each system measures it with a little native code at the same two points.
+- **Live's sound** is the package Apollo already has, `flutter_webrtc`. Task 18 made calls to the fake voice from a sandboxed Mac build. The mute Android uses turns the orange dot off on the Mac, but the package undoes it whenever it starts to record, such as when a call starts muted. So a small native processor blanks the sound there. Windows needs one too, where that mute does nothing. The package reports loudness too slowly for Pip's mouth (every 130 ms, Android measures every 30), so each system measures it with a little native code at the same two points.
 - **Skydive's call** runs in Dart on desktop, with the WebRTC package that Live uses. Android keeps its own, because the screen and the microphone are tied to Android there.
 - **Skydive's keys on a Mac.** Nothing is translated. In 28 real sessions (Task 20) Skydive accepted `macos` and used ⌘C, ⌘Tab, ⌥⌫, `fn` and Spotlight by itself. Some keys only come if they are offered: F1 to F12, Mission Control, Show Desktop, moving between Spaces, and the screenshot.
 - **Skydive's limits.** A picture may have at most 16,384 blocks of 16 by 16 pixels, about 2720x1536. Above that, Skydive closes the channel without a word. After "Stop" it still sends commands it had already decided on, so Apollo has to drop those itself. A session ends with `session.close`, and after Skydive's own hang-up Apollo has to close it.
@@ -416,7 +416,7 @@ Test with the fake voice as much as you like. It costs nothing.
 
 - [x] **77. `live/data` — Microphone** `[M]`
   Asking, refusal and the way to the system's setting, and never together with a voice message. WebRTC records by itself, so this needs no recorder. The text macOS shows when asking also has to name Live.
-- [ ] **78. `live/data` — Mute that is silent everywhere** `[M]` `[A]`
+- [x] **78. `live/data` — Mute that is silent everywhere** `[M]` `[A]`
   The Mac uses the same call as Android, and the fake voice's recording must be silent while muted. Windows needs its own way later, so the port must leave room for it.
 - [ ] **79. `live/data` — Loudness** `[M]`
   Of the user and the voice, for Pip's light and mouth, every 30 ms and with the same values as on Android. A little Swift at the same two points, behind the port that Android fills.
@@ -439,7 +439,7 @@ Test with the fake voice as much as you like. It costs nothing.
 - [ ] **88. `live` — Live settings** `[M]`
   Sign-in status, voice, quiet time and **Open in Live**. No headset button.
 - [ ] **89. `dev` — Live scenes on the Mac** `[T]` `[M]`
-  `apollo-dev live run` plays the scenes that apply in the VM too, from the same list.
+  `apollo-dev live run` plays the scenes that apply in the VM too, from the same list. It adds three for the Mac, in which the fake voice's recording must be silent: a call that starts muted, a mute right after the start, and another microphone while muted.
 - [ ] **90. `screen/data` — A picture of the screen for Hermes** `[M]`
   With **Hermes can see my screen** on, by the same rules as on Android: only while it works on your question, and never Apollo itself.
 - [ ] **91. `plugin` — Tell Hermes it is a computer** `[U]` `[M]`

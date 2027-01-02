@@ -24,6 +24,7 @@ final class WebRtcVoiceLine._(
   final RTCPeerConnection _connection,
   final EventChannel _microphoneLoudness,
   final EventChannel _voiceLoudness,
+  final Future<void> Function(bool isMuted) _muteMicrophone,
 ) implements VoiceLine {
   final _events = StreamController<LineEvent>();
   MediaStream? _sound;
@@ -32,15 +33,19 @@ final class WebRtcVoiceLine._(
   MediaStreamTrack? _voice;
   bool _isVoiceOn = true;
 
+  /// [muteMicrophone] has to work before the library records, and to hold
+  /// whenever it starts to record again.
   static Future<VoiceLine> open({
     required EventChannel microphoneLoudness,
     required EventChannel voiceLoudness,
+    required Future<void> Function(bool isMuted) muteMicrophone,
   }) => _during('open', () async {
     await prepareWebRtc();
     final line = WebRtcVoiceLine._(
       await createPeerConnection(_connectionSettings),
       microphoneLoudness,
       voiceLoudness,
+      muteMicrophone,
     );
     try {
       await line._prepare();
@@ -93,7 +98,7 @@ final class WebRtcVoiceLine._(
   /// Turning the track off would stop recording, and then nothing is sent.
   @override
   Future<void> setMicrophoneOn({required bool isOn}) =>
-      _during('mute', () => Helper.setMicrophoneMuted(!isOn));
+      _during('mute', () => _muteMicrophone(!isOn));
 
   @override
   Future<void> setVoiceOn({required bool isOn}) async {

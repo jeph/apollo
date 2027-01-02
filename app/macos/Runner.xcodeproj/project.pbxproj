@@ -21,6 +21,7 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		A78000000000000000000002 /* MicrophoneMute.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78000000000000000000001 /* MicrophoneMute.swift */; };
 		A44000000000000000000002 /* PasteShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000003 /* PasteShortcut.swift */; };
 		DA0500000000000000040002 /* FloatingWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000040003 /* FloatingWindows.swift */; };
 		DA0500000000000000050002 /* Displays.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000050003 /* Displays.swift */; };
@@ -80,6 +81,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A78000000000000000000001 /* MicrophoneMute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneMute.swift; sourceTree = "<group>"; };
 		A44000000000000000000003 /* PasteShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteShortcut.swift; sourceTree = "<group>"; };
 		DA0500000000000000040003 /* FloatingWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingWindows.swift; sourceTree = "<group>"; };
 		DA0500000000000000050003 /* Displays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Displays.swift; sourceTree = "<group>"; };
@@ -215,6 +217,7 @@
 				DA0500000000000000000003 /* DisplayPlace.swift */,
 				DA1050000000000000000003 /* InstalledApp.swift */,
 				A55000000000000000000004 /* VoiceWaveform.swift */,
+				A78000000000000000000001 /* MicrophoneMute.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -418,6 +421,7 @@
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */,
 				A55000000000000000000014 /* VoiceWaveform.swift in Sources */,
+				A78000000000000000000002 /* MicrophoneMute.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

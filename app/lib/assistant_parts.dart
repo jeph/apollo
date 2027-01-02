@@ -8,7 +8,6 @@ import 'package:apollo/live/data/android_headset_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/desktop_live_microphone.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
-import 'package:apollo/live/data/desktop_voice_line.dart';
 import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/data/web_rtc_library.dart';
 import 'package:apollo/live/data/web_rtc_voice_line.dart';
@@ -19,6 +18,7 @@ import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -57,6 +57,14 @@ AssistantParts? assistantParts({
   _ => null,
 };
 
+Future<VoiceLine> _openVoiceLine({
+  required Future<void> Function(bool isMuted) muteMicrophone,
+}) => WebRtcVoiceLine.open(
+  muteMicrophone: muteMicrophone,
+  microphoneLoudness: const EventChannel('apollo/live-microphone-loudness'),
+  voiceLoudness: const EventChannel('apollo/live-voice-loudness'),
+);
+
 AssistantParts _macParts(
   Microphone microphone, {
   required Future<void> Function() pausePlayback,
@@ -76,7 +84,11 @@ AssistantParts _macParts(
       microphone,
       pausePlayback: pausePlayback,
     ),
-    openVoiceLine: openDesktopVoiceLine,
+    openVoiceLine: () => _openVoiceLine(
+      muteMicrophone: (isMuted) =>
+          const MethodChannel('apollo/live-mute')
+              .invokeMethod<void>('set', isMuted),
+    ),
     pilotDevice: const DesktopPilotDevice(),
   );
 }
@@ -104,10 +116,8 @@ AssistantParts _androidParts(
       microphone,
       pausePlayback: pausePlayback,
     ),
-    openVoiceLine: () => WebRtcVoiceLine.open(
-      microphoneLoudness: const EventChannel('apollo/live-microphone-loudness'),
-      voiceLoudness: const EventChannel('apollo/live-voice-loudness'),
-    ),
+    openVoiceLine: () =>
+        _openVoiceLine(muteMicrophone: Helper.setMicrophoneMuted),
     pilotDevice: AndroidPilotDevice(
       const MethodChannel('apollo/pilot'),
       prepareWebRtc: prepareWebRtc,
