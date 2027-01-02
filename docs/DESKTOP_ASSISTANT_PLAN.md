@@ -562,7 +562,7 @@ Against the fake Skydive, until Task 115.
   The signed app contains the library and all shaders, asks for no permission it doesn't use, keeps the sandbox, lists new licences and updates from the last release. Nothing is published.
 - [ ] **121. `build` — Windows still builds and opens** `[W]`
   Task 26 on the finished code. The assistant is hidden there and chat works as before.
-- [ ] **122. `docs` — What Windows still needs** `[D]`
+- [x] **122. `docs` — What Windows still needs** `[D]`
   One list in `DESKTOP.md`: each port without a Windows side, what to use, and what has never been tried. Transparent windows come first. A reviewer checks it against the code.
   For Task 49a's windows: the runner sends `focus` on `apollo/windows` before Flutter itself reports the new focus, or the cursor doesn't come back to where it was.
   For Task 49d: when Windows asks Flutter to draw again without a change of size (`OnWindowRepaint`), a window next to others skips it. See whether anything stays blank, and if so, have the runner send the window's metrics.
