@@ -161,6 +161,20 @@ void main() {
       expect(clickable().bottom, _window.height);
     });
 
+    testWidgets('should show the name of a button under the mouse', (
+      tester,
+    ) async {
+      await show(tester, buttons);
+      await tester.pumpAndSettle();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+
+      await mouse.moveTo(tester.getCenter(find.byIcon(Icons.mic_none_rounded)));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mute'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
     testWidgets('should only take clicks until they fold in', (tester) async {
       await show(tester, buttons);
       await tester.pumpAndSettle();

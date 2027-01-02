@@ -21,8 +21,11 @@ class const KeylessWindow({
         theme: ApolloTheme.light(),
         darkTheme: ApolloTheme.dark(),
         themeMode: toFlutterThemeMode(appearance.mode),
-        builder: (_, _) => ExcludeFocus(
-          child: Material(type: MaterialType.transparency, child: child),
+        // Without a Navigator, nothing else holds the names of its buttons.
+        builder: (_, _) => Overlay.wrap(
+          child: ExcludeFocus(
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
         ),
       ),
     ),
