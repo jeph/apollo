@@ -665,7 +665,7 @@ class const _CallButtons(final AssistantController controller)
       mainAxisSize: MainAxisSize.min,
       spacing: showsLabels ? 8 : 0,
       children: [
-        for (final kind in CallKind.values)
+        for (final kind in controller.callKinds)
           _button(kind, showsLabel: showsLabels),
       ],
     );

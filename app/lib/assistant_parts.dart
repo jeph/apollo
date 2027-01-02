@@ -20,6 +20,7 @@ import 'package:apollo/live/data/desktop_microphone.dart';
 import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/data/web_rtc_library.dart';
 import 'package:apollo/live/data/web_rtc_voice_line.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/pilot/data/android_pilot_device.dart';
 import 'package:apollo/pilot/data/desktop_pilot_device.dart';
@@ -41,6 +42,9 @@ typedef AssistantParts = ({
   LiveMicrophone microphone,
   Future<VoiceLine> Function() openVoiceLine,
   PilotDevice pilotDevice,
+
+  /// What the assistant's sheet offers.
+  List<CallKind> callKinds,
   DesktopEntrances? desktop,
 });
 
@@ -122,6 +126,7 @@ AssistantParts _macParts(
               .invokeMethod<void>('set', isMuted),
     ),
     pilotDevice: const DesktopPilotDevice(),
+    callKinds: const [CallKind.live],
     desktop: (
       sheet: sheet,
       statusIcon: MethodChannelStatusIcon(
@@ -170,6 +175,7 @@ AssistantParts _androidParts(
       const MethodChannel('apollo/pilot'),
       prepareWebRtc: prepareWebRtc,
     ),
+    callKinds: CallKind.values,
     desktop: null,
   );
 }

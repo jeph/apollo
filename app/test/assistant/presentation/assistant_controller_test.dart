@@ -17,6 +17,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_timers.dart';
@@ -63,6 +64,7 @@ void main() {
         preferences: MemoryAndroidControlPreferencesRepository(),
       ),
       live: await idleLive(platform, stack.service),
+      callKinds: CallKind.values,
       autoDismiss: autoDismiss,
       startTimer: timers.start,
     )..layout(reachesBottomEdge: true, seat: _seat);

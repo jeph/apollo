@@ -13,6 +13,7 @@ import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/domain/call_end.dart';
 import 'package:apollo/live/domain/call_kind.dart';
+import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/voice_event.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,7 +45,7 @@ void main() {
   final composer = find.byKey(const ValueKey('chat-composer-input'));
 
   setUp(usePhoneSize);
-  setUp(() async {
+  Future<void> start({List<CallKind> callKinds = CallKind.values}) async {
     stack = await TestChatStack.open();
     platform = FakeAssistantPlatform();
     microphone = FakeLiveMicrophone();
@@ -56,6 +57,7 @@ void main() {
     assistant = await buildTestAssistant(
       stack,
       platform,
+      callKinds: callKinds,
       live: AssistantLive(
         platform: platform,
         microphone: microphone,
@@ -81,14 +83,17 @@ void main() {
         agentName: () => 'Apollo',
       ),
     );
+    final started = assistant;
     addTearDown(() async {
-      assistant.dispose();
+      started.dispose();
       await pumpEventQueue();
     });
     await assistant.initialize();
     await stack.service.connect(testGatewayTarget());
     await pumpEventQueue();
-  });
+  }
+
+  setUp(start);
 
   Future<void> settle(WidgetTester tester) async {
     await settleLiveStreams(tester, settleAnimations: false);
@@ -336,6 +341,48 @@ void main() {
 
       expect(microphone.isHeld, isFalse);
       expect(live, findsOneWidget);
+    });
+  });
+
+  group('On a Mac', () {
+    setUp(() async {
+      await start(callKinds: const [CallKind.live]);
+      platform.system = macSystem;
+    });
+
+    testWidgets('should offer Live alone', (tester) async {
+      await open(tester);
+
+      expect(live, findsOneWidget);
+      expect(find.text('Pilot'), findsNothing);
+    });
+
+    testWidgets('should say that the voice leaves the Mac', (tester) async {
+      introduction.isAccepted = false;
+      await open(tester);
+      await tap(tester, live);
+
+      expect(
+        find.textContaining('from this Mac straight to OpenAI'),
+        findsOneWidget,
+      );
+
+      await tap(tester, find.text('Start Live'));
+
+      expect(kinds, [CallKind.live]);
+    });
+
+    testWidgets('should ask for a microphone if there is none', (tester) async {
+      await open(tester);
+      await tap(tester, live);
+      microphone.emit(
+        const LiveMicrophoneRefused(LiveMicrophoneRefusal.missing),
+      );
+      await settle(tester);
+
+      expect(find.text('Live needs a microphone'), findsOneWidget);
+      expect(find.text('Connect one to your Mac.'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
     });
   });
 

@@ -12,6 +12,7 @@ import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/config/domain/app_environment.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/overlay/data/android_bubbles.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/pairing_ports.dart';
@@ -183,6 +184,7 @@ void main() {
           preferences: MemoryAndroidControlPreferencesRepository(),
         ),
         live: await idleLive(platform, chatStack.service),
+        callKinds: CallKind.values,
         autoDismiss: await memoryAutoDismiss(),
         startTimer: Timer.new,
       );

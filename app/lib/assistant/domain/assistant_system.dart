@@ -3,6 +3,9 @@
 typedef AssistantSystem = ({
   String name,
 
+  /// What Apollo runs on, such as “device”.
+  String device,
+
   /// The assistant gesture, such as holding a button or pressing a shortcut.
   /// The text goes on with what it does.
   String gesture,

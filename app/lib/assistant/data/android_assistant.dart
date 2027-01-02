@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 
 const AssistantSystem androidSystem = (
   name: 'Android',
+  device: 'device',
   gesture: 'Hold the power button',
   hasDefaultAssistant: true,
   pointing: 'taps',

@@ -414,6 +414,7 @@ Future<void> main() async {
       androidControl: androidControl,
       autoDismiss: autoDismiss,
       startTimer: Timer.new,
+      callKinds: parts.callKinds,
       live: AssistantLive(
         platform: platform,
         microphone: parts.microphone,

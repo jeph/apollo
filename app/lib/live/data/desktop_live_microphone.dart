@@ -40,7 +40,7 @@ final class const DesktopLiveMicrophone(
     try {
       if (!await _device.isAllowed()) return LiveMicrophoneRefusal.permission;
       if (!await _device.isConnected()) {
-        return LiveMicrophoneRefusal.unavailable;
+        return LiveMicrophoneRefusal.missing;
       }
       await _pausePlayback();
       return null;

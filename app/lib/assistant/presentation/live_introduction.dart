@@ -36,7 +36,7 @@ class const LiveIntroduction({
                       liveRegion: true,
                       child: Text(switch (kind) {
                         CallKind.live => 'Talk live with ${context.agentName}',
-                        CallKind.pilot => 'Let Pilot use this device',
+                        CallKind.pilot => 'Let Pilot use this ${system.device}',
                       }, style: ApolloTypography.title(context.apolloColors)),
                     ),
                   ),
@@ -45,14 +45,14 @@ class const LiveIntroduction({
                     icon: Icons.graphic_eq_rounded,
                     text: switch (kind) {
                       CallKind.live =>
-                        'Your voice goes from this device straight to OpenAI, '
-                            'on your ChatGPT plan. In an open chat, its latest '
-                            'messages go there too.',
+                        'Your voice goes from this ${system.device} straight '
+                            'to OpenAI, on your ChatGPT plan. In an open chat, '
+                            'its latest messages go there too.',
                       CallKind.pilot =>
                         'Your voice and everything on your screen go from this '
-                            'device straight to OpenAI, on your ChatGPT plan. '
-                            'In an open chat, its latest messages go there '
-                            'too.',
+                            '${system.device} straight to OpenAI, on your '
+                            'ChatGPT plan. In an open chat, its latest '
+                            'messages go there too.',
                     },
                   ),
                   const _Point(

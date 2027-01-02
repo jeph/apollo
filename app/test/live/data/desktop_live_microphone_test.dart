@@ -61,7 +61,7 @@ void main() {
       (
         'on a computer without a microphone',
         (FakeRecorderSystem system) => system.devices = const [],
-        LiveMicrophoneRefusal.unavailable,
+        LiveMicrophoneRefusal.missing,
       ),
       (
         'when the system fails',

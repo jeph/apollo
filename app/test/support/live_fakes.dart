@@ -11,6 +11,7 @@ import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/live_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_settings.dart';
 import 'package:apollo/live/domain/live_setup.dart';
 
@@ -86,6 +87,7 @@ Future<AssistantController> buildTestAssistant(
   AndroidControlPlatform? androidControl,
   AndroidControlPreferencesRepository? androidControlPreferences,
   AssistantLive? live,
+  List<CallKind> callKinds = CallKind.values,
 }) async => AssistantController(
   createChat: stack.controller.createView,
   platform: platform,
@@ -104,6 +106,7 @@ Future<AssistantController> buildTestAssistant(
         MemoryAndroidControlPreferencesRepository(),
   ),
   live: live ?? await idleLive(platform, stack.service),
+  callKinds: callKinds,
   autoDismiss: await memoryAutoDismiss(),
   startTimer: Timer.new,
 );

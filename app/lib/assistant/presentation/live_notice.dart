@@ -29,7 +29,8 @@ const liveSignInHelp =
     'Run “hermes auth add openai-codex” on your Hermes computer and sign in '
     'with your ChatGPT account.';
 
-const _checkInternet = 'Check the device’s internet.';
+String _checkInternet(AssistantSystem system) =>
+    'Check the ${system.device}’s internet.';
 
 LiveNotice microphoneBlockedNotice(AssistantSystem system) => (
   icon: Icons.mic_off_outlined,
@@ -95,24 +96,25 @@ LiveNotice? liveNotice(
   ConnectionLost() when connection.isConnected => (
     icon: Icons.cloud_off_rounded,
     title: '${kind.label} lost its connection to OpenAI',
-    detail: _checkInternet,
+    detail: _checkInternet(system),
     remedy: LiveRemedy.retry,
   ),
   ConnectionLost() => (
     icon: Icons.cloud_off_rounded,
-    title: '${kind.label} ended because the device lost its connection',
+    title:
+        '${kind.label} ended because the ${system.device} lost its connection',
     detail: null,
     remedy: LiveRemedy.retry,
   ),
   CallUnavailable() when connection.isConnected => (
     icon: Icons.cloud_off_rounded,
     title: '${kind.label} couldn’t start',
-    detail: _checkInternet,
+    detail: _checkInternet(system),
     remedy: LiveRemedy.retry,
   ),
   CallUnavailable() when isUnpaired => (
     icon: Icons.phonelink_off_rounded,
-    title: 'This device is no longer paired',
+    title: 'This ${system.device} is no longer paired',
     detail: 'Open Apollo to pair it with Hermes again.',
     remedy: null,
   ),
@@ -120,7 +122,7 @@ LiveNotice? liveNotice(
     icon: Icons.cloud_off_rounded,
     title: '${kind.label} needs a connection to Hermes',
     detail: connection.isRelayUnreachable
-        ? _checkInternet
+        ? _checkInternet(system)
         : 'Check that your Hermes computer is on.',
     remedy: LiveRemedy.retry,
   ),
@@ -180,6 +182,12 @@ LiveNotice? liveNotice(
       title: '${kind.label} can’t start during a phone call',
       detail: null,
       remedy: null,
+    ),
+    LiveMicrophoneRefusal.missing => (
+      icon: Icons.mic_off_outlined,
+      title: '${kind.label} needs a microphone',
+      detail: 'Connect one to your ${system.device}.',
+      remedy: LiveRemedy.retry,
     ),
     LiveMicrophoneRefusal.unavailable => (
       icon: Icons.mic_off_outlined,

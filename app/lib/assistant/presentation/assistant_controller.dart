@@ -87,6 +87,9 @@ final class AssistantController({
   /// Null where Hermes can't operate the device itself.
   required AndroidControlPorts? androidControl,
   required final AssistantLive _live,
+
+  /// What can be started from the sheet.
+  required final List<CallKind> callKinds,
   required final AutoDismissController _autoDismiss,
   required final Timer Function(Duration delay, void Function() onDone)
   _startTimer,

@@ -1,7 +1,15 @@
 import 'package:apollo/shared/value_equality.dart';
 import 'package:meta/meta.dart';
 
-enum LiveMicrophoneRefusal { permission, inUse, call, unavailable }
+enum LiveMicrophoneRefusal {
+  permission,
+  inUse,
+  call,
+
+  /// No microphone is connected.
+  missing,
+  unavailable,
+}
 
 @immutable
 sealed class const LiveMicrophoneEvent();

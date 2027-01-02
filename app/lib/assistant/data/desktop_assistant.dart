@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 const AssistantSystem macSystem = (
   name: 'macOS',
+  device: 'Mac',
   gesture: 'Press ⇧⌥Space',
   hasDefaultAssistant: false,
   pointing: 'clicks',
