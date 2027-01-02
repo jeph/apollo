@@ -89,7 +89,7 @@ Pip and Pilot's logic exist once, in Kotlin that Android uses directly and that 
 
 ### The same as on Android
 
-Features, limits and defaults on the Mac match Android's, except for the scope of computer use in Tasks 114a to 114g. Where there is a choice, copy Android. Write the reason for differences into [Changes](#changes).
+Features, limits and defaults on the Mac match Android's, except for the scope of computer use in Tasks 114a to 114h. Where there is a choice, copy Android. Write the reason for differences into [Changes](#changes).
 
 ### No one-way doors
 
@@ -113,7 +113,7 @@ Windows isn't built or tried by hand in this plan, but nothing may stand in its 
 | Global shortcut | `RegisterEventHotKey` | `RegisterHotKey` |
 | Menu bar icon | Status item | Notification area |
 | Open at login | Login item | Startup entry |
-| Screen picture and video | Screen recording permission | Windows Graphics Capture |
+| Screen picture and video | Pick one window with ScreenCaptureKit | Windows Graphics Capture |
 | Mouse and keyboard | Posted events | `SendInput` |
 | Noticing the user | Event monitors | Low-level input hooks |
 | Reading the screen | Text recognition | UI Automation or text recognition |
@@ -147,7 +147,7 @@ Work lands on `dev`. The assistant stays hidden on desktop until Task 127. Only 
 - **Still fix bugs against the fake.** It answers the same each time and costs nothing. When the real service does something new, record the messages, add a fake scene, fix it there, then try it for real again.
 - **One session at a time,** each ending by itself after at most 5 minutes. No retries by a script.
 - **Track weekly use.** For this plan, if a required test needs more than the default 80%, run `voice real` with `--max-used-percent 100`. Note sessions, minutes and percent in the [working file](#the-working-file).
-- **Show only made-up content,** in the VM or an emulator. Skydive sees the whole screen, so never use Jeph's own desktop or phone.
+- **Show only made-up content,** in the VM or an emulator. Never use Jeph's own desktop or phone, even for one window.
 
 ### The ChatGPT login
 
@@ -607,6 +607,7 @@ Against the fake Skydive, until Task 115.
   Put the Mac to sleep during a Live call and check that the call ends. The VM refuses sleep.
   Listen to VoiceOver and TalkBack in the sheet, beside Pip and during a Pilot confirmation. The VM and emulator checks covered the accessibility trees, not the spoken announcements. Check that a chat's name disappears when the pointer leaves the sheet quickly: a jump straight into Finder could leave it visible in the VM.
   With the signed release and the macOS firewall on: does the first Live call ask about incoming connections or the local network? Live needs `com.apple.security.network.server`, and the VM can't answer this, because its app isn't signed with a Developer ID.
+  On macOS 27.3 or later, check [limited control of specific apps](https://developer.apple.com/news/?id=oqng0zjk), Ask Every Time, denial and revocation. Task 114's VM runs 27.2.
 
 ---
 
