@@ -855,6 +855,8 @@ bash dev/test-apple.sh
 
 The release workflow runs these checks on pushes to `main`, except the Python checks in `dev/`, `dev/fake-llm/` and `dev/fake-voice/`. SwiftLint and Xcode’s `swift-format` run in strict mode. Apollo’s Swift targets use Swift 6 with complete concurrency checking and treat warnings as errors. The native tests use a temporary iPhone simulator and the local Mac. The iOS release build runs without signing and produces no published iOS artifact.
 
+To try a change on Windows without a Windows PC, push it to a branch named `windows-check/<name>`. GitHub builds the Windows app, opens it, tests the shared Kotlin and draws with every shader of Pip. It publishes nothing. Delete the branch afterwards.
+
 ### Dependency updates
 
 Dependabot checks weekly for versions released at least seven days ago and opens pull requests against `dev`. It groups minor and patch updates and leaves major updates separate. Security fixes skip the waiting period.

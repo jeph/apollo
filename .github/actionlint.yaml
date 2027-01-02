@@ -2,3 +2,8 @@ self-hosted-runner:
   labels:
     # GitHub hosts it, but actionlint doesn't know it yet.
     - xcode-27
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      # zizmor asks for this form of a path in the same repository, but actionlint doesn't know it yet.
+      - '"\$/\.github/'

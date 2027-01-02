@@ -218,57 +218,11 @@ jobs:
     name: Package Windows x64
     needs: version
     if: needs.version.outputs.version != ''
-    runs-on: windows-2025
-    timeout-minutes: 45
     permissions:
       contents: read
-    outputs:
-      artifact: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - *checkout
-      - name: Lint and check PowerShell formatting
-        shell: pwsh
-        run: ./dev/check-powershell.ps1
-      - *flutter
-      - &java
-        name: Put Java 21 on the PATH for the shared Kotlin
-        shell: bash
-        run: printf '%s\n' "${JAVA_HOME_21_arm64:-$JAVA_HOME_21_X64}/bin" >> "$GITHUB_PATH"
-      - &restore-kotlin
-        id: kotlin-cache
-        name: Restore Gradle and the Kotlin compiler
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: &kotlin-cache-paths |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.konan
-          key: >-
-            kotlin-${{ runner.os }}-${{ hashFiles('app/shared/*.gradle.kts',
-            'app/shared/gradle/wrapper/gradle-wrapper.properties', 'app/android/settings.gradle.kts') }}
-      - name: Build and launch the packaged Windows app
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: .github/release/windows.ps1
-      - name: Stop Gradle, which locks the files to save
-        shell: bash
-        run: app/shared/gradlew --stop
-      - &save-kotlin
-        name: Save Gradle and the Kotlin compiler
-        if: steps.kotlin-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: *kotlin-cache-paths
-          key: ${{ steps.kotlin-cache.outputs.cache-primary-key }}
-      - id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-${{ github.run_attempt }}
-          path: Apollo.zip
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
+    uses: $/.github/workflows/windows.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   macos:
     name: Check Swift, test Apple targets and build macOS app
@@ -283,8 +237,7 @@ jobs:
     steps:
       - *checkout
       - *flutter
-      - *java
-      - *restore-kotlin
+      - uses: $/.github/actions/kotlin-cache
       - name: Check formatting and lint Swift sources
         run: bash .github/release/swift.sh
       - name: Test the shared Kotlin and check its libraries
@@ -297,7 +250,6 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: bash ../.github/release/macos.sh
-      - *save-kotlin
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -118,7 +118,7 @@ void main() {
     );
     final kotlin = {
       for (final function in RegExp(
-        r'^extern (\S+) (apollo_\w+)\((.*)\);$',
+        r'^extern (\S+) (apollo_(?!shared_symbols)\w+)\((.*)\);$',
         multiLine: true,
       ).allMatches(header.readAsStringSync()))
         function[2]!: [

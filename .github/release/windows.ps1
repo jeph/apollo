@@ -31,6 +31,7 @@ if ($info.ProductName -ne 'Apollo' -or $info.ProductVersion -ne "$env:VERSION+$e
 foreach ($file in 'flutter_windows.dll', 'apollo_shared.dll', 'msvcp140.dll', 'vcruntime140.dll', 'data\app.so', 'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin') {
     if (!(Test-Path "$($exe.DirectoryName)\$file" -PathType Leaf)) { throw "Missing $file" }
 }
+dart app/tool/check_shared_library.dart "$($exe.DirectoryName)\apollo_shared.dll"
 
 $process = Start-Process -FilePath $exe.FullName -WorkingDirectory $exe.DirectoryName -PassThru
 try {

@@ -1,0 +1,14 @@
+name: Keep Gradle and the Kotlin compiler
+description: Saves the downloads for the shared Kotlin after a successful job and restores them in the next
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+          ~/.konan
+        key: >-
+          kotlin-${{ runner.os }}-${{ hashFiles('app/shared/*.gradle.kts',
+          'app/shared/gradle/wrapper/gradle-wrapper.properties', 'app/android/settings.gradle.kts') }}
