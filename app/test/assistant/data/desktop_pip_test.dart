@@ -218,6 +218,20 @@ void main() {
       });
     }
 
+    test('should stay after a call that was hung up beside him', () async {
+      pip.render(_frame(live: call));
+      await settle();
+
+      sheet.tell(const BubbleTouched(BubbleGesture.hangUp));
+      pip.render(_frame());
+      await settle();
+      expect(shown(), hasLength(1));
+
+      await sheet.dismiss();
+      await settle();
+      expect(shown(), isEmpty);
+    });
+
     test('should wait for the shaders of his hat', () async {
       compiling = Completer();
       bubble.hat = PipHat.crown;

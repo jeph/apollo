@@ -43,6 +43,9 @@ typedef FloatingWindowSetup = ({
   /// Without this, neither a click nor [FloatingWindow.takeFocus] gives the
   /// window the keyboard.
   bool mayTakeFocus,
+
+  /// Whether [FloatingWindow.outsideClicks] tells anything.
+  bool reportsOutsideClicks,
   bool hiddenFromPictures,
 });
 
@@ -59,9 +62,9 @@ abstract interface class FloatingWindow() {
   /// after a click in another app.
   Stream<bool> get focusChanges;
 
-  /// The user clicked another app or Apollo's own window. Only for a window
-  /// that may take the focus, and not for a click in another floating window.
-  /// Dragging something out of there is no click, as it may be dropped here.
+  /// The user clicked another app or Apollo's own window, but not another
+  /// floating window. Dragging something out of there is no click, as it may be
+  /// dropped here.
   Stream<void> get outsideClicks;
 
   /// Files over [ClickableArea]s. Only for a window that may take the focus,

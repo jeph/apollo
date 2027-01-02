@@ -1,5 +1,7 @@
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/live/domain/live_state.dart';
+import 'package:apollo/shared/value_equality.dart';
+import 'package:flutter/foundation.dart';
 
 /// A button beside the bubble during a Live call. It only shows an icon, and a
 /// screen reader says its label. The icon is the one of what is on now.
@@ -43,3 +45,21 @@ String callDescription(BubbleLook live) => [
   if (live.isOnHold) 'on hold',
   if (live.isHermesWorking) 'Hermes is working',
 ].join(', ');
+
+/// What is beside the bubble during a call, where Flutter draws it.
+@immutable
+sealed class const BesideBubble();
+
+final class const ButtonsBesideBubble(final List<CallButton> buttons)
+    extends BesideBubble
+    with ValueEquality {
+  @override
+  List<Object?> get fields => [buttons];
+}
+
+/// `bubble` is how far down the bubble's middle is in the window for its side.
+typedef BubbleSide = ({
+  BesideBubble? content,
+  bool isBubbleOnRight,
+  double bubble,
+});

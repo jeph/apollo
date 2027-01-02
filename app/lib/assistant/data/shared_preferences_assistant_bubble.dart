@@ -71,8 +71,17 @@ final class SharedPreferencesAssistantBubble()
 
   @override
   Future<bool> stays() async =>
-      await isAlwaysShown() &&
+      (await isAlwaysShown() || await _isPinned()) &&
       (await _preferences.getBool(_pairedKey) ?? false);
+
+  Future<bool> _isPinned() async =>
+      await _preferences.getBool(_pinnedKey) ?? false;
+
+  @override
+  Future<void> setPinned({required bool pinned}) async {
+    if (await _isPinned() == pinned) return;
+    await _store(() => _preferences.setBool(_pinnedKey, pinned));
+  }
 
   @override
   Future<bool> isAlwaysShown() async =>

@@ -14,6 +14,7 @@ const FloatingWindowSetup _pip = (
   center: _center,
   clickable: [ClickableCircle(centerX: 80, centerY: 90, radius: 32)],
   mayTakeFocus: false,
+  reportsOutsideClicks: true,
   hiddenFromPictures: true,
 );
 
@@ -55,7 +56,7 @@ void main() {
           'open',
           arguments: {
             'window': 'pip',
-            'order': 3,
+            'order': 4,
             'width': 160.0,
             'height': 180.0,
             'center': {'display': 'laptop', 'x': 300.0, 'y': 200.0},
@@ -69,6 +70,7 @@ void main() {
               },
             ],
             'mayTakeFocus': false,
+            'reportsOutsideClicks': true,
             'hiddenFromPictures': true,
           },
         ),
@@ -96,6 +98,7 @@ void main() {
           center: _center,
           clickable: const [],
           mayTakeFocus: true,
+          reportsOutsideClicks: true,
           hiddenFromPictures: false,
         ));
         final pipFocus = <bool>[];

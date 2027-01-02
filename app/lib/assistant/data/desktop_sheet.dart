@@ -105,6 +105,7 @@ final class DesktopSheet({
       center: place.center,
       clickable: const [],
       mayTakeFocus: true,
+      reportsOutsideClicks: true,
       hiddenFromPictures: false,
     ));
   }

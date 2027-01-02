@@ -67,6 +67,7 @@ final class DropTarget(final FloatingWindows _windows) {
         center: center,
         clickable: const [],
         mayTakeFocus: false,
+        reportsOutsideClicks: false,
         hiddenFromPictures: false,
       )));
       if (_place != place) return;

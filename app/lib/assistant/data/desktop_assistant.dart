@@ -1,3 +1,4 @@
+import 'package:apollo/assistant/data/desktop_call_side.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
@@ -45,6 +46,7 @@ final class const DesktopAssistant(
   final AssistantSystem Function() _system, {
   required final DesktopSheet sheet,
   required final DesktopPip pip,
+  required final DesktopCallSide callSide,
   required final DesktopMicrophone _microphone,
   required final DesktopScreen _screen,
   required final Uri _microphoneSettings,
@@ -100,7 +102,10 @@ final class const DesktopAssistant(
   Future<void> openControlSettings() => _fail();
 
   @override
-  Future<void> render(AssistantFrame frame) async => pip.render(frame);
+  Future<void> render(AssistantFrame frame) async {
+    pip.render(frame);
+    callSide.render(frame);
+  }
 
   @override
   Future<void> showLoudness(CallLoudness loudness) async =>

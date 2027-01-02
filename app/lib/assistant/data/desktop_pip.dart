@@ -116,12 +116,14 @@ final class DesktopPip({
     _update();
   }
 
-  /// Once dismissed, he stays away until the assistant is used again.
+  /// Once dismissed, he stays away until the assistant is used again. He stays
+  /// after a call that was hung up beside him.
   void _follow(AssistantEvent event) {
     switch (event) {
-      case AssistantOpened():
+      case AssistantOpened(:final resume):
         _isSheetOpen = true;
         _isDismissed = false;
+        if (!resume) unawaited(_bubble.setPinned(pinned: false));
         figure.assistantOpens(DateTime.now());
         unawaited(_changeHat());
       case AssistantClosed():
@@ -129,6 +131,11 @@ final class DesktopPip({
       case AssistantDismissed():
         _isSheetOpen = false;
         _isDismissed = true;
+        unawaited(_bubble.setPinned(pinned: false));
+      case BubbleTouched(gesture: BubbleGesture.hangUp):
+        _isDismissed = false;
+        _stays = true;
+        unawaited(_bubble.setPinned(pinned: true));
       default:
         return;
     }

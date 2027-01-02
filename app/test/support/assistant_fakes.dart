@@ -285,6 +285,7 @@ final class MemoryAssistantBubbleRepository
     implements AssistantBubbleRepository {
   final _changes = StreamController<void>.broadcast(sync: true);
   bool alwaysShown = false;
+  bool isPinned = false;
   bool isPaired = true;
   BubbleNews waiting = BubbleNews.none;
   PipHat hat = PipHat.none;
@@ -313,7 +314,11 @@ final class MemoryAssistantBubbleRepository
   Future<BubbleNews> news() async => waiting;
 
   @override
-  Future<bool> stays() async => alwaysShown && isPaired;
+  Future<bool> stays() async => (alwaysShown || isPinned) && isPaired;
+
+  @override
+  Future<void> setPinned({required bool pinned}) async =>
+      change(() => isPinned = pinned);
 
   @override
   Future<bool> isAlwaysShown() async => alwaysShown;

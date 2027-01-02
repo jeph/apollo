@@ -555,24 +555,18 @@ class _AssistantSheetState()
       buttons: [
         AssistantCallButton(
           key: const ValueKey('call-chat'),
-          label: chat.label,
-          icon: Icons.chat_outlined,
-          isOn: chat.isOn,
+          button: chat,
           onTap: _controller.toggleLiveChat,
         ),
         AssistantCallButton(
           key: const ValueKey('call-mute'),
-          label: mute.label,
-          icon: mute.isOn ? Icons.mic_off_outlined : Icons.mic_none_rounded,
-          isOn: mute.isOn,
+          button: mute,
           onTap: _controller.toggleLiveMute,
         ),
       ],
       hangUp: AssistantCallButton(
         key: const ValueKey('call-hang-up'),
-        label: hangUp.label,
-        icon: Icons.call_end_rounded,
-        isAlert: true,
+        button: hangUp,
         onTap: _controller.hangUpLive,
       ),
     );

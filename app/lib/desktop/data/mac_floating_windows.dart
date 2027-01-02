@@ -24,6 +24,7 @@ final class MacFloatingWindows(final MethodChannel _channel)
       'center': _encodePlace(setup.center),
       'clickable': setup.clickable.map(_encodeArea).toList(),
       'mayTakeFocus': setup.mayTakeFocus,
+      'reportsOutsideClicks': setup.reportsOutsideClicks,
       'hiddenFromPictures': setup.hiddenFromPictures,
     });
     return _open[setup.window] = window;

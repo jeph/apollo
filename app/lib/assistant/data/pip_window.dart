@@ -54,6 +54,7 @@ final class PipWindow({
         ),
       ],
       mayTakeFocus: false,
+      reportsOutsideClicks: false,
       hiddenFromPictures: false,
     ));
   }

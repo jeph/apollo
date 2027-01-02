@@ -1,4 +1,5 @@
 import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/data/desktop_call_side.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
@@ -40,18 +41,25 @@ void main() {
       windows = FakeFloatingWindows();
       final displays = FakeDisplays();
       final sheet = DesktopSheet(windows: windows, displays: displays);
+      final pip = DesktopPip(
+        windows: windows,
+        displays: displays,
+        bubble: MemoryAssistantBubbleRepository(),
+        sheet: sheet,
+        place: PipPlaceStore(SharedPreferencesAsync()),
+        computer: FakeComputer(),
+        shaders: DrawingShaders(),
+        agentName: () => 'Hermes',
+      );
       assistant = DesktopAssistant(
         () => macSystem('⇧⌥Space'),
         sheet: sheet,
-        pip: DesktopPip(
+        pip: pip,
+        callSide: DesktopCallSide(
           windows: windows,
           displays: displays,
-          bubble: MemoryAssistantBubbleRepository(),
-          sheet: sheet,
-          place: PipPlaceStore(SharedPreferencesAsync()),
-          computer: FakeComputer(),
-          shaders: DrawingShaders(),
-          agentName: () => 'Hermes',
+          seat: pip.seat,
+          tell: sheet.tell,
         ),
         microphone: DesktopMicrophone(system.createRecorder),
         microphoneSettings: macMicrophoneSettings,

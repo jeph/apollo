@@ -41,6 +41,10 @@ abstract interface class AssistantBubbleRepository() {
   /// while Apollo is paired.
   Future<bool> stays();
 
+  /// Lets it stay although the user doesn't always want it, as after a call
+  /// that ended beside it.
+  Future<void> setPinned({required bool pinned});
+
   Future<bool> isAlwaysShown();
 
   Future<void> setAlwaysShown({required bool shown});

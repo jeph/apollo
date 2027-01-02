@@ -443,7 +443,7 @@ Test with the fake voice as much as you like. It costs nothing.
   The words and order of the three buttons and the approval card move into Dart, which also decides how hidden characters in a command are shown. Whether buttons or a question are beside him, and the second in which no touch counts, move into shared Kotlin. Android's views show them as before.
 - [x] **81a. `chat` — Hidden characters in the chat's approval** `[U]`
   The chat shows a command as the card beside Pip does, on every platform, so that nobody approves something other than what they read.
-- [ ] **82. `live` — Buttons beside Pip** `[M]`
+- [x] **82. `live` — Buttons beside Pip** `[M]`
   Chat, mute and hang up.
 - [ ] **83. `live` — Approval beside Pip** `[M]`
   The whole command and its buttons, also a long one. Only a click approves.

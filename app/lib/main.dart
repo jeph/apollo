@@ -28,6 +28,7 @@ import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_window.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
+import 'package:apollo/assistant/presentation/beside_pip.dart';
 import 'package:apollo/assistant/presentation/drop_target_view.dart';
 import 'package:apollo/assistant/presentation/pip_view.dart';
 import 'package:apollo/assistant_parts.dart';
@@ -503,7 +504,15 @@ Future<void> main() async {
         fileDrags: sheet.fileDrags,
       );
     }
-    if (parts.desktop?.pip case final pip?) {
+    if (parts.desktop case final desktop?) {
+      final callSide = desktop.callSide;
+      windowContent[AppWindow.beside] = (_) => BesidePip(
+        side: callSide.side,
+        appearance: appearanceController,
+        onChosen: callSide.choose,
+        onMoved: callSide.showAt,
+      );
+      final pip = desktop.pip;
       agent.addListener(pip.describe);
       windowContent[AppWindow.pip] = (_) => KeylessWindow(
         appearance: appearanceController,

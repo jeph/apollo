@@ -85,7 +85,7 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
     // The catcher passes these on already.
     (panel.contentViewController as? FlutterViewController)?.mouseTrackingMode = .none
     panel.delegate = self
-    if setup.mayTakeFocus {
+    if setup.reportsOutsideClicks {
       panel.onOutsideClick { [weak self] in
         self?.channel.invokeMethod("outsideClick", arguments: ["window": window])
       }
@@ -142,6 +142,7 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
     let center: DisplayPlace
     let shape: ClickableShape
     let mayTakeFocus: Bool
+    let reportsOutsideClicks: Bool
     let isHiddenFromPictures: Bool
 
     init?(_ arguments: [String: Any]) {
@@ -151,6 +152,7 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
         let center = DisplayPlace(arguments["center"]),
         let shape = ClickableShape(arguments["clickable"]),
         let mayTakeFocus = arguments["mayTakeFocus"] as? Bool,
+        let reportsOutsideClicks = arguments["reportsOutsideClicks"] as? Bool,
         let isHiddenFromPictures = arguments["hiddenFromPictures"] as? Bool
       else { return nil }
       self.order = order
@@ -158,6 +160,7 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
       self.center = center
       self.shape = shape
       self.mayTakeFocus = mayTakeFocus
+      self.reportsOutsideClicks = reportsOutsideClicks
       self.isHiddenFromPictures = isHiddenFromPictures
     }
   }

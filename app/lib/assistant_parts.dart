@@ -3,6 +3,7 @@ import 'package:apollo/android_control/data/shared_preferences_android_control_p
 import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/data/desktop_call_side.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
@@ -63,6 +64,7 @@ typedef AssistantParts = ({
 typedef DesktopEntrances = ({
   DesktopSheet sheet,
   DesktopPip pip,
+  DesktopCallSide callSide,
   StatusIcon statusIcon,
   AssistantShortcut shortcut,
   LoginItem loginItem,
@@ -151,11 +153,19 @@ AssistantParts _macParts(
       shift: true,
     ),
   );
+  final callSide = DesktopCallSide(
+    windows: windows,
+    displays: displays,
+    seat: pip.seat,
+    tell: sheet.tell,
+  );
+  pip.onCallTap = callSide.toggleButtons;
   return (
     platform: DesktopAssistant(
       () => macSystem(describeKeys(shortcut.keys)),
       sheet: sheet,
       pip: pip,
+      callSide: callSide,
       microphone: device,
       microphoneSettings: macMicrophoneSettings,
       screen: const DesktopScreen(MethodChannel('apollo/screenshots')),
@@ -189,6 +199,7 @@ AssistantParts _macParts(
     desktop: (
       sheet: sheet,
       pip: pip,
+      callSide: callSide,
       statusIcon: MethodChannelStatusIcon(
         const MethodChannel('apollo/status-icon'),
         appName: appName,
