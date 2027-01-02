@@ -26,6 +26,8 @@ typedef AssistantSystem = ({
   ({String name, String help})? deviceControl,
 
   /// Where the system remembers whether Apollo may see the screen, instead of
-  /// asking for each Pilot call. `question` prepares the user for how it asks.
+  /// asking for each Pilot call. `question` prepares the
+  /// user for how it asks, and `help` stands where the user may not have
+  /// answered yet.
   ({String question, String help})? screenAccess,
 });

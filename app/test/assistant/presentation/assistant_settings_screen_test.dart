@@ -118,7 +118,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('macOS didn’t allow this, so Hermes can’t see your screen.'),
+        find.textContaining('Turn on Apollo in System Settings'),
         findsOneWidget,
       );
       expect(find.text('Keep the bubble'), findsOneWidget);

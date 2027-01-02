@@ -5,6 +5,7 @@ import 'package:apollo/agent/presentation/agent_name_scope.dart';
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
+import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/live_introduction.dart';
 import 'package:apollo/assistant/presentation/live_notice.dart';
@@ -61,7 +62,7 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
           alignment: Alignment.topCenter,
           child: _controller.offersScreenAccess
               ? _ScreenAccessLine(
-                  systemName: _controller.system.name,
+                  system: _controller.system,
                   onAllow: _controller.allowScreenAccess,
                 )
               : const SizedBox(width: double.infinity),
@@ -141,7 +142,7 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
 }
 
 class const _ScreenAccessLine({
-  required final String systemName,
+  required final AssistantSystem system,
   required final Future<void> Function() onAllow,
 }) extends StatefulWidget {
   @override
@@ -175,8 +176,9 @@ class _ScreenAccessLineState() extends State<_ScreenAccessLine> {
           children: [
             Text(
               _wasRefused
-                  ? '${widget.systemName} didn’t allow Hermes to see your '
-                        'screen'
+                  ? widget.system.screenAccess?.help ??
+                        '${widget.system.name} didn’t allow Hermes to see your '
+                            'screen'
                   : 'Hermes can’t see your screen yet',
               style: ApolloTypography.message(colors)
                   .copyWith(color: colors.ink2),

@@ -87,7 +87,9 @@ final class Screenshots: NSObject {
     else { return Self.failure("failed") }
     mayList = true
     await firstPicture?.value
-    let front: Any? = NSWorkspace.shared.frontmostApplication?.localizedName
+    let front: Any? = NSWorkspace.shared.frontmostApplication.flatMap {
+      $0 == .current ? nil : $0.localizedName
+    }
     do {
       let picture = try await picture(of: display, longestEdge: longestEdge)
       if picture.isBlack { return Self.failure("blocked") }

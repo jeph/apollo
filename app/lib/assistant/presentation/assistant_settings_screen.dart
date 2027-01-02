@@ -135,6 +135,7 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
     final state = _state = await widget.ports.platform.requestScreenAccess();
     if (state.screenAccess) return;
     _errors[_Request.allowScreen] =
+        _system.screenAccess?.help ??
         '${_system.name} didn’t allow this, so Hermes can’t see your screen.';
   }, failure: 'Couldn’t ask ${_system.name} for screen access. Try again.');
 
