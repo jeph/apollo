@@ -77,6 +77,8 @@ final class ScreenShare: NSObject {
     guard self.video === video else { return Self.failure("failed") }
     webRTC.localTracks?[track.trackId] = LocalVideoTrack(track: track)
     video.onStop = { webRTC.localTracks?[track.trackId] = nil }
+    // Skydive can ask for the text at any time from now on.
+    Task.detached(priority: .utility) { await TextReader.prepare() }
     return track.trackId
   }
 

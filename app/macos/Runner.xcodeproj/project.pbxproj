@@ -30,6 +30,8 @@
 		DA0500000000000000040002 /* FloatingWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000040003 /* FloatingWindows.swift */; };
 		DA0500000000000000050002 /* Displays.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000050003 /* Displays.swift */; };
 		DA1050000000000000000010 /* ComputerApps.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1050000000000000000011 /* ComputerApps.swift */; };
+		DA1060000000000000010002 /* ScreenReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1060000000000000010003 /* ScreenReader.swift */; };
+		DA1060000000000000020002 /* TextReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1060000000000000020003 /* TextReader.swift */; };
 		DA1061000000000000050002 /* ScreenContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1061000000000000050003 /* ScreenContent.swift */; };
 		DA1081000000000000050002 /* ScreenShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1081000000000000050003 /* ScreenShare.swift */; };
 		DA1082000000000000050002 /* ScreenVideo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1082000000000000050003 /* ScreenVideo.swift */; };
@@ -100,6 +102,8 @@
 		DA0500000000000000040003 /* FloatingWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingWindows.swift; sourceTree = "<group>"; };
 		DA0500000000000000050003 /* Displays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Displays.swift; sourceTree = "<group>"; };
 		DA1050000000000000000011 /* ComputerApps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComputerApps.swift; sourceTree = "<group>"; };
+		DA1060000000000000010003 /* ScreenReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenReader.swift; sourceTree = "<group>"; };
+		DA1060000000000000020003 /* TextReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextReader.swift; sourceTree = "<group>"; };
 		DA1061000000000000050003 /* ScreenContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenContent.swift; sourceTree = "<group>"; };
 		DA1081000000000000050003 /* ScreenShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenShare.swift; sourceTree = "<group>"; };
 		DA1082000000000000050003 /* ScreenVideo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenVideo.swift; sourceTree = "<group>"; };
@@ -234,6 +238,8 @@
 				DA0500000000000000040003 /* FloatingWindows.swift */,
 				DA0500000000000000050003 /* Displays.swift */,
 				DA1050000000000000000011 /* ComputerApps.swift */,
+				DA1060000000000000010003 /* ScreenReader.swift */,
+				DA1060000000000000020003 /* TextReader.swift */,
 				DA1061000000000000050003 /* ScreenContent.swift */,
 				DA1081000000000000050003 /* ScreenShare.swift */,
 				DA1082000000000000050003 /* ScreenVideo.swift */,
@@ -444,6 +450,8 @@
 				DA0500000000000000040002 /* FloatingWindows.swift in Sources */,
 				DA0500000000000000050002 /* Displays.swift in Sources */,
 				DA1050000000000000000010 /* ComputerApps.swift in Sources */,
+				DA1060000000000000010002 /* ScreenReader.swift in Sources */,
+				DA1060000000000000020002 /* TextReader.swift in Sources */,
 				DA1061000000000000050002 /* ScreenContent.swift in Sources */,
 				DA1081000000000000050002 /* ScreenShare.swift in Sources */,
 				DA1082000000000000050002 /* ScreenVideo.swift in Sources */,

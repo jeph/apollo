@@ -11,6 +11,7 @@ class MainFlutterWindow: NSWindow {
   private var shortcut: GlobalShortcut?
   private var loginItem: LoginItem?
   private var screenShare: ScreenShare?
+  private var screenReader: ScreenReader?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -64,6 +65,7 @@ class MainFlutterWindow: NSWindow {
     computerApps = ComputerApps(messenger: messenger)
     screenShare = ScreenShare(
       messenger: messenger, windows: FloatingWindows(messenger: messenger, views: views))
+    screenReader = ScreenReader(messenger: messenger)
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     answerTimeZone(through: messenger)
     statusIcon = StatusIcon(messenger: messenger)
