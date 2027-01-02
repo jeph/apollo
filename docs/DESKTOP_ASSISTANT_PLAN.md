@@ -204,6 +204,7 @@ Tasks 14 to 19 test how Pip is shared, the windows and the sandbox. Until then t
 - **Pip's window** is two windows of a fixed size. One shows him and ignores the mouse. A plain native one holds his clickable shape and passes clicks on. Task 16 saw this work without any permission and without taking the focus. Resizing is avoided, because it stops the app until Flutter has drawn again. On Windows, a transparent window is the biggest unknown.
 - **The first shortcut** is ⇧⌥Space on the Mac, because ⌥Space is taken on Jeph's. Windows gets one of its own later, because Alt+Space opens a window's menu there.
 - **The Mac's sandbox stays.** Apple says that sandboxed apps may post mouse and keyboard input but can't use Accessibility, so Pilot reads text from a picture.
+- **Live's sound** is the package Apollo already has, `flutter_webrtc`. Task 18 made calls to the fake voice from a sandboxed Mac build. The mute Android uses sends real silence on the Mac and turns the orange dot off. On Windows it does nothing, so a small native processor has to blank the sound there. The package reports loudness too slowly for Pip's mouth (every 130 ms, Android measures every 30), so each system measures it with a little native code at the same two points.
 - **Skydive's call** runs in Dart on desktop, with the WebRTC package that Live uses. Android keeps its own, because the screen and the microphone are tied to Android there.
 - **Skydive's keys on a Mac.** Skydive only knows a PC's keys. Its Ctrl is Command, its Alt is Option, and its Win opens Spotlight. The Mac's own Control key is out of its reach. Swapping the keys alone would be dangerous: Ctrl+Backspace would become ⌘Delete, which moves files to the Trash in Finder. So shortcuts that mean something else on a Mac are translated by what they do: Ctrl+Backspace, Ctrl with an arrow, Alt+Tab, Home and End. Alt with a letter does nothing instead of typing “ƒ”. Tasks 102 and 104 implement this. Task 20 can change it.
 - **The Mac app needs macOS 27,** which only runs on Apple silicon, so there is no Intel version to build.
@@ -239,6 +240,8 @@ Nothing here changes the app. The recordings and numbers are what later tasks ar
   `apollo-dev mac press|click|drag|windows`, so that a proof can use shortcuts, drag Pip and list what floats over other apps.
 - [x] **7. `dev` — Pair the VM with a stack** `[T]`
   The app in the VM pairs with the task's stack on the host, chats, and reaches the fake voice's media ports.
+- [ ] **7a. `dev` — Sound in the VM** `[T]`
+  `apollo-dev mac sound` gives a VM a made-up microphone and speaker, and plays a file into the microphone. A VM never gets the Mac's real ones.
 - [x] **8. `dev/fake-voice` — Recordings of real Skydive sessions** `[T]`
   Choose sessions from `~/Developer/skydive-experiment-results` that cover every command seen so far, and keep their messages as test data. This repository is public, so remove everything private and check each file by hand. Costs no allowance.
 - [x] **9. `dev/fake-voice` — Fake Skydive, start and video** `[T]`
@@ -264,7 +267,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
   Pip's window over other apps. No black frame, no focus taken, and clicks beside Pip reach the app below. Read Flutter's Windows source and say how the same would work there.
 - [x] **17. `spike` — Several windows from one app** `[M]`
   Apollo's window, a sheet and Pip as three views of one app, in a release build. Type in the sheet while the chat in Apollo's window goes on, with an input method, the clipboard, dialogs and every plugin that needs a window. Compare the memory with an engine for each. Say how Windows would do it, and what happens when a Flutter update changes the private switch.
-- [ ] **18. `spike` — Live's sound on a computer** `[M]`
+- [x] **18. `spike` — Live's sound on a computer** `[M]`
   Call the fake voice from a plain Mac build. Find a mute that sends silence on Mac and Windows, and a loudness that needs no native code. Try whether the VM has a microphone at all.
 - [ ] **19. `spike` — Use the computer from the sandbox** `[M]`
   Move the pointer, click, type, share the screen and notice the user's own clicks and keys, all from the sandboxed app. List the permissions each needs and what macOS asks.
@@ -409,11 +412,11 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 Test with the fake voice as much as you like. It costs nothing.
 
 - [ ] **77. `live/data` — Microphone** `[M]`
-  Asking, refusal and the way to the system's setting, and never together with a voice message.
+  Asking, refusal and the way to the system's setting, and never together with a voice message. WebRTC records by itself, so this needs no recorder. The text macOS shows when asking also has to name Live.
 - [ ] **78. `live/data` — Mute that is silent everywhere** `[M]` `[A]`
-  `setMicrophoneMuted` does nothing on Windows in `flutter_webrtc` 1.8.0, so use what Task 18 found. The fake voice's recording must be silent while muted. Android keeps what it has if the new way is worse there.
+  The Mac uses the same call as Android, and the fake voice's recording must be silent while muted. Windows needs its own way later, so the port must leave room for it.
 - [ ] **79. `live/data` — Loudness** `[M]`
-  Of the user and the voice, for Pip's light and mouth, on Mac and Windows from the same code.
+  Of the user and the voice, for Pip's light and mouth, every 30 ms and with the same values as on Android. A little Swift at the same two points, behind the port that Android fills.
 - [ ] **80. `live/data` — Language and time zone** `[U]`
   The computer's own, in the format that Android sends.
 - [ ] **81. `live` — What appears beside Pip** `[K]` `[A]`
@@ -429,7 +432,7 @@ Test with the fake voice as much as you like. It costs nothing.
 - [ ] **86. `live` — Chat during a call** `[M]`
   Typing, reading along and turning the chat off.
 - [ ] **87. `live` — Ending and interruptions** `[M]`
-  Hang up, the X, a quiet call, sleep, a locked screen, a lost connection, and headphones that come and go.
+  Hang up, the X, a quiet call, sleep, a locked screen, a lost connection, and headphones that come and go. In Task 18 the microphone stayed silent after such a change, once for more than 12 seconds, so notice when nothing is sent and start it again.
 - [ ] **88. `live` — Live settings** `[M]`
   Sign-in status, voice, quiet time and **Open in Live**. No headset button.
 - [ ] **89. `dev` — Live scenes on the Mac** `[T]` `[M]`
@@ -539,7 +542,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | --- | --- |
 | 1 | 1, 2, 4, 8, 9, 57, 60, 100 |
 | 2 | 3, 5, 6, 7, 10, 13, 14, 15, 16, 17, 58, 60a, 101 |
-| 3 | 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 75, 77, 80 |
+| 3 | 7a, 11, 18, 19, 22, 42, 49, 49b, 49c, 59, 75, 77, 80 |
 | 4 | 12, 20, 21, 23, 24, 43, 49a, 50, 61, 78, 79, 108 |
 | 5 | 20a, 25, 26, 27, 34, 35, 51, 52, 62, 63, 64, 92, 102 |
 | 6 | 33, 36, 44, 45, 65, 76, 81, 93, 94, 103, 104, 105, 106 |
@@ -569,6 +572,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 5: 4
 - 6: 4
 - 7: 4
+- 7a: 7
 - 8: nothing
 - 9: nothing
 - 10: 8, 9
@@ -641,8 +645,8 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 75: 4, 58
 - 76: 62, 75
 - 77: 5, 7, 58
-- 78: 77
-- 79: 77
+- 78: 7a, 77
+- 79: 7a, 77
 - 80: 58
 - 81: 34
 - 82: 55, 81
@@ -708,3 +712,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-01.** An account reset ended the shortage. Real Skydive sessions are no longer counted, and Android's Pilot is recorded against the real service before its code moves (Task 20a).
 - **2027-01-01.** Two older faults with accessibility on a Mac became Task 60a.
 - **2027-01-01.** Opening the sheet no longer waits for Pip's drawing: Task 65 opens it, and Task 65a brings Pip into it.
+- **2027-01-01.** Task 18 showed that Live's sound works on the Mac with the package Apollo already has. Loudness needs a little native code on each system.
