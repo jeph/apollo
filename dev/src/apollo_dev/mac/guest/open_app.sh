@@ -2,6 +2,7 @@
 # Runs inside the VM. Opens an installed app after quitting an earlier run of it, and
 # prints its process ID. Everything after the log file goes to `open`.
 set -euo pipefail
+[[ $(sysctl -n kern.hv_vmm_present) == 1 ]] || { echo "This only runs inside a VM." >&2 && exit 1; }
 
 app=/Applications/$1
 log=$2

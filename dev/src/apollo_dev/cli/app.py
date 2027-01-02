@@ -24,12 +24,13 @@ from apollo_dev.device import domain as device_domain
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.live_scenes import command as live_scenes
 from apollo_dev.live_scenes import domain as live_scenes_domain
-from apollo_dev.live_scenes import hermes_adapter, practice_page, stage
+from apollo_dev.live_scenes import hermes_adapter, mac_stage, practice_page, stage
 from apollo_dev.llm import domain as llm_domain
 from apollo_dev.llm import http_adapter as llm_http_adapter
 from apollo_dev.llm import schemas as llm_schemas
 from apollo_dev.mac import (
     bridge_adapter,
+    scene_driver,
     stack_adapter,
     tart_guest_adapter,
     tart_machines_adapter,
@@ -260,14 +261,33 @@ class CliApp:
     def _execute_live(self, command: parser.LiveCommand) -> int:
         if isinstance(command, parser.LiveListCommand):
             return live_scenes.list_scenes(self._streams.stdout)
+        if command.mac_id is not None:
+            return self._play_on_mac(command, self._create_mac().find(command.mac_id))
         with practice_page.PracticePage() as page:
-            return live_scenes.play_scenes(
+            return live_scenes.play_on_android(
                 self._create_device().find(command.task_id).serial,
                 self._stage_ports(command.task_id, _adb_driver(), page),
                 _host_load,
                 command.options,
                 self._streams.stdout,
             )
+
+    def _play_on_mac(self, command: parser.LiveRunCommand, vm: str) -> int:
+        task_id = command.task_id
+        ports = mac_stage.Ports(
+            voice=self._voice_factory(self._stack.resolve_url(task_id, "fake-voice")),
+            llm=self._llm_factory(self._stack.resolve_url(task_id, "fake-llm")),
+            hermes=hermes_adapter.StackHermes(self._stack, task_id),
+            clock=clock_adapter.SystemClock(),
+            driver=scene_driver.VmSceneDriver(
+                vm,
+                tart_guest_adapter.TartGuest(_TART, _mac_files()),
+                tart_guest_adapter.GuestScripts(_TART),
+            ),
+        )
+        return live_scenes.play_on_mac(
+            ports, _host_load, command.options, self._streams.stdout
+        )
 
     def _measure_pip(self, command: parser.PipCostCommand) -> int:
         # Its trace processor would slow down every other command.
@@ -592,10 +612,14 @@ def _device_controller(
     )
 
 
+def _mac_files() -> vm_files.VmFiles:
+    return vm_files.VmFiles(pathlib.Path.home() / "Library/Caches/apollo-dev/mac")
+
+
 def _mac_controller(
     stack: stack_domain.StackController, err: TextIO
 ) -> mac_domain.MacController:
-    files = vm_files.VmFiles(pathlib.Path.home() / "Library/Caches/apollo-dev/mac")
+    files = _mac_files()
     return mac_domain.MacController(
         mac_domain.MacPorts(
             machines=tart_machines_adapter.TartMachines(_TART, files),

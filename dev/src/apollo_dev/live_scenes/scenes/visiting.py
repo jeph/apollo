@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from apollo_dev.live_scenes import domain, lines
 
 if TYPE_CHECKING:
-    from apollo_dev.live_scenes import stage
+    from apollo_dev.live_scenes import shared_stage, stage
 
 _CHAT = "Fake LLM reply"
 _CHAT_BUBBLE = rf"{_CHAT}( #\d+)?"
@@ -16,7 +16,7 @@ _REMARK = "It is a lovely day."
 _REPLY = "It is, enjoy the sun."
 
 
-def _ask_in_card(play: stage.Stage) -> None:
+def _ask_in_card(play: shared_stage.SharedStage) -> None:
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.open_card()
     play.type_in_card(lines.PARCEL_REQUEST)
@@ -152,11 +152,11 @@ def _chat_in_apollo(play: stage.Stage) -> None:
     play.shoot("bubble")
 
 
-@domain.scene(
+@domain.shared_scene(
     "small-talk-in-apollo",
     "A call without a request stays in its chat when it ends in Apollo",
 )
-def _small_talk(play: stage.Stage) -> None:
+def _small_talk(play: shared_stage.SharedStage) -> None:
     play.script_voice(lines.CUE, lines.user_says(_REMARK), lines.voice_says(_REPLY))
     play.start_live()
     play.open_apollo()
@@ -183,4 +183,5 @@ CHAPTER = domain.Chapter(
         _chat_in_apollo,
         _small_talk,
     ),
+    not_on_mac="On a computer, Pip and his card stay in front of Apollo's window.",
 )

@@ -12,7 +12,15 @@ const MODIFIERS = {
 };
 const PAUSE_SECONDS = 0.03;
 
+function requireVm() {
+  const app = Application.currentApplication();
+  app.includeStandardAdditions = true;
+  if (app.doShellScript('sysctl -n kern.hv_vmm_present') === '1') return;
+  throw new Error('This only runs inside a VM.');
+}
+
 function run([keyCode, ...names]) {
+  requireVm();
   if (!$.CGPreflightPostEventAccess()) throw new Error('macOS does not allow input from here');
 
   const source = $.CGEventSourceCreate($.kCGEventSourceStateHIDSystemState);

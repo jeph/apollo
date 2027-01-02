@@ -5,17 +5,17 @@ from typing import TYPE_CHECKING
 from apollo_dev.live_scenes import domain, lines
 
 if TYPE_CHECKING:
-    from apollo_dev.live_scenes import stage
+    from apollo_dev.live_scenes import shared_stage
 
 _VOICE = "Cove"
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-afterwards",
     "The chat has the request and the result",
     "A told result is not unread",
 )
-def _read_chat(play: stage.Stage) -> None:
+def _read_chat(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -32,12 +32,12 @@ def _read_chat(play: stage.Stage) -> None:
     play.shoot("chat")
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-unread",
     "A result that was not told is unread in the list of chats",
     "Opening the chat makes it read",
 )
-def _unread_chat(play: stage.Stage) -> None:
+def _unread_chat(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.works(20), lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -58,8 +58,8 @@ def _unread_chat(play: stage.Stage) -> None:
     play.wait_until("that the chat is read", lambda: play.new_unread_chats() == 0)
 
 
-@domain.scene("chat-goes-on", "Live started from a chat goes on in that chat")
-def _next_call(play: stage.Stage) -> None:
+@domain.shared_scene("chat-goes-on", "Live started from a chat goes on in that chat")
+def _next_call(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -83,10 +83,10 @@ def _next_call(play: stage.Stage) -> None:
     play.shoot("told")
 
 
-@domain.scene(
+@domain.shared_scene(
     "settings", "Open in Live and the voice chosen in the settings count at once"
 )
-def _settings(play: stage.Stage) -> None:
+def _settings(play: shared_stage.SharedStage) -> None:
     play.open_apollo()
     for label in ("Conversations", "Settings", "Assistant", "Live"):
         play.tap(label)
@@ -96,7 +96,7 @@ def _settings(play: stage.Stage) -> None:
     play.tap(_VOICE)
     play.shoot("voice")
     play.go_home()
-    play.hold_power()
+    play.call_assistant()
     play.see_bubble("listening")
     play.shoot("listening")
     used = str(play.call().session)

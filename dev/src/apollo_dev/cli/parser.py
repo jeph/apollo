@@ -408,6 +408,7 @@ class LiveListCommand:
 class LiveRunCommand:
     compose_file: pathlib.Path | None
     task_id: str
+    mac_id: str | None
     options: live_scenes_domain.Options
 
 
@@ -1268,7 +1269,7 @@ def _build_live_subcommands(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
     live_parser = subparsers.add_parser(
-        "live", help="Play Live calls on the emulator of a task and check them."
+        "live", help="Play Live calls on an emulator or a Mac VM and check them."
     )
     live_subparsers = live_parser.add_subparsers(dest="live_action", required=True)
     live_subparsers.add_parser(
@@ -1277,11 +1278,20 @@ def _build_live_subcommands(
     run_parser = live_subparsers.add_parser(
         "run",
         help=(
-            "Play scenes on the task's emulator, whose app must be a debug build "
-            "that is paired with the task's stack."
+            "Play scenes on the task's emulator or in a Mac VM, whose app must be a "
+            "debug build that is paired with the task's stack."
         ),
     )
     run_parser.add_argument("task_id", help="Task ID of the stack and the emulator.")
+    run_parser.add_argument(
+        "--mac",
+        dest="mac_id",
+        metavar="VM",
+        help=(
+            "Play the Mac's scenes in the VM of this task ID instead of using the "
+            "emulator. Run 'mac sound' and 'mac pair' for it first."
+        ),
+    )
     run_parser.add_argument(
         "--scene",
         dest="names",
@@ -1607,6 +1617,7 @@ def _parse_live_command(namespace: argparse.Namespace) -> LiveCommand:
     return LiveRunCommand(
         namespace.compose_file,
         namespace.task_id,
+        namespace.mac_id,
         live_scenes_domain.Options(tuple(namespace.names), namespace.output),
     )
 

@@ -770,6 +770,14 @@ uv run --project dev apollo-dev live run my-task --output /tmp/live-scenes
 
 `live list` prints each scene with what must be seen in it, and names the few that you have to play by hand. `live run` needs the task's stack, its emulator and a paired debug build, as set up above. It changes the emulator's settings, starts the app again for each scene and resets the fake voice and the fake model, so don't use that task for anything else meanwhile.
 
+Many scenes also play on a Mac, and a few only there. `live list` says which, and why the others don't. Use a VM whose app is a debug build, with a made-up microphone, and pair it with the stack first:
+
+```sh
+uv run --project dev apollo-dev mac sound my-task
+uv run --project dev apollo-dev mac pair my-task
+uv run --project dev apollo-dev live run my-task --mac my-task --scene mac-mute-at-once
+```
+
 The output folder gets `results.md` with a table of all results, screenshots, and for each failed scene a `.txt` with what was on the screen and what the voice was told. If you use the folder again, only the scenes you repeat are replaced. The table shows how busy your computer was, because a busy one can make scenes fail. Look at the screenshots of passed scenes too: the command can't judge how something looks. The emulator hears only silence, so check with a real phone that the voice understands speech.
 
 ### Measure what Pip costs on Android

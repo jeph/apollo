@@ -84,7 +84,7 @@ class Theatre:
     answer: Callable[[httpx.Request], httpx.Response] = _answer
     results: list[domain.Result] = dataclasses.field(default_factory=list)
 
-    def play(self, *scenes: domain.Scene | domain.OpenScene) -> None:
+    def play(self, *scenes: domain.Scene[stage.Stage] | domain.OpenScene) -> None:
         http = httpx.Client(transport=httpx.MockTransport(self.answer))
         ports = stage.Ports(
             driver=self.driver,
@@ -96,7 +96,11 @@ class Theatre:
             clock=FakeClock(),
         )
         rehearsal.Rehearsal(
-            _SERIAL, ports, lambda: 4.0, self.folder, self.results.append
+            lambda name: stage.Stage(_SERIAL, ports, name, self.folder),
+            ports.clock,
+            lambda: 4.0,
+            self.folder,
+            self.results.append,
         ).play(scenes)
 
 
@@ -104,7 +108,7 @@ def _element(label: str, x: int, y: int) -> device_domain.Element:
     return device_domain.Element((label,), device_domain.Point(x, y))
 
 
-def _scene(name: str, play: Callable[[stage.Stage], None]) -> domain.Scene:
+def _scene(name: str, play: Callable[[stage.Stage], None]) -> domain.Scene[stage.Stage]:
     return domain.Scene(name, ("something",), play)
 
 

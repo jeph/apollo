@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the VM. Replaces an installed app with the one in an archive.
 set -euo pipefail
+[[ $(sysctl -n kern.hv_vmm_present) == 1 ]] || { echo "This only runs inside a VM." >&2 && exit 1; }
 
 incoming=$(mktemp -d /Applications/.incoming.XXXXXX)
 trap 'rm -rf "$incoming"' EXIT

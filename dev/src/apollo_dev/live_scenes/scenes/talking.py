@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from apollo_dev.live_scenes import domain, lines
 
 if TYPE_CHECKING:
-    from apollo_dev.live_scenes import stage
+    from apollo_dev.live_scenes import shared_stage, stage
 
 _FAILURE = "The model is not available for this account."
 _MUSEUM_REQUEST = "When does the museum open?"
@@ -24,12 +24,12 @@ _REPEATS = 4
 _UNSCRIPTED_ANSWER = "Fake LLM reply"
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-small-talk",
     "The bubble stretches with the words of the voice, then listens",
     "Hermes gets nothing",
 )
-def _small_talk(play: stage.Stage) -> None:
+def _small_talk(play: shared_stage.SharedStage) -> None:
     joke = (
         "I am doing very well, thank you for asking, and I am curious to hear how "
         "your own day has been so far, because it sounded like a long one."
@@ -50,13 +50,13 @@ def _small_talk(play: stage.Stage) -> None:
     )
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-result",
     "The bubble thinks while Hermes works",
     "The voice tells the result by itself, once",
     "The bubble stops thinking afterwards",
 )
-def _result(play: stage.Stage) -> None:
+def _result(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST, lines.ACKNOWLEDGEMENT))
     play.script_hermes(lines.works(25), lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -72,8 +72,10 @@ def _result(play: stage.Stage) -> None:
     play.check("no longer working", passed=not play.sees("Hermes is working"))
 
 
-@domain.scene("talk-two-results", "Two results one after the other are each told once")
-def _two_results(play: stage.Stage) -> None:
+@domain.shared_scene(
+    "talk-two-results", "Two results one after the other are each told once"
+)
+def _two_results(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_MUSEUM_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -90,12 +92,12 @@ def _two_results(play: stage.Stage) -> None:
     play.shoot("told")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-result-in-open-chat",
     "With the call's chat open in Apollo, the result appears there",
     "The voice still tells it, once",
 )
-def _result_in_the_open_chat(play: stage.Stage) -> None:
+def _result_in_the_open_chat(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_MUSEUM_REQUEST))
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -115,12 +117,12 @@ def _result_in_the_open_chat(play: stage.Stage) -> None:
     )
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-repeated-request",
     "The voice hands the same words over again while the user is silent",
     "The chat shows the request once, with one answer",
 )
-def _repeated_request(play: stage.Stage) -> None:
+def _repeated_request(play: shared_stage.SharedStage) -> None:
     play.script_voice(
         *lines.asks(lines.PARCEL_REQUEST),
         lines.CUE,
@@ -143,13 +145,13 @@ def _repeated_request(play: stage.Stage) -> None:
     play.shoot("asked-once")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-as-it-was-said",
     "The chat shows what the voice answered itself, in quieter colours",
     "Goodbyes after the last answer are there when the call has ended",
     '"Let me look" isn\'t',
 )
-def _as_it_was_said(play: stage.Stage) -> None:
+def _as_it_was_said(play: shared_stage.SharedStage) -> None:
     play.script_voice(
         lines.CUE,
         lines.user_says("How are you?"),
@@ -179,12 +181,12 @@ def _as_it_was_said(play: stage.Stage) -> None:
     play.shoot("in-the-chat")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-saved-below-the-chat",
     "A call that Hermes was asked nothing in is below the chat it was started in",
     "Hermes gets what was said with the next message",
 )
-def _saved_below_the_chat(play: stage.Stage) -> None:
+def _saved_below_the_chat(play: shared_stage.SharedStage) -> None:
     follow_up = "Is that far?"
     play.script_voice(
         lines.CUE, lines.user_says(_TOWER_QUESTION), lines.voice_says(_TOWER_ANSWER)
@@ -214,12 +216,12 @@ def _saved_below_the_chat(play: stage.Stage) -> None:
     )
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-saved-as-a-new-chat",
     "A call that Hermes was asked nothing in stays in the card when it ends",
     "It is in the list of chats, by its first words",
 )
-def _saved_as_a_new_chat(play: stage.Stage) -> None:
+def _saved_as_a_new_chat(play: shared_stage.SharedStage) -> None:
     play.script_voice(
         lines.CUE, lines.user_says(_TOWER_QUESTION), lines.voice_says(_TOWER_ANSWER)
     )
@@ -238,12 +240,12 @@ def _saved_as_a_new_chat(play: stage.Stage) -> None:
     play.shoot("in-the-list")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-steering",
     "A second request reaches the work in progress",
     "One answer covers both, and the bubble stops thinking",
 )
-def _steering(play: stage.Stage) -> None:
+def _steering(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST), *lines.asks(_STEERING))
     play.script_hermes(lines.works(25), lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -265,10 +267,10 @@ def _steering(play: stage.Stage) -> None:
     play.shoot("told")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-late-result", "A result after more than a minute of silence is still told"
 )
-def _late_result(play: stage.Stage) -> None:
+def _late_result(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.works(75), lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -279,11 +281,11 @@ def _late_result(play: stage.Stage) -> None:
     play.shoot("told")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-background-news",
     "The end of a background job is told as news nobody asked for",
 )
-def _background_news(play: stage.Stage) -> None:
+def _background_news(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks("Back up my photos in the background."))
     play.script_hermes(
         lines.uses(
@@ -304,12 +306,12 @@ def _background_news(play: stage.Stage) -> None:
     )
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-skipped-result",
     "A result that the voice skips is given to it once more",
     "After that it is unread in the chat, with no third try",
 )
-def _skipped_result(play: stage.Stage) -> None:
+def _skipped_result(play: shared_stage.SharedStage) -> None:
     play.script_voice(
         *lines.asks(lines.PARCEL_REQUEST),
         results=[{"do": "ignore"}, {"do": "ignore"}],
@@ -329,10 +331,10 @@ def _skipped_result(play: stage.Stage) -> None:
     play.shoot("not-told")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-interrupted-result", "After an interruption, the voice tells what was missing"
 )
-def _interrupted_result(play: stage.Stage) -> None:
+def _interrupted_result(play: shared_stage.SharedStage) -> None:
     play.script_voice(
         *lines.asks(lines.PARCEL_REQUEST),
         results=[{"do": "cut_off", "after_words": 2, "user_says": "Wait, hold on."}],
@@ -351,10 +353,10 @@ def _interrupted_result(play: stage.Stage) -> None:
     play.shoot("finished")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-failure", "The voice says that Hermes failed, and the bubble stops thinking"
 )
-def _failure(play: stage.Stage) -> None:
+def _failure(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(*[lines.breaks(_FAILURE)] * 8)
     play.start_live()
@@ -371,12 +373,12 @@ def _failure(play: stage.Stage) -> None:
     play.shoot("told")
 
 
-@domain.scene(
+@domain.shared_scene(
     "talk-question",
     "The voice asks what Hermes needs to know",
     "The spoken answer reaches Hermes, which goes on",
 )
-def _question(play: stage.Stage) -> None:
+def _question(play: shared_stage.SharedStage) -> None:
     question = "Which station do you want to leave from?"
     answer = "The next train leaves Oriente at nine."
     play.script_voice(
@@ -407,6 +409,7 @@ def _question(play: stage.Stage) -> None:
     "The voice hands a question about the screen to Hermes",
     "Hermes gets a picture of the screen",
     "The voice tells what Hermes saw, and the call goes on",
+    not_on_mac="Waits for the picture of a Mac's screen (T90).",
 )
 def _screen(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(_SCREEN_REQUEST, "Let me look."))

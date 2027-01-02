@@ -300,19 +300,19 @@ class MacController:
         if app.suffix != ".app" or not app.is_dir():
             msg = f"No .app at {str(app)!r}. Build it first, or pass its path."
             raise stack_domain.InvalidArgumentError(msg)
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         self._guest.install(vm, app)
         if should_grant:
             self._guest.grant_permissions(vm, app.name)
         return InstalledApp(task_id, vm, app.name)
 
     def run(self, task_id: str, start: AppStart) -> RunningApp:
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         started = self._guest.open_app(vm, start)
         return RunningApp(task_id, vm, start.app, started.pid, started.log)
 
     def shot(self, task_id: str, output: pathlib.Path) -> SavedFile:
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         self._guest.take_picture(vm, output)
         return SavedFile(task_id, vm, str(output))
 
@@ -320,12 +320,12 @@ class MacController:
         if not 1 <= seconds <= MAX_RECORD_SECONDS:
             msg = f"Record between 1 and {MAX_RECORD_SECONDS} seconds, not {seconds}."
             raise stack_domain.InvalidArgumentError(msg)
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         self._guest.record_video(vm, output, seconds)
         return SavedFile(task_id, vm, str(output))
 
     def sound(self, task_id: str, file: pathlib.Path | None) -> MacSound:
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         if file is not None and not file.is_file():
             msg = f"There is no sound file {str(file)!r}."
             raise stack_domain.InvalidArgumentError(msg)
@@ -335,7 +335,7 @@ class MacController:
         return MacSound(task_id, vm, None if file is None else str(file))
 
     def pair(self, task_id: str, app: str, stack_id: str) -> PairedMac:
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         known = self._stack.paired_device_ids(stack_id)
         self._bridges.connect(
             vm, self._machines.address(vm), self._stack.ports(stack_id)
@@ -352,12 +352,12 @@ class MacController:
 
     def press(self, task_id: str, shortcut: str) -> Pressed:
         chord = keys.parse_chord(shortcut)
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         self._guest.press(vm, chord)
         return Pressed(task_id, vm, shortcut)
 
     def click(self, task_id: str, click: Click) -> Clicked:
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         self._guest.click(vm, click)
         return Clicked(task_id, vm, click)
 
@@ -365,20 +365,16 @@ class MacController:
         if not 0 <= drag.seconds <= MAX_DRAG_SECONDS:
             msg = f"Drag for 0 to {MAX_DRAG_SECONDS:.0f} seconds, not {drag.seconds}."
             raise stack_domain.InvalidArgumentError(msg)
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         self._guest.drag(vm, drag)
         return Dragged(task_id, vm, drag)
 
     def windows(self, task_id: str) -> ListedWindows:
-        vm = self._find(task_id)
+        vm = self.find(task_id)
         screen = self._guest.read_screen(vm)
         return ListedWindows(task_id, vm, screen.front_app, screen.windows)
 
-    def down(self, task_id: str) -> MacRemoved:
-        self._machines.remove_and_end_launch(vm_name(task_id))
-        return MacRemoved(task_id, "down")
-
-    def _find(self, task_id: str) -> str:
+    def find(self, task_id: str) -> str:
         vm = vm_name(task_id)
         state = self._machines.state(vm)
         if state is VmState.MISSING:
@@ -391,6 +387,10 @@ class MacController:
             )
             raise MacError(msg)
         return vm
+
+    def down(self, task_id: str) -> MacRemoved:
+        self._machines.remove_and_end_launch(vm_name(task_id))
+        return MacRemoved(task_id, "down")
 
     def _wait_for_window(self, vm: str, started: StartedApp) -> None:
         deadline = self._clock.now() + WINDOW_TIMEOUT_SECONDS

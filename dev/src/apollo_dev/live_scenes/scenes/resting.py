@@ -110,4 +110,5 @@ def _restart(play: stage.Stage) -> None:
 CHAPTER = domain.Chapter(
     "Pip and the sheet without a call",
     (_close_while_working, _both_edges, _choose_hat, _restart),
+    not_on_mac="Not written for the Mac yet, and not about Live.",
 )

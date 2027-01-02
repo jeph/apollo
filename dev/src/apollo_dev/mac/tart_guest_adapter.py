@@ -35,6 +35,8 @@ def _open_arguments(start: domain.AppStart) -> Iterator[str]:
 
 def _interpret(script: str) -> tuple[str, ...]:
     source = (_SCRIPTS / script).read_text(encoding="utf-8")
+    if script.endswith(".swift"):
+        return (*_interpret("run_swift.sh"), script.removesuffix(".swift"), source)
     if script.endswith(".js"):
         return ("osascript", "-l", "JavaScript", "-e", source)
     if script.endswith(".py"):
@@ -42,10 +44,40 @@ def _interpret(script: str) -> tuple[str, ...]:
     return ("bash", "-c", source, script)
 
 
+class GuestScripts:
+    """Runs the scripts beside this module in a VM."""
+
+    def __init__(self, tart: str) -> None:
+        self._tart = tart
+
+    def run(
+        self,
+        vm: str,
+        script: str,
+        *args: str,
+        stdout: IO[bytes] | None = None,
+        timeout_seconds: float = _QUICK_SECONDS,
+    ) -> subprocess.CompletedProcess[bytes]:
+        try:
+            completed = commands.run(
+                [self._tart, "exec", vm, *_interpret(script), *args],
+                timeout_seconds=timeout_seconds,
+                stdout=subprocess.PIPE if stdout is None else stdout,
+            )
+        except commands.CommandError as error:
+            msg = f"{script} got no answer from {vm!r} in {timeout_seconds:.0f} s."
+            raise domain.MacError(msg) from error
+        if completed.returncode != 0:
+            msg = f"{script} failed in {vm!r}: {commands.failure_text(completed)}"
+            raise domain.MacError(msg)
+        return completed
+
+
 class TartGuest:
     def __init__(self, tart: str, files: vm_files.VmFiles) -> None:
         self._tart = tart
         self._files = files
+        self._scripts = GuestScripts(tart)
 
     def has_desktop(self, vm: str) -> bool:
         try:
@@ -58,14 +90,14 @@ class TartGuest:
         return completed.returncode == 0
 
     def prepare_desktop(self, vm: str) -> None:
-        self._run_script(vm, "prepare_desktop.sh", timeout_seconds=_LONG_SECONDS)
+        self._scripts.run(vm, "prepare_desktop.sh", timeout_seconds=_LONG_SECONDS)
 
     def install(self, vm: str, app: pathlib.Path) -> None:
         source = app.resolve()
         archive = self._new_shared_file(vm, ".tar")
         try:
             self._pack(source, archive)
-            self._run_script(
+            self._scripts.run(
                 vm,
                 "install_app.sh",
                 source.name,
@@ -76,10 +108,10 @@ class TartGuest:
             archive.unlink(missing_ok=True)
 
     def grant_permissions(self, vm: str, app: str) -> None:
-        self._run_script(vm, "grant_permissions.sh", app)
+        self._scripts.run(vm, "grant_permissions.sh", app)
 
     def open_app(self, vm: str, start: domain.AppStart) -> domain.StartedApp:
-        completed = self._run_script(
+        completed = self._scripts.run(
             vm, "open_app.sh", start.app, _APP_LOG, *_open_arguments(start)
         )
         return domain.StartedApp(int(completed.stdout), _APP_LOG)
@@ -97,22 +129,22 @@ class TartGuest:
         )
 
     def press(self, vm: str, chord: keys.Chord) -> None:
-        self._run_script(vm, "press_keys.js", str(chord.key_code), *chord.modifiers)
+        self._scripts.run(vm, "press_keys.js", str(chord.key_code), *chord.modifiers)
 
     def copy_text(self, vm: str, text: str) -> None:
-        self._run_script(vm, "copy_text.sh", text)
+        self._scripts.run(vm, "copy_text.sh", text)
 
     def forget_pairing(self, vm: str, app: str) -> None:
-        self._run_script(vm, "forget_pairing.sh", app)
+        self._scripts.run(vm, "forget_pairing.sh", app)
 
     def set_up_sound(self, vm: str) -> None:
-        self._run_script(vm, "set_up_sound.py", timeout_seconds=_LONG_SECONDS)
+        self._scripts.run(vm, "set_up_sound.py", timeout_seconds=_LONG_SECONDS)
 
     def play_into_microphone(self, vm: str, file: pathlib.Path) -> None:
         shared = self._new_shared_file(vm, file.suffix)
         try:
             shutil.copyfile(file, shared)
-            self._run_script(
+            self._scripts.run(
                 vm,
                 "play_into_microphone.js",
                 str(vm_files.GUEST_INBOX / shared.name),
@@ -125,7 +157,7 @@ class TartGuest:
             shared.unlink(missing_ok=True)
 
     def click(self, vm: str, click: domain.Click) -> None:
-        self._run_script(
+        self._scripts.run(
             vm,
             "use_pointer.js",
             "click",
@@ -137,12 +169,12 @@ class TartGuest:
 
     def drag(self, vm: str, drag: domain.Drag) -> None:
         points = (drag.start.x, drag.start.y, drag.end.x, drag.end.y)
-        self._run_script(
+        self._scripts.run(
             vm, "use_pointer.js", "drag", *map(str, points), str(drag.seconds)
         )
 
     def read_screen(self, vm: str) -> domain.Screen:
-        completed = self._run_script(vm, "list_windows.js")
+        completed = self._scripts.run(vm, "list_windows.js")
         return _SCREEN.validate_json(completed.stdout)
 
     def _new_shared_file(self, vm: str, suffix: str) -> pathlib.Path:
@@ -173,7 +205,7 @@ class TartGuest:
         partial = output.with_name(f".{output.name}.{os.getpid()}.partial")
         try:
             with partial.open("wb") as file:
-                self._run_script(
+                self._scripts.run(
                     vm, script, *args, stdout=file, timeout_seconds=timeout_seconds
                 )
             partial.replace(output)
@@ -182,25 +214,3 @@ class TartGuest:
             raise domain.MacError(msg) from error
         finally:
             partial.unlink(missing_ok=True)
-
-    def _run_script(
-        self,
-        vm: str,
-        script: str,
-        *args: str,
-        stdout: IO[bytes] | None = None,
-        timeout_seconds: float = _QUICK_SECONDS,
-    ) -> subprocess.CompletedProcess[bytes]:
-        try:
-            completed = commands.run(
-                [self._tart, "exec", vm, *_interpret(script), *args],
-                timeout_seconds=timeout_seconds,
-                stdout=subprocess.PIPE if stdout is None else stdout,
-            )
-        except commands.CommandError as error:
-            msg = f"{script} got no answer from {vm!r} in {timeout_seconds:.0f} s."
-            raise domain.MacError(msg) from error
-        if completed.returncode != 0:
-            msg = f"{script} failed in {vm!r}: {commands.failure_text(completed)}"
-            raise domain.MacError(msg)
-        return completed

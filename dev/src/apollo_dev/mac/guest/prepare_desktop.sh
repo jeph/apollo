@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the VM. Keeps everything but the app under test off the screen.
 set -euo pipefail
+[[ $(sysctl -n kern.hv_vmm_present) == 1 ]] || { echo "This only runs inside a VM." >&2 && exit 1; }
 
 agent=$(realpath "$(ps -o comm= -p "$(pgrep -ox tart-guest-agent)")")
 

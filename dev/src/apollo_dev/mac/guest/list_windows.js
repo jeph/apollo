@@ -2,7 +2,15 @@
 ObjC.import('AppKit');
 ObjC.import('CoreGraphics');
 
+function requireVm() {
+  const app = Application.currentApplication();
+  app.includeStandardAdditions = true;
+  if (app.doShellScript('sysctl -n kern.hv_vmm_present') === '1') return;
+  throw new Error('This only runs inside a VM.');
+}
+
 function run() {
+  requireVm();
   const which =
     $.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements;
   const list = $.CGWindowListCopyWindowInfo(which, $.kCGNullWindowID);

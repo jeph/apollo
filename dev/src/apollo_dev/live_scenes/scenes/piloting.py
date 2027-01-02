@@ -629,4 +629,5 @@ CHAPTER = domain.Chapter(
         _lost_by_openai,
         _offline,
     ),
+    not_on_mac="Pilot's scenes for the Mac come with its own tasks.",
 )

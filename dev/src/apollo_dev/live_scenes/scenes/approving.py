@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from apollo_dev.live_scenes import domain, lines
 
 if TYPE_CHECKING:
-    from apollo_dev.live_scenes import stage
+    from apollo_dev.live_scenes import shared_stage
 
 _REQUEST = "Clean up the temporary folder."
 _ANSWER = "The temporary folder is clean again, and nothing else was touched."
@@ -13,12 +13,12 @@ _ALLOW = "Allow Once"
 _DENY = "Deny"
 
 
-@domain.scene(
+@domain.shared_scene(
     "approve-by-tap",
     "The buttons are on the screen while the call goes on",
     "Hermes waits for the tap, and then its result is told",
 )
-def _by_tapping(play: stage.Stage) -> None:
+def _by_tapping(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(_REQUEST))
     play.script_hermes(*lines.deletes("apollo-t20"), lines.answers(_ANSWER))
     play.start_live()
@@ -33,8 +33,10 @@ def _by_tapping(play: stage.Stage) -> None:
     play.shoot("told")
 
 
-@domain.scene("approve-by-voice", "Saying yes approves nothing, and the buttons stay")
-def _by_saying_yes(play: stage.Stage) -> None:
+@domain.shared_scene(
+    "approve-by-voice", "Saying yes approves nothing, and the buttons stay"
+)
+def _by_saying_yes(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(_REQUEST), *lines.asks("Yes, go ahead."))
     play.script_hermes(*lines.deletes("apollo-t20"), lines.answers(_ANSWER))
     play.start_live()
@@ -50,10 +52,10 @@ def _by_saying_yes(play: stage.Stage) -> None:
     play.must_not_see(_ALLOW)
 
 
-@domain.scene(
+@domain.shared_scene(
     "approve-twice", "Two approvals after each other each get their own buttons"
 )
-def _twice(play: stage.Stage) -> None:
+def _twice(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(_REQUEST))
     play.script_hermes(
         *lines.deletes("apollo-t20-first"),

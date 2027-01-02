@@ -5,6 +5,8 @@ ObjC.import('CoreGraphics');
 ObjC.bindFunction('CGPreflightPostEventAccess', ['bool', []]);
 
 const PAUSE_SECONDS = 0.05;
+// macOS drops an event, such as the release, if this process ends right after it.
+const LAST_PAUSE_SECONDS = 0.25;
 const STEP_SECONDS = 1 / 60;
 const BUTTONS = {
   left: { number: 0, down: 1, up: 2 },
@@ -75,7 +77,16 @@ function drag([fromX, fromY, toX, toY, seconds]) {
   post(BUTTONS.left.up, to, 0, { [CLICK_COUNT_FIELD]: 1 });
 }
 
+function requireVm() {
+  const app = Application.currentApplication();
+  app.includeStandardAdditions = true;
+  if (app.doShellScript('sysctl -n kern.hv_vmm_present') === '1') return;
+  throw new Error('This only runs inside a VM.');
+}
+
 function run([action, ...options]) {
+  requireVm();
   if (!$.CGPreflightPostEventAccess()) throw new Error('macOS does not allow input from here');
   ({ click, drag })[action](options);
+  delay(LAST_PAUSE_SECONDS);
 }

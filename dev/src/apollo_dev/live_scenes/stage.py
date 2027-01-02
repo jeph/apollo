@@ -2,29 +2,23 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import re
 import shlex
 from typing import TYPE_CHECKING
 
 from apollo_dev.device import adb_adapter
 from apollo_dev.device import domain as device_domain
-from apollo_dev.live_scenes import app_preferences, call_log, domain
-from apollo_dev.voice import domain as voice_domain
+from apollo_dev.live_scenes import app_preferences, domain, shared_stage
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from apollo_dev.live_scenes import practice_page
-    from apollo_dev.llm import domain as llm_domain
     from apollo_dev.skydive import domain as skydive_domain
 
 APP = adb_adapter.APP_PACKAGE
-BUBBLE = "Apollo Live"
 CALLER = "5551234"
 PIN = "1234"
-WAIT_SECONDS = 60.0
-BRIEF_SECONDS = 1.0
 _GOING_DOWN_SECONDS = 10.0
 _BOOT_SECONDS = 600.0
 
@@ -36,7 +30,6 @@ _KEY_SLEEP = 223
 _KEY_HOME = 3
 _KEY_ANSWER = 5
 _KEY_ENTER = 66
-_CHAT_TITLE = "Fake LLM"
 _LEFT_BUTTON = 1
 _NO_BUTTON = 0
 _DRAG_STEPS = 12
@@ -48,34 +41,23 @@ _CONTROL_SECONDS = 180.0
 
 
 @dataclasses.dataclass(frozen=True)
-class Ports:
+class Ports(shared_stage.Ports):
     driver: domain.SceneDriver
-    voice: voice_domain.FakeVoiceClient
     skydive: skydive_domain.FakeSkydiveClient
     page: practice_page.PracticePage
-    llm: llm_domain.FakeLlmClient
-    hermes: domain.Hermes
-    clock: device_domain.Clock
 
 
-class Stage:
-    """Everything a scene can do to the device, the fake voice and Hermes, and see."""
+class Stage(shared_stage.SharedStage):
+    """Everything a scene can do to an Android device, and see there."""
 
     def __init__(
         self, serial: str, ports: Ports, name: str, folder: pathlib.Path
     ) -> None:
+        super().__init__(ports, name, folder)
         self._serial = serial
         self._driver = ports.driver
-        self._voice = ports.voice
         self.skydive = ports.skydive
         self.page = ports.page
-        self._llm = ports.llm
-        self._hermes = ports.hermes
-        self._clock = ports.clock
-        self._name = name
-        self._folder = folder
-        self._old_news: frozenset[str] = frozenset()
-        self.pictures: list[str] = []
 
     def tidy_up(self) -> None:
         """Undo what would outlast a scene: a phone call, no network, a PIN, a call."""
@@ -140,9 +122,6 @@ class Stage:
     def shell(self, command: str) -> str:
         return self._driver.shell(self._serial, command)
 
-    def pause(self, seconds: float) -> None:
-        self._clock.sleep(seconds)
-
     def set_preference(self, name: str, *, value: app_preferences.Value) -> None:
         self._run_as_app(app_preferences.assistant_command(name, value=value))
 
@@ -187,10 +166,6 @@ class Stage:
         self.tap("Save")
         self.see(name)
 
-    def open_newest_chat(self) -> None:
-        self.open_apollo()
-        self._tap_newest_chat()
-
     def kill_apollo(self) -> None:
         self.shell(f"am force-stop {APP}")
 
@@ -204,7 +179,7 @@ class Stage:
     def go_home(self) -> None:
         """Leave the app in front, and wait until that can't close a new card."""
         self._press(_KEY_HOME)
-        self.pause(2 * BRIEF_SECONDS)
+        self.pause(2 * shared_stage.BRIEF_SECONDS)
 
     def turn_screen_off(self) -> None:
         self._press(_KEY_SLEEP)
@@ -222,7 +197,7 @@ class Stage:
     def lock(self) -> None:
         self.shell(f"locksettings set-pin {PIN}")
         self._press(_KEY_SLEEP)
-        self.pause(2 * BRIEF_SECONDS)
+        self.pause(2 * shared_stage.BRIEF_SECONDS)
         self._press(_KEY_WAKE)
 
     def unlock(self) -> None:
@@ -264,62 +239,29 @@ class Stage:
 
     def receive_phone_call(self) -> None:
         self._driver.console(self._serial, f"gsm call {CALLER}")
-        self.pause(4 * BRIEF_SECONDS)
+        self.pause(4 * shared_stage.BRIEF_SECONDS)
         self._press(_KEY_ANSWER)
 
     def end_phone_call(self) -> None:
         self._driver.console(self._serial, f"gsm cancel {CALLER}")
 
-    def open_card(self) -> None:
+    def call_assistant(self) -> None:
         self.hold_power()
-        self.see("Talk live")
 
-    def open_newest_chat_in_card(self) -> None:
-        self.open_card()
-        self.tap("All chats")
-        self._tap_newest_chat()
-
-    def tap_beside(self, landmark: str, label: str) -> None:
-        """Tap the button with this label that is level with another text."""
-        level = self.see(landmark).center.y
-        buttons = self._see_all(label)
-        self.touch(min(buttons, key=lambda it: abs(it.center.y - level)).center)
-
-    def tap(self, label: str) -> None:
-        self.touch(self.see(label).center)
-
-    def start_live(self) -> None:
-        self.open_card()
-        self.tap("Talk live")
-        self.see_bubble("listening")
-
-    def end_call(self) -> None:
-        self._voice.reset()
-        self.see_no_bubble()
+    def allow_microphone_when_asked(self, picture: str) -> None:
+        self.see("While using the app")
+        self.shoot(picture)
+        self.tap("While using the app")
 
     def type_in_card(self, text: str) -> None:
         self.tap("Ask ")
         self.shell(f"input text {shlex.quote(text)}")
         self.tap("Send message")
 
-    def tap_bubble(self) -> None:
-        self.touch(self.see(BUBBLE).center)
-
-    def tap_beside_bubble(self, label: str) -> None:
-        """Tap a button that a tap on the bubble brings up."""
-        self.tap_bubble()
-        self.tap(label)
-
-    def drag_bubble_to_the_x(self) -> None:
-        self.drag_to_the_x(self.see(BUBBLE))
-
     def drag_to_the_x(self, bubble: device_domain.Element) -> None:
         width, height = self.screen_size()
         x = device_domain.Point(width // 2, round(height * _X_HEIGHT))
         self._drag(bubble.center, x)
-
-    def drag_bubble(self, target: device_domain.Point) -> None:
-        self.drag_to(self.see(BUBBLE), target)
 
     def drag_to(
         self, bubble: device_domain.Element, target: device_domain.Point
@@ -347,57 +289,7 @@ class Stage:
         self._mouse(point, _LEFT_BUTTON)
         self._mouse(point, _NO_BUTTON)
 
-    def script_voice(self, *steps: Mapping[str, object], **more: object) -> None:
-        idle = {"do": "wait", "seconds": 600}
-        self._voice.queue_scripts(({"steps": [*steps, idle], **more},))
-
-    def refuse_calls(self, refused_as: str) -> None:
-        self._voice.queue_scripts(({"refuse": {"as": refused_as}},))
-
-    def use_up_voice(self, resets_at: int) -> None:
-        self._voice.set_allowance(voice_domain.Allowance(100, resets_at))
-
-    def cue(self) -> None:
-        self._voice.cue()
-
-    def script_hermes(self, *replies: llm_domain.ScriptedReply) -> None:
-        self._llm.queue_replies(replies)
-
     # What there is to see.
-
-    def see(self, label: str, seconds: float = WAIT_SECONDS) -> device_domain.Element:
-        return self._see_all(label, seconds)[0]
-
-    def sees(self, label: str) -> bool:
-        return bool(self._read(label))
-
-    def must_not_see(self, label: str) -> None:
-        self.check(f"no {label!r} on the screen", passed=not self.sees(label))
-
-    def see_bubble(self, *looks: str, seconds: float = WAIT_SECONDS) -> None:
-        def has_look() -> bool:
-            return any(
-                all(look in label for look in (BUBBLE, *looks))
-                for element in self._windows()
-                for label in element.labels
-            )
-
-        self.wait_until(f"the bubble as {', '.join(looks)}", has_look, seconds)
-
-    def see_no_bubble(self) -> None:
-        self.wait_until("that the Live bubble is gone", lambda: not self._read(BUBBLE))
-
-    def see_closed_bubble(self, name: str) -> device_domain.Element:
-        """Wait for the bubble without a call, whose name is a pattern."""
-        self.wait_until(
-            f"the bubble called {name!r}", lambda: bool(self._closed_bubble(name))
-        )
-        self.pause(BRIEF_SECONDS)
-        return self._closed_bubble(name)[0]
-
-    def see_no_closed_bubble(self, name: str) -> None:
-        self.pause(2 * BRIEF_SECONDS)
-        self.check(f"no bubble called {name!r}", passed=not self._closed_bubble(name))
 
     def see_android_control(self) -> None:
         """Wait for mobile control, which looking at the screen turns off briefly."""
@@ -410,60 +302,6 @@ class Stage:
             "that Apollo's microphone service has stopped",
             lambda: "LiveService" not in self.shell(f"dumpsys activity services {APP}"),
         )
-
-    def see_call(self, state: str) -> voice_domain.VoiceCall:
-        self.wait_until(f"a call that is {state}", lambda: self._call_is(state))
-        return self.call()
-
-    def call(self) -> voice_domain.VoiceCall:
-        return voice_domain.choose_call(self._voice.calls())
-
-    def voice_instructions(self) -> str:
-        return str(self.call().session.get("instructions"))
-
-    def calls(self) -> int:
-        return len(self._voice.calls())
-
-    def hear(self, words: str, seconds: float = WAIT_SECONDS) -> None:
-        self.wait_until(
-            f"that the voice says {words!r}",
-            lambda: any(words in text for text in call_log.told(self.call())),
-            seconds,
-        )
-
-    def heard(self, words: str) -> int:
-        return sum(text.count(words) for text in call_log.told(self.call()))
-
-    def given(self, words: str) -> tuple[str, ...]:
-        """Return the messages with these words that the app gave the voice to say."""
-        texts = call_log.given(self.call(), "speakable")
-        return tuple(text for text in texts if words in text)
-
-    def wait_for_note(self, words: str) -> None:
-        """Wait until the app has told the voice something it only has to know."""
-        self.wait_until(
-            f"that the voice learns {words!r}",
-            lambda: any(
-                words in text for text in call_log.given(self.call(), "commentary")
-            ),
-        )
-
-    def hermes_was_asked(self, *words: str) -> bool:
-        """Tell whether one request to the model has all these words."""
-        requests = [
-            "\n".join(message.content for message in request.messages)
-            for request in self._llm.recorded_requests()
-        ]
-        return any(all(part in request for part in words) for request in requests)
-
-    def wait_for_hermes_request(self, words: str) -> None:
-        self.wait_until(
-            f"that Hermes gets {words!r}", lambda: self.hermes_was_asked(words)
-        )
-
-    def new_unread_chats(self) -> int:
-        """Count chats that only now have news, as the bubble sees them."""
-        return len(self._news() - self._old_news)
 
     def wears(self, hat: str) -> bool:
         stored = self._run_as_app(f"cat {app_preferences.ASSISTANT_FILE}")
@@ -501,35 +339,12 @@ class Stage:
         ]
         return bars[0] if bars else None
 
-    def shoot(self, what: str) -> None:
-        self.take_picture(what)
-
-    def take_picture(self, what: str) -> pathlib.Path:
-        path = self._folder / f"{self._name}-{len(self.pictures) + 1}-{what}.png"
-        self._driver.screenshot(self._serial, path)
-        self.pictures.append(path.name)
-        return path
-
-    def check(self, what: str, *, passed: bool) -> None:
-        if not passed:
-            msg = f"Expected {what}."
-            raise domain.SceneFailedError(msg)
-
-    def wait_until(
-        self,
-        what: str,
-        condition: Callable[[], bool],
-        seconds: float = WAIT_SECONDS,
-    ) -> None:
-        deadline = self._clock.now() + seconds
-        while not condition():
-            if self._clock.now() >= deadline:
-                msg = f"Waited {seconds:.0f} s for {what}."
-                raise domain.SceneFailedError(msg)
-            self._clock.sleep(BRIEF_SECONDS / 4)
-
-    def describe_screen(self) -> str:
-        return device_domain.describe(self._windows())
+    def describe_page(self) -> list[str]:
+        lines = [str(report) for report in self.page.reports()]
+        for session in self.skydive.sessions():
+            lines.append(f"The Pilot session is {session.state} ({session.ended_by}).")
+            lines += map(str, (*session.commands, *session.tools))
+        return lines
 
     def _has_android_control(self) -> bool:
         state = self.shell("dumpsys accessibility")
@@ -544,9 +359,6 @@ class Stage:
         )
         self.go_home()
 
-    def _tap_newest_chat(self) -> None:
-        self.touch(min(self._see_all(_CHAT_TITLE), key=_height).center)
-
     def _wait_for_unlocked(self) -> None:
         self.wait_until(
             "that the device is unlocked",
@@ -557,26 +369,6 @@ class Stage:
 
     def _assistant_service(self) -> str:
         return self.shell("dumpsys voiceinteraction")
-
-    def _see_all(
-        self, label: str, seconds: float = WAIT_SECONDS
-    ) -> tuple[device_domain.Element, ...]:
-        """Wait until a label stands still, because cards slide in."""
-        reads: list[tuple[device_domain.Element, ...]] = [()]
-
-        def is_steady() -> bool:
-            reads.append(self._read(label))
-            return bool(reads[-1]) and reads[-1] == reads[-2]
-
-        self.wait_until(f"{label!r} on the screen", is_steady, seconds)
-        return reads[-1]
-
-    def _closed_bubble(self, name: str) -> tuple[device_domain.Element, ...]:
-        return tuple(
-            item
-            for item in self._windows()
-            if any(re.fullmatch(name, label) for label in item.labels)
-        )
 
     def _windows(self) -> tuple[device_domain.Element, ...]:
         reads: list[tuple[device_domain.Element, ...]] = []
@@ -591,11 +383,8 @@ class Stage:
         self.wait_until("a readable screen", is_readable)
         return reads[-1]
 
-    def _read(self, label: str) -> tuple[device_domain.Element, ...]:
-        return device_domain.find_by_label(self._windows(), label)
-
-    def _call_is(self, state: str) -> bool:
-        return bool(self._voice.calls()) and self.call().state == state
+    def _save_picture(self, path: pathlib.Path) -> None:
+        self._driver.screenshot(self._serial, path)
 
     def _news(self) -> frozenset[str]:
         stored = self._run_as_app(f"cat {app_preferences.ASSISTANT_FILE} || true")
@@ -622,8 +411,8 @@ class Stage:
                 ),
                 _LEFT_BUTTON,
             )
-            self._clock.sleep(BRIEF_SECONDS / 20)
-        self._clock.sleep(BRIEF_SECONDS / 2)
+            self._clock.sleep(shared_stage.BRIEF_SECONDS / 20)
+        self._clock.sleep(shared_stage.BRIEF_SECONDS / 2)
         self._mouse(end, _NO_BUTTON)
 
     def _mouse(self, point: device_domain.Point, buttons: int) -> None:
@@ -631,7 +420,3 @@ class Stage:
         self._driver.console(
             self._serial, f"event mouse {point.x} {point.y} 0 {buttons}"
         )
-
-
-def _height(element: device_domain.Element) -> int:
-    return element.center.y

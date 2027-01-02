@@ -3,7 +3,13 @@ from __future__ import annotations
 import time
 
 from apollo_dev.device import domain as device_domain
-from apollo_dev.live_scenes import app_preferences, domain, lines, stage
+from apollo_dev.live_scenes import (
+    app_preferences,
+    domain,
+    lines,
+    shared_stage,
+    stage,
+)
 
 _CHAT_BUBBLE = r"Fake LLM reply( #\d+)?"
 _SAME_HEIGHT_PIXELS = 10
@@ -16,6 +22,7 @@ _TWO_HOURS = 2 * 60 * 60
     "The top of the card has the Live button, and a tap closes the card",
     "The bubble listens, and nothing else is shown",
     "Android's notice says that Live is on",
+    not_on_mac="It looks at Android's notice. Most scenes start with this button.",
 )
 def _with_the_button(play: stage.Stage) -> None:
     play.open_card()
@@ -32,6 +39,7 @@ def _with_the_button(play: stage.Stage) -> None:
 @domain.scene(
     "start-in-place",
     "The bubble goes back to where it was before the card opened, and listens there",
+    not_on_mac="It drags to a place that only a phone's screen has.",
 )
 def _where_the_bubble_was(play: stage.Stage) -> None:
     play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
@@ -49,7 +57,7 @@ def _where_the_bubble_was(play: stage.Stage) -> None:
     play.shoot("before")
     play.start_live()
     play.pause(2)
-    after = play.see(stage.BUBBLE).center
+    after = play.see(shared_stage.BUBBLE).center
     play.shoot("listening")
     play.check(
         f"the bubble on the left at the height of {before}, not at {after}",
@@ -58,13 +66,13 @@ def _where_the_bubble_was(play: stage.Stage) -> None:
     )
 
 
-@domain.scene(
+@domain.shared_scene(
     "start-first-time",
     "The first tap explains where the voice goes, and Not now goes to "
     "the text field without a call",
     "Start Live asks for the microphone, and then the call starts",
 )
-def _for_the_first_time(play: stage.Stage) -> None:
+def _for_the_first_time(play: shared_stage.SharedStage) -> None:
     play.set_introduced(value=False)
     play.forbid_microphone()
     play.restart_apollo()
@@ -73,13 +81,11 @@ def _for_the_first_time(play: stage.Stage) -> None:
     play.see("Talk live with Apollo")
     play.shoot("introduction")
     play.tap("Not now")
-    play.see("Ask Apollo")
+    play.see(shared_stage.BESIDE_FIELD)
     play.check("no call after Not now", passed=play.calls() == 0)
     play.tap("Talk live")
     play.tap("Start Live")
-    play.see("While using the app")
-    play.shoot("permission")
-    play.tap("While using the app")
+    play.allow_microphone_when_asked("permission")
     play.see_bubble("listening")
     play.shoot("listening")
 
@@ -89,6 +95,7 @@ def _for_the_first_time(play: stage.Stage) -> None:
     "The card, the first-call text and the bubble use the agent's new name",
     "The voice is told that this is its name",
     "The lock screen asks to unlock with that name",
+    not_on_mac="It uses Android's keyboard and looks at the lock screen.",
 )
 def _with_a_renamed_agent(play: stage.Stage) -> None:
     play.set_introduced(value=False)
@@ -115,20 +122,20 @@ def _with_a_renamed_agent(play: stage.Stage) -> None:
     play.shoot("locked")
 
 
-@domain.scene(
+@domain.shared_scene(
     "start-power-button",
     "With Open in Live, holding the power button starts a call without the card",
     "Holding it again ends the call and opens the card",
 )
-def _with_the_power_button(play: stage.Stage) -> None:
+def _with_the_power_button(play: shared_stage.SharedStage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
     play.restart_apollo()
-    play.hold_power()
+    play.call_assistant()
     play.see_bubble("listening")
     play.shoot("listening")
-    play.must_not_see("Ask Apollo")
-    play.hold_power()
-    play.see("Ask Apollo")
+    play.must_not_see(shared_stage.BESIDE_FIELD)
+    play.call_assistant()
+    play.see(shared_stage.BESIDE_FIELD)
     play.see_no_bubble()
     play.shoot("card-instead")
     play.see_call("ended")
@@ -138,6 +145,7 @@ def _with_the_power_button(play: stage.Stage) -> None:
     "start-in-apollo",
     "With Open in Live, holding the power button in Apollo starts one there",
     "Where the bubble first appears, it leaves the text field free",
+    not_on_mac="A computer's window leaves room beside the bubble.",
 )
 def _inside_apollo(play: stage.Stage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
@@ -147,7 +155,10 @@ def _inside_apollo(play: stage.Stage) -> None:
     play.hold_power()
     play.see_bubble("listening")
     play.shoot("listening")
-    bubble, field = play.see(stage.BUBBLE).center, play.see("Ask anything").center
+    bubble, field = (
+        play.see(shared_stage.BUBBLE).center,
+        play.see("Ask anything").center,
+    )
     play.check(
         f"the bubble at {bubble} above the text field at {field}",
         passed=bubble.y < field.y - 100,
@@ -155,7 +166,9 @@ def _inside_apollo(play: stage.Stage) -> None:
 
 
 @domain.scene(
-    "start-locked", "A locked device asks to unlock, and no call starts before that"
+    "start-locked",
+    "A locked device asks to unlock, and no call starts before that",
+    not_on_mac="A Mac's shortcut does nothing while it is locked.",
 )
 def _on_a_locked_device(play: stage.Stage) -> None:
     play.set_preference(app_preferences.OPENS_IN_LIVE, value=True)
@@ -166,13 +179,14 @@ def _on_a_locked_device(play: stage.Stage) -> None:
     play.pause(8)
     play.shoot("locked")
     play.check("no call on a locked device", passed=play.calls() == 0)
-    play.must_not_see(stage.BUBBLE)
+    play.must_not_see(shared_stage.BUBBLE)
 
 
 @domain.scene(
     "lock-during-call",
     "The call goes on while the device is locked, and the result is told",
     "The bubble is back after unlocking",
+    not_on_mac="It unlocks with Android's PIN.",
 )
 def _while_locking_during_a_call(play: stage.Stage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
@@ -193,6 +207,7 @@ def _while_locking_during_a_call(play: stage.Stage) -> None:
     "start-no-bubble",
     "The card says that Live needs its bubble, and no call starts",
     "Allow opens Android's setting",
+    not_on_mac="Only Android asks whether an app may show a bubble.",
 )
 def _without_a_bubble(play: stage.Stage) -> None:
     play.allow_bubble(is_allowed=False)
@@ -210,6 +225,7 @@ def _without_a_bubble(play: stage.Stage) -> None:
     "start-no-microphone",
     "After refusing, the card says that Live needs the microphone",
     "After refusing twice, it leads to Android's settings",
+    not_on_mac="macOS asks once, not twice. mac-no-microphone plays it.",
 )
 def _without_a_microphone(play: stage.Stage) -> None:
     play.forbid_microphone()
@@ -227,29 +243,29 @@ def _without_a_microphone(play: stage.Stage) -> None:
     play.check("no call", passed=play.calls() == 0)
 
 
-@domain.scene(
+@domain.shared_scene(
     "start-used-up",
     "The card says that the voice is used up and when it is back",
     "Typing still works, and the microphone is free",
 )
-def _with_the_voice_used_up(play: stage.Stage) -> None:
+def _with_the_voice_used_up(play: shared_stage.SharedStage) -> None:
     play.use_up_voice(int(time.time()) + _TWO_HOURS)
     play.open_card()
     play.tap("Talk live")
     play.see("Your ChatGPT voice is used up")
     play.see("It\u2019s back")
     play.shoot("notice")
-    play.see("Ask Apollo")
+    play.see(shared_stage.BESIDE_FIELD)
     play.see_no_bubble()
     play.see_microphone_free()
 
 
-@domain.scene(
+@domain.shared_scene(
     "start-not-signed-in",
     "The card says how to sign Hermes in",
     "Try again starts a call once that is done",
 )
-def _without_a_sign_in(play: stage.Stage) -> None:
+def _without_a_sign_in(play: shared_stage.SharedStage) -> None:
     play.refuse_calls("not_signed_in")
     play.open_card()
     play.tap("Talk live")
@@ -261,12 +277,12 @@ def _without_a_sign_in(play: stage.Stage) -> None:
     play.shoot("listening")
 
 
-@domain.scene(
+@domain.shared_scene(
     "start-offline",
     "The card says that Live needs a connection",
     "Try again starts a call once the device is back online",
 )
-def _offline(play: stage.Stage) -> None:
+def _offline(play: shared_stage.SharedStage) -> None:
     play.set_offline(is_offline=True)
     play.open_card()
     play.tap("Talk live")
@@ -279,11 +295,11 @@ def _offline(play: stage.Stage) -> None:
     play.shoot("listening")
 
 
-@domain.scene(
+@domain.shared_scene(
     "start-given-up",
     "Stopping a call that is still starting means that none ever starts",
 )
-def _then_giving_up(play: stage.Stage) -> None:
+def _then_giving_up(play: shared_stage.SharedStage) -> None:
     play.script_voice(answers_after=_SLOW_ANSWER_SECONDS)
     play.open_card()
     play.tap("Talk live")

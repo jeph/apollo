@@ -13,11 +13,20 @@ def scene_list(chapters: Sequence[domain.Chapter]) -> str:
     for chapter in chapters:
         lines.append(chapter.title)
         for scene in chapter.scenes:
-            lines.append(f"  {scene.name}")
+            lines.append(f"  {scene.name}{_where(scene)}")
             lines += [f"    - {expected}" for expected in scene.expects]
             if isinstance(scene, domain.OpenScene):
                 lines.append(f"    Not scripted. {scene.reason}")
+            elif isinstance(scene, domain.AndroidScene):
+                reason = scene.not_on_mac or chapter.not_on_mac
+                lines.append(f"    Not on the Mac. {reason}")
     return "\n".join(lines)
+
+
+def _where(scene: domain.AnyScene) -> str:
+    if isinstance(scene, domain.SharedScene):
+        return " (also on the Mac)"
+    return " (only on the Mac)" if isinstance(scene, domain.MacScene) else ""
 
 
 def table(
@@ -50,7 +59,7 @@ def _summary(results: Mapping[str, domain.Result]) -> str:
     )
 
 
-def _row(scene: domain.Scene | domain.OpenScene, result: domain.Result) -> str:
+def _row(scene: domain.AnyScene, result: domain.Result) -> str:
     outcome = f"{result.outcome}: {result.reason}" if result.reason else result.outcome
     if result.outcome != "not scripted":
         outcome += f" ({result.seconds:.0f} s, load {result.load:.0f})"

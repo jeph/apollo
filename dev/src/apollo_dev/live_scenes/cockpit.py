@@ -4,7 +4,7 @@ import itertools
 from typing import TYPE_CHECKING
 
 from apollo_dev.device import domain as device_domain
-from apollo_dev.live_scenes import domain, orders, stage
+from apollo_dev.live_scenes import domain, orders, shared_stage, stage
 from apollo_dev.skydive import domain as skydive_domain
 
 if TYPE_CHECKING:
@@ -60,9 +60,9 @@ class Cockpit:
 
         def is_felt() -> bool:
             # Chrome opens the page before it has its place and gets touches.
-            play.pause(2 * stage.BRIEF_SECONDS)
+            play.pause(2 * shared_stage.BRIEF_SECONDS)
             play.touch(touched)
-            play.pause(stage.BRIEF_SECONDS)
+            play.pause(shared_stage.BRIEF_SECONDS)
             return bool(self.reports("down"))
 
         play.wait_until("that the page feels a touch", is_felt)
@@ -199,7 +199,7 @@ class Cockpit:
 
     def see_clicks(self, *names: str) -> None:
         """Expect these clicks on the page since Pilot started, and no others."""
-        self._play.pause(stage.BRIEF_SECONDS)
+        self._play.pause(shared_stage.BRIEF_SECONDS)
         clicks = [str(report["on"]) for report in self.reports("click")]
         self._play.check(
             f"clicks on {list(names)}, not {clicks}", passed=clicks == list(names)
@@ -216,7 +216,7 @@ class Cockpit:
 
     def see_card(self) -> None:
         self._play.wait_until("the card that asks", lambda: self.card() is not None)
-        self._play.pause(stage.BRIEF_SECONDS)
+        self._play.pause(shared_stage.BRIEF_SECONDS)
 
     def see_no_card(self) -> None:
         self._play.wait_until(

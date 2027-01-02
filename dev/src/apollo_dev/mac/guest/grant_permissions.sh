@@ -3,6 +3,7 @@
 # input and watch input, without a question. An app that may post input also counts as
 # trusted for Accessibility, although the sandbox still keeps it from using that.
 set -euo pipefail
+[[ $(sysctl -n kern.hv_vmm_present) == 1 ]] || { echo "This only runs inside a VM." >&2 && exit 1; }
 
 id=$(plutil -extract CFBundleIdentifier raw "/Applications/$1/Contents/Info.plist")
 

@@ -6,7 +6,7 @@ from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import domain, lines
 
 if TYPE_CHECKING:
-    from apollo_dev.live_scenes import stage
+    from apollo_dev.live_scenes import shared_stage, stage
 
 _GREETING = "Hello there, how are you?"
 _REPLY = "Doing well. What can I do for you?"
@@ -26,19 +26,19 @@ _QUIET_SECONDS = 100
 _ENDED = "Live hung up after 2 quiet minutes"
 
 
-def _open_chat(play: stage.Stage) -> None:
+def _open_chat(play: shared_stage.SharedStage) -> None:
     play.tap_beside_bubble("Chat")
     play.see(_CHAT_OFF)
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-in-live",
     "Chat is the button closest to the bubble and opens the card",
     "What both say appears there as they say it",
     "A tap on the bubble folds the card and opens it again, and the call goes on",
     "Chat off brings the buttons beside the bubble back",
 )
-def _in_live(play: stage.Stage) -> None:
+def _in_live(play: shared_stage.SharedStage) -> None:
     play.script_voice(
         lines.CUE, lines.user_says(_GREETING), lines.voice_says(_REPLY), lines.CUE
     )
@@ -67,13 +67,13 @@ def _in_live(play: stage.Stage) -> None:
     play.see_call("active")
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-typed-while-muted",
     "A typed message starts the chat of the call and reaches Hermes",
     "The voice knows it, and reads the answer to a muted user",
     "The bubble keeps its color",
 )
-def _typed_while_muted(play: stage.Stage) -> None:
+def _typed_while_muted(play: shared_stage.SharedStage) -> None:
     play.script_hermes(lines.works(8), lines.answers(_ANSWER))
     play.start_live()
     _open_chat(play)
@@ -90,12 +90,12 @@ def _typed_while_muted(play: stage.Stage) -> None:
     play.check("that the user is still muted", passed=play.sees("Unmute"))
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-typed-and-spoken",
     "A typed message adds to what Hermes is doing",
     "One answer covers both and is read once",
 )
-def _typed_and_spoken(play: stage.Stage) -> None:
+def _typed_and_spoken(play: shared_stage.SharedStage) -> None:
     play.script_voice(*lines.asks(lines.PARCEL_REQUEST))
     play.script_hermes(lines.works(25), lines.answers(lines.PARCEL_ANSWER))
     play.start_live()
@@ -113,12 +113,12 @@ def _typed_and_spoken(play: stage.Stage) -> None:
     play.shoot("answered")
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-long-texts",
     "Long texts, emoji and other scripts fit the card, spoken and typed",
     "The newest text is in view",
 )
-def _long_texts(play: stage.Stage) -> None:
+def _long_texts(play: shared_stage.SharedStage) -> None:
     play.script_voice(
         lines.CUE,
         lines.user_says(_LONG_QUESTION),
@@ -137,7 +137,9 @@ def _long_texts(play: stage.Stage) -> None:
 
 
 @domain.scene(
-    "chat-left-side", "The bubble stays at the left when it was there, with its buttons"
+    "chat-left-side",
+    "The bubble stays at the left when it was there, with its buttons",
+    not_on_mac="It drags to a place that only a phone's screen has.",
 )
 def _at_the_left(play: stage.Stage) -> None:
     play.start_live()
@@ -150,11 +152,11 @@ def _at_the_left(play: stage.Stage) -> None:
     play.shoot("card")
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-hang-up",
     "Hang up in the card ends the call, and the card goes on without it",
 )
-def _hanging_up(play: stage.Stage) -> None:
+def _hanging_up(play: shared_stage.SharedStage) -> None:
     play.start_live()
     _open_chat(play)
     play.tap("Hang up")
@@ -163,26 +165,26 @@ def _hanging_up(play: stage.Stage) -> None:
     play.shoot("over")
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-power-button", "Holding the power button ends the call and keeps the card"
 )
-def _with_the_power_button(play: stage.Stage) -> None:
+def _with_the_power_button(play: shared_stage.SharedStage) -> None:
     play.start_live()
     _open_chat(play)
     play.type_in_card(_TYPED)
-    play.hold_power()
+    play.call_assistant()
     play.see("Talk live")
     play.see(_TYPED)
     play.see_microphone_free()
     play.shoot("over")
 
 
-@domain.scene(
+@domain.shared_scene(
     "chat-quiet",
     "Tapping in the card keeps a quiet call going",
     "After two quiet minutes, the card says that the call ended",
 )
-def _when_quiet(play: stage.Stage) -> None:
+def _when_quiet(play: shared_stage.SharedStage) -> None:
     play.start_live()
     _open_chat(play)
     play.pause(_QUIET_SECONDS)

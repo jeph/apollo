@@ -84,5 +84,7 @@ def _stopping(play: stage.Stage) -> None:
 
 
 CHAPTER = domain.Chapter(
-    "Mobile control during a call", (_to_the_end, _pausing, _stopping)
+    "Mobile control during a call",
+    (_to_the_end, _pausing, _stopping),
+    not_on_mac="Hermes only controls Android devices.",
 )
