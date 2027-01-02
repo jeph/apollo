@@ -1,0 +1,149 @@
+import 'dart:async';
+
+import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/sheet_place.dart';
+import 'package:apollo/desktop/domain/app_window.dart';
+import 'package:apollo/desktop/domain/display.dart';
+import 'package:apollo/desktop/domain/floating_window.dart';
+import 'package:flutter/foundation.dart';
+
+/// The sheet slides out for 200 ms. Nothing may keep its window for long.
+const _longestSlide = Duration(seconds: 1);
+
+/// Opens and closes the window that has the assistant's sheet.
+final class DesktopSheet({
+  required final FloatingWindows _windows,
+  required final Displays _displays,
+}) {
+  this {
+    _displays.changes.listen(_follow);
+  }
+
+  final _events = StreamController<AssistantEvent>.broadcast(sync: true);
+  final _place = ValueNotifier<SheetPlace?>(null);
+  Future<FloatingWindow>? _window;
+  ClickableBox? _area;
+  Future<void> _closing = Future.value();
+  bool _hasOpened = false;
+  bool _isShown = false;
+  Completer<void>? _leaving;
+  int _holds = 0;
+
+  Stream<AssistantEvent> get events => _events.stream;
+
+  /// Where the window is, or was before it closed.
+  ValueListenable<SheetPlace?> get place => _place;
+
+  /// What the shortcut does.
+  Future<void> toggle() => _window == null ? open(resume: false) : close();
+
+  /// The sheet has slid out, so the window can go.
+  void left() {
+    if (_leaving case final leaving? when !leaving.isCompleted) {
+      leaving.complete();
+    }
+  }
+
+  /// Clicks beside [area] go to the app behind the sheet.
+  void showAt(ClickableBox area) {
+    if (area == _area) return;
+    _area = area;
+    unawaited(
+      _window
+          ?.then((window) => window.setClickable([area]))
+          .onError<FloatingWindowFailure>((_, _) {}),
+    );
+  }
+
+  Future<void> open({required bool resume}) async {
+    if (_window case final window?) return await (await window).takeFocus();
+    final opening = _window = _openWindow();
+    try {
+      final window = await opening;
+      if (_window != opening) return;
+      // Without a paired computer, this closes the sheet again at once.
+      _hasOpened = true;
+      _events.add(AssistantOpened(resume: resume));
+      if (_window != opening) return;
+      window.outsideClicks.listen((_) {
+        if (_holds == 0) unawaited(close());
+      });
+      _isShown = true;
+      await window.takeFocus();
+    } on Exception {
+      if (_window == opening) unawaited(close());
+      throw AssistantFailure.failed;
+    }
+  }
+
+  /// A window can't change its size, so it can't follow either.
+  void _follow(DisplayLayout layout) {
+    final place = _place.value;
+    if (_window == null || place == null) return;
+    final now = placeSheet(layout.find(place.center.display));
+    if (now != place) unawaited(close());
+  }
+
+  Future<FloatingWindow> _openWindow() async {
+    await _closing;
+    final pointer = await _displays.pointer();
+    final layout = await _displays.layout();
+    final place = placeSheet(layout.find(pointer.display));
+    _place.value = place;
+    return await _windows.open((
+      window: AppWindow.sheet,
+      width: place.width,
+      height: place.height,
+      center: place.center,
+      clickable: const [],
+      mayTakeFocus: true,
+      hiddenFromPictures: false,
+    ));
+  }
+
+  /// A click in a question of the system doesn't close the sheet.
+  Future<T> keepDuring<T>(Future<T> Function() question) async {
+    _holds++;
+    try {
+      return await question();
+    } finally {
+      _holds--;
+    }
+  }
+
+  Future<void> close() async {
+    final window = _window;
+    if (window == null) return;
+    final (hasOpened, isShown) = (_hasOpened, _isShown);
+    _window = null;
+    _area = null;
+    _hasOpened = false;
+    _isShown = false;
+    await (_closing = _closeWindow(window, tells: hasOpened, slides: isShown));
+  }
+
+  Future<void> _closeWindow(
+    Future<FloatingWindow> opening, {
+    required bool tells,
+    required bool slides,
+  }) async {
+    try {
+      final window = await opening;
+      final leaving = _leaving = Completer<void>();
+      if (tells) _events.add(const AssistantClosed());
+      if (slides) {
+        await leaving.future.timeout(_longestSlide, onTimeout: () {});
+      }
+      await window.hide();
+      await window.close();
+    } on Exception {
+      // It never opened, or it is gone already.
+    }
+  }
+
+  /// Closes the sheet and takes Pip away with it.
+  Future<void> dismiss() async {
+    await close();
+    _events.add(const AssistantDismissed());
+  }
+}

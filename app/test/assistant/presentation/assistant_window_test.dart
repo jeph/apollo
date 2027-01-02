@@ -1,0 +1,132 @@
+import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/assistant/domain/sheet_place.dart';
+import 'package:apollo/assistant/presentation/assistant_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/assistant/presentation/assistant_surface.dart';
+import 'package:apollo/assistant/presentation/assistant_window.dart';
+import 'package:apollo/desktop/domain/floating_window.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/appearance_fakes.dart';
+import '../../support/assistant_fakes.dart';
+import '../../support/chat_fakes.dart';
+import '../../support/chat_widget_helpers.dart';
+import '../../support/live_fakes.dart';
+
+const SheetPlace _place = (
+  width: 720,
+  height: 900,
+  center: (display: 'laptop', point: (x: 750, y: 550)),
+  insets: (side: 32, top: 32, bottom: 80),
+);
+
+void main() {
+  group('AssistantWindow', () {
+    late TestChatStack stack;
+    late FakeAssistantPlatform platform;
+    late AssistantController assistant;
+    late ClickableBox clickable;
+    late int timesLeft;
+
+    setUp(() async {
+      stack = await TestChatStack.open();
+      platform = FakeAssistantPlatform()..handsBubbleOver = false;
+      assistant = await buildTestAssistant(stack, platform);
+      timesLeft = 0;
+      addTearDown(() async {
+        assistant.dispose();
+        await pumpEventQueue();
+      });
+      await assistant.initialize();
+      await stack.service.connect(testGatewayTarget());
+      await pumpEventQueue();
+    });
+
+    Future<void> settle(WidgetTester tester) async {
+      await settleLiveStreams(tester, settleAnimations: false);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    Future<void> open(WidgetTester tester) async {
+      tester.view
+        ..physicalSize = const Size(720, 900)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        AssistantWindow(
+          controller: assistant,
+          surface: AssistantSurface(
+            assistant: assistant,
+            primary: stack.controller,
+          ),
+          appearance: AppearanceController(
+            repository: MemoryAppearanceRepository(),
+          ),
+          place: ValueNotifier(_place),
+          onMoved: (area) => clickable = area,
+          onLeft: () => timesLeft++,
+        ),
+      );
+      platform.emit(const AssistantOpened(resume: true));
+      await settle(tester);
+    }
+
+    testWidgets('should take clicks only where the sheet rests', (
+      tester,
+    ) async {
+      await open(tester);
+
+      expect(clickable.left, 40);
+      expect(clickable.width, 640);
+      expect(clickable.top + clickable.height, 812);
+      expect(clickable.top, greaterThan(32));
+    });
+
+    testWidgets('should take clicks everywhere while a dialog is open', (
+      tester,
+    ) async {
+      await open(tester);
+      final resting = clickable;
+      final context = tester.element(find.byType(AssistantSheet));
+      showDialog<void>(context: context, builder: (_) => const Text('Dialog'));
+      await settle(tester);
+
+      expect(
+        clickable,
+        const ClickableBox(left: 0, top: 0, width: 720, height: 900),
+      );
+
+      Navigator.of(context).pop();
+      await settle(tester);
+      expect(clickable, resting);
+    });
+
+    testWidgets('should close with Esc', (tester) async {
+      await open(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+
+      expect(platform.closes, 1);
+    });
+
+    testWidgets('should slide out before it says that it left', (tester) async {
+      await open(tester);
+      final resting = clickable;
+
+      platform.emit(const AssistantClosed());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(timesLeft, 0);
+      expect(clickable.top, greaterThan(resting.top));
+
+      await settle(tester);
+      expect(timesLeft, 1);
+    });
+  });
+}

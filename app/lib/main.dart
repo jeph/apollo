@@ -22,7 +22,9 @@ import 'package:apollo/assistant/domain/last_assistant_view.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
+import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_window.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/assistant_parts.dart';
 import 'package:apollo/chat/data/drift_chat_local_store.dart';
@@ -55,6 +57,7 @@ import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/presentation/copy_logs_button.dart';
 import 'package:apollo/desktop/data/app_window_views.dart';
 import 'package:apollo/desktop/data/shared_preferences_shortcut.dart';
+import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/presentation/app_windows.dart';
 import 'package:apollo/desktop/presentation/assistant_entrances.dart';
 import 'package:apollo/desktop/presentation/desktop_assistant_section.dart';
@@ -332,6 +335,7 @@ Future<void> main() async {
     playback = native;
   }
   AssistantController? assistantController;
+  final windowContent = <AppWindow, WidgetBuilder>{};
   Future<Uint8List?> takeScreenshot() async {
     final assistant = assistantController;
     return assistant != null && assistant.isOpen
@@ -461,6 +465,22 @@ Future<void> main() async {
         agentName: () => agent.name,
       ),
     );
+    if (parts.desktop?.sheet case final sheet?) {
+      final controller = assistantController;
+      final surface = AssistantSurface(
+        assistant: controller,
+        primary: chatController,
+      );
+      controller.addListener(surface.report);
+      windowContent[AppWindow.sheet] = (_) => AssistantWindow(
+        controller: controller,
+        surface: surface,
+        appearance: appearanceController,
+        place: sheet.place,
+        onMoved: sheet.showAt,
+        onLeft: sheet.left,
+      );
+    }
     await assistantController.initialize();
     DesktopAssistantPorts? desktopAssistant;
     if (parts.desktop case final desktop?) {
@@ -475,7 +495,7 @@ Future<void> main() async {
             await SharedPreferencesShortcut(preferences).load() ??
             desktop.usualShortcut,
         openAssistant: assistantController.openSheet,
-        toggleAssistant: assistantController.openSheet,
+        toggleAssistant: desktop.sheet.toggle,
         openApp: openWindow,
         quit: () =>
             ServicesBinding.instance.exitApplication(AppExitType.cancelable),
@@ -612,7 +632,7 @@ Future<void> main() async {
                   : AppWindows(
                       open: windows.open,
                       states: windows.states,
-                      content: const {},
+                      content: windowContent,
                       child: app,
                     ),
             ),

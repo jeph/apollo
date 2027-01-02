@@ -1,16 +1,19 @@
 import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/data/fake_audio_recorder.dart';
+import '../../support/desktop_fakes.dart';
 
 void main() {
   group('DesktopAssistant', () {
     late FakeRecorderSystem system;
     late List<Uri> opened;
     late bool opens;
+    late FakeFloatingWindows windows;
     late DesktopAssistant assistant;
 
     setUp(() {
@@ -19,6 +22,10 @@ void main() {
       opens = true;
       assistant = DesktopAssistant(
         macSystem,
+        sheet: DesktopSheet(
+          windows: windows = FakeFloatingWindows(),
+          displays: FakeDisplays(),
+        ),
         microphone: DesktopMicrophone(system.createRecorder),
         microphoneSettings: macMicrophoneSettings,
         openApp: () async {},
@@ -59,6 +66,17 @@ void main() {
       await assistant.openMicrophoneSettings();
 
       expect(opened, [macMicrophoneSettings]);
+    });
+
+    test('should close the sheet once a link has opened', () async {
+      await assistant.openSheet();
+      opens = false;
+      expect(await assistant.openLink(Uri.https('example.com')), isFalse);
+      expect(windows.opened.single.isClosed, isFalse);
+
+      opens = true;
+      expect(await assistant.openLink(Uri.https('example.com')), isTrue);
+      expect(windows.opened.single.isClosed, isTrue);
     });
 
     test('should tell that the settings did not open', () async {

@@ -58,6 +58,10 @@ abstract interface class FloatingWindow() {
   /// after a click in another app.
   Stream<bool> get focusChanges;
 
+  /// The user clicked another app or Apollo's own window. Only for a window
+  /// that may take the focus, and not for a click in another floating window.
+  Stream<void> get outsideClicks;
+
   /// Cheap enough for every frame. The window stays where it is when the
   /// display is gone, because [Displays.changes] is about to say so.
   void moveTo(DisplayPlace center);

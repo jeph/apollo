@@ -32,16 +32,23 @@ final class MacFloatingWindows(final MethodChannel _channel)
     _open.remove(window._window);
     await _invoke(window._window, 'close');
     await window._focus.close();
+    await window._outsideClicks.close();
   }
 
   Future<void> _receive(MethodCall call) async {
-    if ((call.method, call.arguments) case (
-      'focus',
-      {'window': final String name, 'focused': final bool focused},
-    )) {
-      _open[AppWindow.values.asNameMap()[name]]?._focus.add(focused);
+    switch ((call.method, call.arguments)) {
+      case (
+        'focus',
+        {'window': final String name, 'focused': final bool focused},
+      ):
+        _named(name)?._focus.add(focused);
+      case ('outsideClick', {'window': final String name}):
+        _named(name)?._outsideClicks.add(null);
     }
   }
+
+  _MacFloatingWindow? _named(String name) =>
+      _open[AppWindow.values.asNameMap()[name]];
 
   Future<void> _invoke(
     AppWindow window,
@@ -66,8 +73,13 @@ final class _MacFloatingWindow(
 ) implements FloatingWindow {
   final _focus = StreamController<bool>.broadcast(sync: true);
 
+  final _outsideClicks = StreamController<void>.broadcast(sync: true);
+
   @override
   Stream<bool> get focusChanges => _focus.stream;
+
+  @override
+  Stream<void> get outsideClicks => _outsideClicks.stream;
 
   @override
   void moveTo(DisplayPlace center) => unawaited(

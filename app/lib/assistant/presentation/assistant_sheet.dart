@@ -7,6 +7,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/call_side.dart';
+import 'package:apollo/assistant/domain/sheet_place.dart';
 import 'package:apollo/assistant/presentation/assistant_all_chats.dart';
 import 'package:apollo/assistant/presentation/assistant_call_button.dart';
 import 'package:apollo/assistant/presentation/assistant_card_content.dart';
@@ -25,12 +26,21 @@ import 'package:apollo/chat/presentation/conversation_preview.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/smooth_height.dart';
 import 'package:apollo/live/domain/call_kind.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const AssistantSheet({
   required final AssistantController controller,
   required final VoidCallback onOpenApp,
+
+  /// Where the sheet is in its view, whenever that changes.
+  final ValueChanged<Rect>? onMoved,
+
+  /// Slides the sheet out when it becomes true, and then calls [onLeft]. For a
+  /// platform that doesn't do that itself.
+  final bool isLeaving = false,
+  final VoidCallback? onLeft,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -40,7 +50,6 @@ class const AssistantSheet({
 class _AssistantSheetState()
     extends State<AssistantSheet>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  static const _margin = 8.0;
   static const _rowGap = 5.0;
   static const _closingVelocity = 700.0;
   static const _closingPosition = 0.6;
@@ -73,6 +82,7 @@ class _AssistantSheetState()
   bool _typesWithoutLive = false;
   bool _reportsFlight = false;
   OrbPlace? _heldBubble;
+  Rect? _area;
   bool _hasGivenBack = false;
 
   AssistantController get _controller => widget.controller;
@@ -88,6 +98,18 @@ class _AssistantSheetState()
       ..addPostFrameCallback(_reportPlaces);
     _controller.addListener(_followController);
     unawaited(_enter());
+  }
+
+  @override
+  void didUpdateWidget(AssistantSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isLeaving && !oldWidget.isLeaving) unawaited(_leave());
+  }
+
+  Future<void> _leave() async {
+    _stopWaiting();
+    await _slideTo(0);
+    widget.onLeft?.call();
   }
 
   @override
@@ -109,6 +131,9 @@ class _AssistantSheetState()
 
   double get _keyboard => View.of(context).viewInsets.bottom;
 
+  /// Whether the on-screen keyboard is about to come with the focus.
+  bool get _bringsKeyboard => !isDesktop && _keyboard == 0;
+
   Future<void> _enter() async {
     final entrance = await _controller.enter();
     if (!mounted) return;
@@ -126,7 +151,7 @@ class _AssistantSheetState()
     _typesWithoutLive = _isNewChat && (_controller.opensInLive || _introducing);
     final types = _isNewChat && !_typesWithoutLive;
     if (types) _focus.requestFocus();
-    if (types && _keyboard == 0) {
+    if (types && _bringsKeyboard) {
       _waitForKeyboard();
     } else {
       _slideIn();
@@ -165,7 +190,7 @@ class _AssistantSheetState()
       _typesWithoutLive = _controller.opensInLive || _introducing;
       if (_typesWithoutLive) return;
       _focus.requestFocus();
-      if (_keyboard == 0) _waitForKeyboard();
+      if (_bringsKeyboard) _waitForKeyboard();
     } else if (switched ||
         asked ||
         introduces ||
@@ -212,9 +237,17 @@ class _AssistantSheetState()
   void _reportPlaces(Duration _) {
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback(_reportPlaces);
+    _reportMove();
     if (_heldBubble != null) return;
     _controller.layout(reachesBottomEdge: !_floats, seat: _placeOf(_seat));
     if (_reportsFlight) _reportFlight();
+  }
+
+  void _reportMove() {
+    final onMoved = widget.onMoved;
+    final area = onMoved == null ? null : _areaOf(_moving);
+    if (area == null || area == _area) return;
+    onMoved!(_area = area);
   }
 
   void _reportFlight() {
@@ -224,13 +257,20 @@ class _AssistantSheetState()
     if (place != null) unawaited(_controller.showFlight(place));
   }
 
-  OrbPlace? _placeOf(GlobalKey key) {
+  /// In logical pixels.
+  Rect? _areaOf(GlobalKey key) {
     final box = key.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return null;
-    final place = MatrixUtils.transformRect(
-      box.getTransformTo(null),
-      Offset.zero & box.size,
-    );
+    return box == null
+        ? null
+        : MatrixUtils.transformRect(
+            box.getTransformTo(null),
+            Offset.zero & box.size,
+          );
+  }
+
+  OrbPlace? _placeOf(GlobalKey key) {
+    final place = _areaOf(key);
+    if (place == null) return null;
     final ratio = View.of(context).devicePixelRatio;
     return (
       centerX: place.center.dx * ratio,
@@ -263,7 +303,7 @@ class _AssistantSheetState()
       _moving.currentContext!.size!.height + _spaceBelow(context);
 
   static double _spaceBelow(BuildContext context) =>
-      MediaQuery.viewPaddingOf(context).bottom + _margin;
+      MediaQuery.viewPaddingOf(context).bottom + sheetMargin;
 
   TickerFuture _slideTo(double position) => _position.animateTo(
     position,
@@ -300,7 +340,7 @@ class _AssistantSheetState()
     final media = MediaQuery.of(context);
     final safe = media.viewPadding;
     final keyboard = media.viewInsets.bottom;
-    final gap = _floats ? _margin : 0.0;
+    final gap = _floats ? sheetMargin : 0.0;
     final behindSystemBar = _floats
         ? 0.0
         : math.max<double>(0, safe.bottom - keyboard);
@@ -308,7 +348,7 @@ class _AssistantSheetState()
     final spaceBelow = _spaceBelow(context);
     final size = Size(
       media.size.width - safe.horizontal - 2 * gap,
-      math.max(0, media.size.height - safe.top - _margin - bottom),
+      math.max(0, media.size.height - safe.top - sheetMargin - bottom),
     );
     return PopScope<void>(
       canPop: false,
@@ -411,7 +451,7 @@ class _AssistantSheetState()
                 bubbleLanded: _bubbleLanded,
                 place: _controller.place,
                 call: _controller.isLiveChatOn ? _callRow : null,
-                margin: _floats ? 0 : _margin,
+                margin: _floats ? 0 : sheetMargin,
                 onTouchBubble: _controller.touchBubble,
                 onNewChat: _controller.startNewChat,
                 onOpenChat: _controller.openConversation,

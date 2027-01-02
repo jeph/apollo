@@ -110,6 +110,22 @@ void main() {
       },
     );
 
+    test('should report a click outside a window', () async {
+      final window = await MacFloatingWindows(channel).open(_pip);
+      var clicks = 0;
+      window.outsideClicks.listen((_) => clicks++);
+
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(
+          const MethodCall('outsideClick', {'window': 'pip'}),
+        ),
+        (_) {},
+      );
+
+      expect(clicks, 1);
+    });
+
     test(
       'should not fail a frame when a window is moved as it closes',
       () async {

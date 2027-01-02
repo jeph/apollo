@@ -75,6 +75,11 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
     // The catcher passes these on already.
     (panel.contentViewController as? FlutterViewController)?.mouseTrackingMode = .none
     panel.delegate = self
+    if setup.mayTakeFocus {
+      panel.onOutsideClick { [weak self] in
+        self?.channel.invokeMethod("outsideClick", arguments: ["window": window])
+      }
+    }
     return nil
   }
 

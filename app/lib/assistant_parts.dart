@@ -3,7 +3,10 @@ import 'package:apollo/android_control/data/shared_preferences_android_control_p
 import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/desktop/data/mac_displays.dart';
+import 'package:apollo/desktop/data/mac_floating_windows.dart';
 import 'package:apollo/desktop/data/mac_global_shortcut.dart';
 import 'package:apollo/desktop/data/method_channel_login_item.dart';
 import 'package:apollo/desktop/data/method_channel_status_icon.dart';
@@ -41,8 +44,9 @@ typedef AssistantParts = ({
   DesktopEntrances? desktop,
 });
 
-/// How the user reaches the assistant on a computer.
+/// The assistant's own window on a computer, and how the user reaches it.
 typedef DesktopEntrances = ({
+  DesktopSheet sheet,
   StatusIcon statusIcon,
   GlobalShortcut shortcut,
   KeyCombination usualShortcut,
@@ -91,9 +95,14 @@ AssistantParts _macParts(
   required Future<void> Function() openWindow,
 }) {
   const device = DesktopMicrophone(AudioRecorder.new);
+  final sheet = DesktopSheet(
+    windows: MacFloatingWindows(const MethodChannel('apollo/floating-windows')),
+    displays: MacDisplays(const MethodChannel('apollo/displays')),
+  );
   return (
     platform: DesktopAssistant(
       macSystem,
+      sheet: sheet,
       microphone: device,
       microphoneSettings: macMicrophoneSettings,
       launch: launchUrl,
@@ -113,6 +122,7 @@ AssistantParts _macParts(
     ),
     pilotDevice: const DesktopPilotDevice(),
     desktop: (
+      sheet: sheet,
       statusIcon: MethodChannelStatusIcon(
         const MethodChannel('apollo/status-icon'),
         appName: appName,

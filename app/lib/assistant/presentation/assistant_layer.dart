@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
-import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/presentation/assistant_bubble_reporter.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:flutter/widgets.dart';
@@ -29,8 +29,12 @@ class const AssistantLayer({
 class _AssistantLayerState() extends State<AssistantLayer> {
   late final AppLifecycleListener _lifecycle;
   late final AssistantBubbleReporter _reporter;
+  late final _surface = AssistantSurface(
+    assistant: widget.controller,
+    primary: widget.primary,
+    onOpenList: () => widget.onOpenList(),
+  );
   ChatController? _chat;
-  bool _opensList = false;
 
   @override
   void initState() {
@@ -58,7 +62,7 @@ class _AssistantLayerState() extends State<AssistantLayer> {
     _lifecycle.dispose();
     _reporter.dispose();
     widget.controller.removeListener(_changed);
-    widget.primary.visibility.assistant(null, open: false);
+    _surface.dispose();
     super.dispose();
   }
 
@@ -70,26 +74,12 @@ class _AssistantLayerState() extends State<AssistantLayer> {
     setState(() {});
     // The app may be paused already, but the closed sheet still has to go.
     if (_chat == null) WidgetsBinding.instance.scheduleForcedFrame();
-    final opensList = _opensList && _chat == null;
-    _opensList = false;
-    if (opensList) widget.onOpenList();
+    _surface.chatChanged();
   }
 
   void _sync() {
-    final controller = widget.controller;
-    final chat = controller.isOpen ? controller.chat : null;
-    widget.primary.visibility.assistant(
-      controller.place == AssistantPlace.chat
-          ? chat?.activeConversationId
-          : null,
-      open: chat != null,
-      screen: controller.screenConversationId,
-      canControlAndroid: controller.canControlAndroid,
-      isScreenInUse: controller.isScreenInUse,
-      live: controller.liveConversationId,
-      telling: controller.tellingConversationId,
-    );
-    _chat = chat;
+    _surface.report();
+    _chat = _surface.chat;
   }
 
   /// Takes away the pages above this one. A pop would show them once more on
@@ -107,42 +97,6 @@ class _AssistantLayerState() extends State<AssistantLayer> {
       navigator
         ..removeRoute(top)
         ..popUntil(isTop);
-    }
-  }
-
-  Future<void> _openApp() async {
-    final settled = widget.controller.settle();
-    final from = widget.controller.chat;
-    final to = widget.primary;
-    // A new chat only gets its place once its first message is on its way.
-    if (from.activeConversationId == null) await settled;
-    if (!mounted || widget.controller.chat != from) return;
-    switch (widget.controller.place) {
-      case AssistantPlace.inbox:
-        to.openInbox();
-      case AssistantPlace.allChats:
-        _opensList = true;
-      case AssistantPlace.chat:
-        _takeAlong(from, to);
-    }
-    await widget.controller.openApp();
-  }
-
-  void _takeAlong(ChatController from, ChatController to) {
-    if (from.activeConversationId case final id?) {
-      to.openConversation(id);
-    } else if (from.activeInboxCard case final card?) {
-      to.openInboxCard(card);
-    } else {
-      to.startNewConversation(id: from.page.newConversationId);
-    }
-    if (to.page.draft.isEmpty && to.page.draftAttachments.isEmpty) {
-      to.page
-        ..draft = from.page.draft
-        ..draftAttachments = from.page.draftAttachments;
-      from.page
-        ..draft = ''
-        ..draftAttachments = const [];
     }
   }
 
@@ -167,7 +121,7 @@ class _AssistantLayerState() extends State<AssistantLayer> {
           AssistantSheet(
             key: ValueKey(widget.controller.openings),
             controller: widget.controller,
-            onOpenApp: _openApp,
+            onOpenApp: _surface.openApp,
           ),
         ],
       ],

@@ -1,3 +1,4 @@
+import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
@@ -23,9 +24,9 @@ final Uri macMicrophoneSettings = Uri.parse(
   'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
 );
 
-/// Without a window for the sheet, so it never opens and nothing is shown.
 final class const DesktopAssistant(
   @override final AssistantSystem system, {
+  required final DesktopSheet sheet,
   required final DesktopMicrophone _microphone,
   required final Uri _microphoneSettings,
   required final Future<bool> Function(Uri uri) _launch,
@@ -35,7 +36,7 @@ final class const DesktopAssistant(
   BubbleHandover? get handover => null;
 
   @override
-  Stream<AssistantEvent> get events => const Stream.empty();
+  Stream<AssistantEvent> get events => sheet.events;
 
   @override
   Future<AssistantState> state() async => (
@@ -52,7 +53,7 @@ final class const DesktopAssistant(
 
   @override
   Future<MicrophonePermission> requestMicrophone() async =>
-      await _attempt(_microphone.request)
+      await sheet.keepDuring(() => _attempt(_microphone.request))
       ? MicrophonePermission.granted
       : MicrophonePermission.blocked;
 
@@ -81,22 +82,29 @@ final class const DesktopAssistant(
   Future<void> touchBubble() => _fail();
 
   @override
-  Future<void> close() => _fail();
+  Future<void> close() => sheet.close();
 
   @override
-  Future<void> dismiss() => _fail();
+  Future<void> dismiss() => sheet.dismiss();
 
   @override
-  Future<void> openSheet() => _fail();
+  Future<void> openSheet() => sheet.open(resume: true);
 
   @override
-  Future<void> openApp() => _openApp();
+  Future<void> openApp() async {
+    await sheet.close();
+    await _openApp();
+  }
 
   @override
   Future<void> showMessage(String text) => _fail();
 
   @override
-  Future<bool> openLink(Uri uri) => _fail();
+  Future<bool> openLink(Uri uri) async {
+    final isOpen = await _attempt(() => _launch(uri));
+    if (isOpen) await sheet.close();
+    return isOpen;
+  }
 
   @override
   Future<ScreenCapture> capture() async => throw ScreenCaptureFailure.failed;

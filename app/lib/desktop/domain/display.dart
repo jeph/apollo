@@ -60,6 +60,7 @@ final class const DisplayLayout(final List<Display> displays)
 }
 
 abstract interface class Displays() {
+  /// Fails with an [Exception] for the moment in which there is no display.
   Future<DisplayLayout> layout();
 
   /// A display was added, removed or changed, or the system's bars did.

@@ -32,9 +32,11 @@ final class MacDisplays(final MethodChannel _channel) implements Displays {
       };
 }
 
-DisplayLayout _decodeLayout(Object? value) => DisplayLayout([
-  for (final display in value! as List<Object?>) _decodeDisplay(display),
-]);
+/// For a moment, the last display can be gone before the next one is there.
+DisplayLayout _decodeLayout(Object? value) => switch (value) {
+  [_, ...] => DisplayLayout(value.map(_decodeDisplay).toList()),
+  _ => throw FormatException('No display', value),
+};
 
 Display _decodeDisplay(Object? value) => switch (value) {
   {

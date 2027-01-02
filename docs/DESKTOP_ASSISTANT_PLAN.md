@@ -398,9 +398,9 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Opens the assistant from any app, with ⇧⌥Space at first. Says so if macOS refuses the shortcut. Stored as keys, not as Mac key codes.
 - [x] **63. `desktop` — Open at login** `[M]`
   A setting, off at first. Starts without a window.
-- [ ] **64. `assistant/data` — The sheet's window** `[M]`
+- [x] **64. `assistant/data` — The sheet's window** `[M]`
   The assistant's sheet in a floating window on the display with the pointer, resting near the bottom as on a wide Android screen. Android keeps its single view.
-- [ ] **65. `assistant` — Open and close the sheet** `[M]`
+- [x] **65. `assistant` — Open and close the sheet** `[M]`
   The shortcut, Esc and a click outside, with an empty seat for Pip until Task 65a.
 - [ ] **65a. `assistant` — Open and close with Pip** `[M]`
   A click on Pip opens the sheet. He flies to his seat and back without a flicker or a second Pip.

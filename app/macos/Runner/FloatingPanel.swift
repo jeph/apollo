@@ -22,6 +22,7 @@ extension NSPanel {
 final class FloatingPanel: NSPanel {
   private let mayTakeFocus: Bool
   private let catcher: ClickCatcher
+  private var clickMonitors: [Any] = []
 
   init(size: CGSize, order: Int, shape: ClickableShape, mayTakeFocus: Bool) {
     self.mayTakeFocus = mayTakeFocus
@@ -76,12 +77,27 @@ final class FloatingPanel: NSPanel {
     orderOut(nil)
   }
 
+  /// macOS tells about clicks in other apps without a permission.
+  func onOutsideClick(_ clicked: @escaping @MainActor () -> Void) {
+    let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+    let others = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
+      if self?.isVisible == true { clicked() }
+    }
+    let own = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+      if self?.isVisible == true, event.window is MainFlutterWindow { clicked() }
+      return event
+    }
+    clickMonitors = [others, own].compactMap(\.self)
+  }
+
   func takeFocus() {
     show()
     becomeKeyIfAllowed()
   }
 
   func dispose() {
+    clickMonitors.forEach(NSEvent.removeMonitor)
+    clickMonitors = []
     hide()
     contentViewController = nil
     close()
