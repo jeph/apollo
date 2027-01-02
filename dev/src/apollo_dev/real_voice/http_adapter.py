@@ -9,7 +9,7 @@ import signal
 import threading
 from typing import TYPE_CHECKING, Any, override
 
-from apollo_dev.real_voice import domain, pilot_budget, ssh_adapter
+from apollo_dev.real_voice import domain, pilot_sessions, ssh_adapter
 
 if TYPE_CHECKING:
     import socket
@@ -69,6 +69,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         ask = asks[self.path]
         self._answer(lambda: ask(request))
 
+    def do_DELETE(self) -> None:
+        """Hear from whoever saw Pilot end, as OpenAI doesn't tell."""
+        if not self._is_meant_for(ssh_adapter.PILOT_PATH):
+            return
+        if self._calls.note_pilot_end():
+            self._send(_json_reply(http.HTTPStatus.OK, {"status": "ended"}))
+        else:
+            self._fail(http.HTTPStatus.NOT_FOUND, "No Pilot session is running.")
+
     @override
     def log_message(self, format: str, *args: Any) -> None:
         pass
@@ -96,7 +105,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._fail(http.HTTPStatus.UNAUTHORIZED, str(error))
         except domain.LoginHostError as error:
             self._fail(http.HTTPStatus.SERVICE_UNAVAILABLE, str(error))
-        except pilot_budget.PilotRefusedError as error:
+        except pilot_sessions.PilotRefusedError as error:
             self._fail(http.HTTPStatus.CONFLICT, str(error))
         else:
             if isinstance(answer, domain.UsedShare):

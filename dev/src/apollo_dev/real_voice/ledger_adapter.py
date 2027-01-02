@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     import pathlib
     from collections.abc import Callable
 
-    from apollo_dev.real_voice import pilot_budget
+    from apollo_dev.real_voice import pilot_sessions
 
 
 class FilePilotLedger:
@@ -18,7 +18,7 @@ class FilePilotLedger:
 
     def change(
         self,
-        change: Callable[[pilot_budget.PilotSessions], pilot_budget.PilotSessions],
+        change: Callable[[pilot_sessions.PilotSessions], pilot_sessions.PilotSessions],
     ) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._path.with_suffix(".lock").open("w") as lock:
@@ -28,7 +28,7 @@ class FilePilotLedger:
             draft.write_text(changed, encoding="utf-8")
             draft.replace(self._path)
 
-    def _read(self) -> pilot_budget.PilotSessions:
+    def _read(self) -> pilot_sessions.PilotSessions:
         try:
             text = self._path.read_text(encoding="utf-8")
         except FileNotFoundError:

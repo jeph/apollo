@@ -20,7 +20,6 @@ from apollo_dev.real_voice import (
     domain,
     http_adapter,
     ledger_adapter,
-    pilot_budget,
     ssh_adapter,
 )
 
@@ -253,7 +252,6 @@ class _Bridge:
             domain.Limits(
                 max_seconds=90,
                 max_used_percent=50,
-                pilot=pilot_budget.PilotBudget(sessions=3, minutes=2, seconds_each=50),
             ),
             ledger_adapter.FilePilotLedger(self.ledger),
             clock=self.clock,
@@ -619,13 +617,10 @@ class TestPilotCalls:
         time_is_over()
         bridge.calls.hang_up_all()
 
-        assert seconds == 50
+        assert seconds == 300
         assert openai.paths == [_ALLOWANCE_PATH, _PILOT_PATH, _ALLOWANCE_PATH]
         assert bridge.reports == [
-            (
-                "Pilot started for 50 s. 3% of the allowance is used. With this one, "
-                "1 of 3 sessions and 0.8 of 2 minutes of the budget are spent."
-            ),
+            "Pilot started. 3% of the allowance is used.",
             (
                 "Pilot's time is over. A debug build of the app has ended it by "
                 "itself. End any other on the device."
@@ -635,7 +630,7 @@ class TestPilotCalls:
         assert bridge.sessions == [
             {
                 "started_at": _STARTED_AT + 1000,
-                "seconds": 50,
+                "seconds": 300,
                 "used_percent_before": 3,
                 "used_percent_after": 5,
             }
@@ -660,33 +655,46 @@ class TestPilotCalls:
             restarted.clock.seconds = bridge.clock.seconds
             with _running(restarted.server):
                 status, _, body = restarted.start_pilot()
-        bridge.clock.seconds += 30
+        bridge.clock.seconds += 280
 
         later, _, _ = bridge.start_pilot()
 
-        reason = "Another Pilot session may still be running for 30 s."
+        reason = "Another Pilot session may still be running for 280 s."
         assert (status, later) == (409, 201)
         assert json.loads(body) == {"error": {"message": reason}}
         assert restarted.reports == [f"Refused Pilot: {reason}"]
         assert openai.paths.count(_PILOT_PATH) == 2
 
-    def test_should_stay_within_the_minutes_of_the_budget(
+    def test_should_make_room_once_someone_saw_the_session_end(
         self, bridge: _Bridge, openai: _OpenAi
     ) -> None:
-        for _ in range(2):
-            bridge.start_pilot()
-            bridge.clock.seconds += 50
+        bridge.start_pilot()
+        bridge.clock.seconds += 20
+        openai.primary_percent = 4
 
-        status, _, _ = bridge.start_pilot()
+        ended, _, _ = bridge.ask("DELETE", _PILOT_PATH, {})
+        ended_again, _, _ = bridge.ask("DELETE", _PILOT_PATH, {})
+        next_one, _, _ = bridge.start_pilot()
 
-        assert status == 409
-        assert openai.paths.count(_PILOT_PATH) == 2
-        assert bridge.reports[-1] == (
-            "Refused Pilot: Another 50 s don't fit into the budget for Pilot: "
-            "1.7 of 2 minutes are used."
-        )
+        assert (ended, ended_again, next_one) == (200, 404, 201)
+        assert bridge.reports[1:3] == [
+            "Pilot ended after 20 s.",
+            "4% of the allowance is used, and 3% was before Pilot.",
+        ]
+        assert bridge.sessions == [
+            {
+                "started_at": _STARTED_AT + started_at,
+                "seconds": seconds,
+                "used_percent_before": before,
+                "used_percent_after": after,
+            }
+            for started_at, seconds, before, after in (
+                (1000, 20, 3, 4),
+                (1020, 300, 4, None),
+            )
+        ]
 
-    def test_should_not_count_what_skydive_refused(
+    def test_should_not_note_what_skydive_refused(
         self, bridge: _Bridge, openai: _OpenAi
     ) -> None:
         openai.start_status = 403
@@ -695,7 +703,7 @@ class TestPilotCalls:
 
         assert bridge.sessions == []
 
-    def test_should_count_a_session_that_may_have_started(
+    def test_should_note_a_session_that_may_have_started(
         self, bridge: _Bridge, openai: _OpenAi
     ) -> None:
         openai.start_body = b"nonsense"
@@ -708,7 +716,7 @@ class TestPilotCalls:
         self, bridge: _Bridge, openai: _OpenAi
     ) -> None:
         bridge.start_pilot()
-        bridge.clock.seconds += 50
+        bridge.clock.seconds += 300
         bridge.start_pilot()
         [(_, first_is_over), (_, second_is_over)] = bridge.clock.waiting
 
@@ -722,40 +730,29 @@ class TestPilotCalls:
         assert bridge.sessions == [
             {
                 "started_at": _STARTED_AT + started_at,
-                "seconds": 50,
+                "seconds": 300,
                 "used_percent_before": 3,
                 "used_percent_after": after,
             }
-            for started_at, after in ((1000, 5), (1050, 8))
+            for started_at, after in ((1000, 5), (1300, 8))
         ]
 
     @pytest.mark.parametrize(
-        "spent",
+        "earlier",
         ["", "nonsense", "{}", '{"session": [], "sessions": []}'],
         ids=["empty", "not JSON", "nothing in it", "unknown field"],
     )
-    def test_should_refuse_when_it_cannot_read_what_was_spent(
-        self, bridge: _Bridge, openai: _OpenAi, spent: str
+    def test_should_refuse_when_it_cannot_read_the_earlier_sessions(
+        self, bridge: _Bridge, openai: _OpenAi, earlier: str
     ) -> None:
         bridge.ledger.parent.mkdir()
-        bridge.ledger.write_text(spent)
+        bridge.ledger.write_text(earlier)
 
         status, _, _ = bridge.start_pilot()
 
         assert status == 409
-        assert bridge.ledger.read_text() == spent
+        assert bridge.ledger.read_text() == earlier
         assert openai.paths == [_ALLOWANCE_PATH]
-
-
-def test_should_stay_within_the_sessions_of_the_budget() -> None:
-    budget = pilot_budget.PilotBudget(sessions=2, minutes=60, seconds_each=10)
-    sessions = tuple(pilot_budget.PilotSession(at, 10, 3) for at in (0, 10, 20))
-
-    spent = pilot_budget.spend(budget, sessions[:1], sessions[1])
-
-    assert spent == pilot_budget.Spent(sessions=2, seconds=20)
-    with pytest.raises(pilot_budget.PilotRefusedError, match="All 2 Pilot sessions"):
-        pilot_budget.spend(budget, sessions[:2], sessions[2])
 
 
 class TestCheckingWhatWasHeard:

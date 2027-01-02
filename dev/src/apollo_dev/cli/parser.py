@@ -11,7 +11,6 @@ from apollo_dev.live_scenes import domain as live_scenes_domain
 from apollo_dev.mac import domain as mac_domain
 from apollo_dev.pip import cost_domain as pip_cost_domain
 from apollo_dev.real_voice import domain as real_voice_domain
-from apollo_dev.real_voice import pilot_budget
 from apollo_dev.stack import domain as stack_domain
 from apollo_dev.voice import domain as voice_domain
 from apollo_dev.voice_cases import domain as voice_cases_domain
@@ -1065,30 +1064,6 @@ def _add_real_voice_args(real_parser: argparse.ArgumentParser) -> None:
         default=real_voice_domain.DEFAULT_MAX_SECONDS,
         help="Hang up after this time (default: %(default)s). Not for Pilot.",
     )
-    budget = pilot_budget.PilotBudget()
-    real_parser.add_argument(
-        "--pilot-seconds",
-        type=_positive_int,
-        default=budget.seconds_each,
-        help=(
-            "How long the app lets a Pilot session run, which has to match its "
-            "APOLLO_PILOT_SECONDS (default: %(default)s)."
-        ),
-    )
-    real_parser.add_argument(
-        "--pilot-sessions",
-        type=_positive_int,
-        default=budget.sessions,
-        help=f"Refuse more Pilot sessions than this in {PILOT_LEDGER} "
-        "(default: %(default)s).",
-    )
-    real_parser.add_argument(
-        "--pilot-minutes",
-        type=_positive_int,
-        default=budget.minutes,
-        help="Refuse Pilot if its sessions could take more in all (default: "
-        "%(default)s).",
-    )
 
 
 def _positive_int(raw: str) -> int:
@@ -1560,11 +1535,6 @@ def _parse_real_voice_command(namespace: argparse.Namespace) -> VoiceRealCommand
         limits=real_voice_domain.Limits(
             namespace.max_seconds,
             namespace.max_used_percent,
-            pilot_budget.PilotBudget(
-                namespace.pilot_sessions,
-                namespace.pilot_minutes,
-                namespace.pilot_seconds,
-            ),
         ),
         port=namespace.port,
     )

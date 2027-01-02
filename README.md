@@ -624,17 +624,17 @@ Keep the first command running while you test. It prints when a call starts and 
 
 #### Call the real Skydive
 
-The command can't hang up Pilot. So a debug build of the app ends each session by itself, two minutes after it asked for it, and the command counts with all of that time. End a session of any other build on the device.
+The command can't hang up Pilot. So a debug build of the app ends each session by itself, two minutes after it asked for it. For another time, build it with `--dart-define=APOLLO_PILOT_SECONDS=<seconds>`, which can be at most `300`. End a session of any other build on the device.
 
-Pilot has a small budget that lasts across restarts and for all stacks of your Mac. The command refuses a session that doesn't fit into it, or that starts while another one may still be running. It prints how much of the allowance is used before each session, and again when its time is over.
+One session runs at a time, across restarts and for all stacks of your Mac. The command never learns when a session ends, so it refuses another one for five minutes. If you saw that it's over, because Pilot's bar is gone from the device or Skydive sent `session.closed`, say so and the next one can start:
 
-| Option | Meaning |
-| --- | --- |
-| `--pilot-seconds` | How long the app lets a session run (default `120`). For another time, build the app with `--dart-define=APOLLO_PILOT_SECONDS=<seconds>` as well |
-| `--pilot-sessions` | Sessions in all (default `10`) |
-| `--pilot-minutes` | Minutes in all (default `15`) |
+```bash
+curl -X DELETE http://127.0.0.1:18000/realtime/sd
+```
 
-What was spent is in `~/.local/state/apollo-dev/real-pilot-sessions.json`. Delete the file to start over.
+The command prints how much of the allowance is used before each session, and again after it.
+
+All sessions so far are in `~/.local/state/apollo-dev/real-pilot-sessions.json`, with the allowance used before and after each.
 
 ### Check what the real voice says
 

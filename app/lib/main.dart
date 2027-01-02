@@ -224,8 +224,11 @@ DateTime _utcNow() => DateTime.now().toUtc();
 
 /// Keeps a test with the real Skydive from using up the allowance, as only the
 /// app can end it.
-const _debugPilotLimit = Duration(
-  seconds: int.fromEnvironment('APOLLO_PILOT_SECONDS', defaultValue: 120),
+final _debugPilotLimit = Duration(
+  seconds: min(
+    const int.fromEnvironment('APOLLO_PILOT_SECONDS', defaultValue: 120),
+    300,
+  ),
 );
 
 Future<void> main() async {

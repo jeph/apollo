@@ -5,7 +5,7 @@ import json
 
 import pydantic
 
-from apollo_dev.real_voice import domain, pilot_budget
+from apollo_dev.real_voice import domain, pilot_sessions
 
 _NOT_SIGNED_IN = "not signed in"
 
@@ -86,18 +86,18 @@ def parse_hang_up(raw_answer: str) -> domain.HangUp:
     return dto.outcome
 
 
-def parse_ledger(text: str) -> pilot_budget.PilotSessions:
+def parse_ledger(text: str) -> pilot_sessions.PilotSessions:
     try:
         dto = _LedgerDto.model_validate_json(text)
     except pydantic.ValidationError:
         msg = "The list of earlier Pilot sessions can't be read."
-        raise pilot_budget.PilotRefusedError(msg) from None
+        raise pilot_sessions.PilotRefusedError(msg) from None
     return tuple(
-        pilot_budget.PilotSession(**session.model_dump()) for session in dto.sessions
+        pilot_sessions.PilotSession(**session.model_dump()) for session in dto.sessions
     )
 
 
-def format_ledger(sessions: pilot_budget.PilotSessions) -> str:
+def format_ledger(sessions: pilot_sessions.PilotSessions) -> str:
     listed = [dataclasses.asdict(session) for session in sessions]
     return json.dumps({"sessions": listed}, indent=2) + "\n"
 

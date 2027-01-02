@@ -7,7 +7,7 @@ import threading
 import urllib.parse
 from typing import TYPE_CHECKING, Protocol
 
-from apollo_dev.real_voice import pilot_budget
+from apollo_dev.real_voice import pilot_sessions
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 DEFAULT_LOGIN_PATH = "~/.hermes/auth.json"
 DEFAULT_MAX_SECONDS = 120
 DEFAULT_MAX_USED_PERCENT = 80
+LONGEST_PILOT_SECONDS = 300
 
 _HANG_UP_ATTEMPTS = 3
 _SECONDS_BETWEEN_ATTEMPTS = 2
@@ -45,9 +46,6 @@ class LoginHost:
 class Limits:
     max_seconds: int = DEFAULT_MAX_SECONDS
     max_used_percent: int = DEFAULT_MAX_USED_PERCENT
-    pilot: pilot_budget.PilotBudget = dataclasses.field(
-        default_factory=pilot_budget.PilotBudget
-    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -132,7 +130,7 @@ class RealCalls:
         self,
         chatgpt: ChatGpt,
         limits: Limits,
-        pilot_ledger: pilot_budget.PilotLedger,
+        pilot_ledger: pilot_sessions.PilotLedger,
         *,
         clock: Clock,
         report: Callable[[str], None],
@@ -145,7 +143,7 @@ class RealCalls:
         self._lock = threading.Lock()
         self._started = 0
         self._running: dict[int, _RunningCall] = {}
-        self._running_pilots: dict[pilot_budget.PilotSession, _RunningPilot] = {}
+        self._running_pilots: dict[pilot_sessions.PilotSession, _RunningPilot] = {}
         self._known_allowance: _KnownAllowance | None = None
 
     def start(self, request: PluginRequest) -> Reply | UsedShare:
@@ -164,19 +162,21 @@ class RealCalls:
         return reply
 
     def start_pilot(self, request: PluginRequest) -> Reply | UsedShare:
-        """Spend the session before asking for it, as it may run without an answer."""
+        """Note the session before asking for it, as it may run without an answer."""
         used = self._check_allowance(request.headers)
         if used.percent >= self._limits.max_used_percent:
             self._report(f"Refused Pilot: {used.percent}% of the allowance is used.")
             return used
-        session = pilot_budget.PilotSession(
+        session = pilot_sessions.PilotSession(
             started_at=self._clock.unix_seconds(),
-            seconds=self._limits.pilot.seconds_each,
+            seconds=LONGEST_PILOT_SECONDS,
             used_percent_before=used.percent,
         )
         try:
-            spent = self._spend(session)
-        except pilot_budget.PilotRefusedError as error:
+            self._pilot_ledger.change(
+                lambda earlier: pilot_sessions.add(earlier, session)
+            )
+        except pilot_sessions.PilotRefusedError as error:
             self._report(f"Refused Pilot: {error}")
             raise
         reply = self._chatgpt.start_pilot(request)
@@ -189,12 +189,7 @@ class RealCalls:
         )
         with self._lock:
             self._running_pilots[session] = _RunningPilot(request.headers, timer)
-        budget = self._limits.pilot
-        self._report(
-            f"Pilot started for {session.seconds} s. {used.percent}% of the allowance "
-            f"is used. With this one, {spent.sessions} of {budget.sessions} sessions "
-            f"and {spent.minutes} of {budget.minutes} minutes of the budget are spent."
-        )
+        self._report(f"Pilot started. {used.percent}% of the allowance is used.")
         return reply
 
     def check(self, request: PluginRequest) -> Reply | UsedShare:
@@ -218,6 +213,17 @@ class RealCalls:
                     running.timer.cancel()
                     del self._running[number]
 
+    def note_pilot_end(self) -> bool:
+        """Make room for the next one. Returns False if none was running."""
+        now = self._clock.unix_seconds()
+        with self._lock:
+            pilots = tuple(self._running_pilots)
+        for session in pilots:
+            lasted = max(1, now - session.started_at)
+            ended = dataclasses.replace(session, seconds=lasted)
+            self._finish_pilot(session, f"Pilot ended after {lasted} s.", ended)
+        return bool(pilots)
+
     def hang_up_all(self) -> None:
         with self._lock:
             numbers = tuple(self._running)
@@ -231,45 +237,40 @@ class RealCalls:
                 "there.",
             )
 
-    def _spend(self, session: pilot_budget.PilotSession) -> pilot_budget.Spent:
-        spent: list[pilot_budget.Spent] = []
-
-        def add(
-            earlier: pilot_budget.PilotSessions,
-        ) -> pilot_budget.PilotSessions:
-            spent.append(pilot_budget.spend(self._limits.pilot, earlier, session))
-            return (*earlier, session)
-
-        self._pilot_ledger.change(add)
-        return spent[0]
-
     def _replace(
         self,
-        session: pilot_budget.PilotSession,
-        replacement: pilot_budget.PilotSessions,
+        session: pilot_sessions.PilotSession,
+        replacement: pilot_sessions.PilotSessions,
     ) -> None:
         def replace(
-            sessions: pilot_budget.PilotSessions,
-        ) -> pilot_budget.PilotSessions:
+            sessions: pilot_sessions.PilotSessions,
+        ) -> pilot_sessions.PilotSessions:
             others = (other for other in sessions if other != session)
             return (*others, *replacement)
 
         self._pilot_ledger.change(replace)
 
-    def _finish_pilot_in_time(self, session: pilot_budget.PilotSession) -> None:
+    def _finish_pilot_in_time(self, session: pilot_sessions.PilotSession) -> None:
         self._finish_pilot(
             session,
             "Pilot's time is over. A debug build of the app has ended it by itself. "
             "End any other on the device.",
         )
 
-    def _finish_pilot(self, session: pilot_budget.PilotSession, how: str) -> None:
+    def _finish_pilot(
+        self,
+        session: pilot_sessions.PilotSession,
+        how: str,
+        ended: pilot_sessions.PilotSession | None = None,
+    ) -> None:
         with self._lock:
             running = self._running_pilots.pop(session, None)
         if running is None:
             return
         running.timer.cancel()
         self._report(how)
+        finished = ended or session
+        self._replace(session, (finished,))
         before = session.used_percent_before
         try:
             after = self._check_allowance(running.headers).percent
@@ -277,7 +278,7 @@ class RealCalls:
             self._report(f"{before}% of the allowance was used before it. {error}")
             return
         self._replace(
-            session, (dataclasses.replace(session, used_percent_after=after),)
+            finished, (dataclasses.replace(finished, used_percent_after=after),)
         )
         self._report(
             f"{after}% of the allowance is used, and {before}% was before Pilot."
