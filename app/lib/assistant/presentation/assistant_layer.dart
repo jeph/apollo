@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:apollo/assistant/domain/assistant_bubble.dart';
-import 'package:apollo/assistant/presentation/assistant_bubble_reporter.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet_route.dart';
@@ -14,7 +12,6 @@ import 'package:flutter/widgets.dart';
 class const AssistantLayer({
   required final AssistantController controller,
   required final ChatController primary,
-  required final AssistantBubbleRepository bubble,
 
   /// Shows the list of chats in the app, once the sheet is gone.
   required final VoidCallback onOpenList,
@@ -30,7 +27,6 @@ class const AssistantLayer({
 
 class _AssistantLayerState() extends State<AssistantLayer> {
   late final AppLifecycleListener _lifecycle;
-  late final AssistantBubbleReporter _reporter;
   late final _surface = AssistantSurface(
     assistant: widget.controller,
     primary: widget.primary,
@@ -48,11 +44,6 @@ class _AssistantLayerState() extends State<AssistantLayer> {
       onHide: _hide,
     );
     widget.controller.addListener(_changed);
-    _reporter = AssistantBubbleReporter(
-      bubble: widget.bubble,
-      assistant: widget.controller,
-      primary: widget.primary,
-    );
     _sync();
     if (!_isOverPage) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -71,7 +62,6 @@ class _AssistantLayerState() extends State<AssistantLayer> {
   @override
   void dispose() {
     _lifecycle.dispose();
-    _reporter.dispose();
     widget.controller.removeListener(_changed);
     _surface.dispose();
     super.dispose();

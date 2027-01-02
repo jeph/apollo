@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
+import 'package:apollo/assistant/presentation/assistant_bubble_reporter.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_layer.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
@@ -63,6 +64,7 @@ class _ChatShellState()
   LocalHistoryEntry? _sidebarEntry;
   final _entries = <ChatPage, LocalHistoryEntry>{};
   final _bubbleShares = StreamController<SharedContent>.broadcast(sync: true);
+  AssistantBubbleReporter? _reporter;
   Timer? _destinationUpdate;
   StreamSubscription<SharedContent>? _sharedContentSub;
   ChatPage? _currentPage;
@@ -117,6 +119,15 @@ class _ChatShellState()
     });
     _updateForeground();
     unawaited(_attachGateway());
+    final assistant = widget.assistantController;
+    final ports = widget.assistant;
+    if (assistant != null && ports != null) {
+      _reporter = AssistantBubbleReporter(
+        bubble: ports.bubble,
+        assistant: assistant,
+        primary: widget.chatController,
+      );
+    }
   }
 
   @override
@@ -145,6 +156,7 @@ class _ChatShellState()
 
   @override
   void dispose() {
+    _reporter?.dispose();
     widget.chatController.removeListener(_onChatChanged);
     widget.chatController.visibility.primary(null, foreground: false);
     widget.bubbles?.removeListener(_syncBubbleNavigation);
@@ -625,12 +637,10 @@ class _ChatShellState()
         child: KeyboardShortcuts(bindings: _shortcuts(), child: workspace),
       );
       final assistant = widget.assistantController;
-      final ports = widget.assistant;
-      if (assistant == null || ports == null) return layer();
+      if (assistant == null || widget.assistant == null) return layer();
       return AssistantLayer(
         controller: assistant,
         primary: widget.chatController,
-        bubble: ports.bubble,
         onOpenList: () => _openConversations(context, animated: false),
         builder: layer,
       );

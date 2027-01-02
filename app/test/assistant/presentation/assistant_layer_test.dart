@@ -80,7 +80,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
   }
 
-  Future<void> launch(WidgetTester tester) async {
+  Future<void> launch(WidgetTester tester, {bool androidBubbles = true}) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final appearance = AppearanceController(
       repository: MemoryAppearanceRepository(),
@@ -100,7 +100,7 @@ void main() {
             onCheckConnection: () {},
             onPairDifferentGateway: () {},
             onUnpair: () {},
-            bubbles: bubbles,
+            bubbles: androidBubbles ? bubbles : null,
             assistant: (
               platform: platform,
               preferences: MemoryAssistantPreferencesRepository(),
@@ -635,6 +635,20 @@ void main() {
   });
 
   group('The bubble', () {
+    testWidgets('should hear of news while the Mac app’s window is hidden', (
+      tester,
+    ) async {
+      await launch(tester, androidBubbles: false);
+      moveToBackground(tester);
+
+      await reply(tester, answered);
+
+      final chat = stack.controller.conversations.single;
+      expect(edge.reports.last.news, {
+        'trip': (at: chat.updatedAt, messageId: 7),
+      });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
     testWidgets('should hear of news in a chat the assistant never '
         'had open', (tester) async {
       await launch(tester);
