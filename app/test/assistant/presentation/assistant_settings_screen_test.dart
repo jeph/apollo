@@ -147,6 +147,23 @@ void main() {
       expect(find.text('Try again'), findsNothing);
     });
 
+    testWidgets('should never ask for a default assistant on a computer', (
+      tester,
+    ) async {
+      useWindowSize(const Size(400, 2400));
+      platform
+        ..system = macSystem
+        ..failure = AssistantFailure.failed;
+      await pump(tester, hasAndroidControl: false);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Live'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('${macSystem.gesture} to talk'), findsOneWidget);
+      expect(find.textContaining('default assistant'), findsNothing);
+    });
+
     testWidgets('should open the settings of Live', (tester) async {
       await pump(tester);
 

@@ -262,7 +262,8 @@ class _AssistantSettingsScreenState() extends State<AssistantSettingsScreen> {
       LiveSettingsScreen(
         ports: widget.ports.live,
         gesture: _system.gesture,
-        isDefaultAssistant: _state?.selected ?? false,
+        isDefaultAssistant:
+            !_system.hasDefaultAssistant || (_state?.selected ?? false),
       ),
     ),
     trailing: _chevron,
