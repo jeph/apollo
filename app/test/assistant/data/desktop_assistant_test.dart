@@ -52,6 +52,7 @@ void main() {
         computer: computer,
         shaders: DrawingShaders(),
         agentName: () => 'Hermes',
+        sheetPixelRatio: () => 1,
       );
       assistant = DesktopAssistant(
         () => macSystem('⇧⌥Space'),

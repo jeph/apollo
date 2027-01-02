@@ -379,6 +379,7 @@ void main() {
       expect(end.centerX, closeTo(seat.dx, 0.01));
       expect(end.centerY, closeTo(seat.dy, 0.01));
       expect(end.diameter, closeTo(52 * 2.5, 0.01));
+      expect(platform.landings, 1);
     });
 
     testWidgets('should be reported up to its end when frames are dropped', (

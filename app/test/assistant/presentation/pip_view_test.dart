@@ -3,7 +3,9 @@ library;
 
 import 'package:apollo/assistant/data/pip.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/assistant/presentation/pip_picture.dart';
 import 'package:apollo/assistant/presentation/pip_view.dart';
+import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/drawing/kotlin_player.dart';
@@ -22,10 +24,12 @@ void main() {
     late Pip pip;
     late KotlinPlayer player;
     late int taps;
+    late ValueNotifier<AppWindow?> shownIn;
 
     setUp(() {
       pip = Pip();
       taps = 0;
+      shownIn = ValueNotifier(AppWindow.pip);
     });
     tearDown(() {
       player.dispose();
@@ -36,13 +40,18 @@ void main() {
       Directionality(
         textDirection: TextDirection.ltr,
         child: PipView(
-          player: player,
+          picture: PipPicture(
+            player: player,
+            draw: pip.draw,
+            repaint: pip,
+            window: AppWindow.pip,
+            shownIn: shownIn,
+            leftIn: ValueNotifier(null),
+          ),
           diameter: Pip.diameter,
           description: ValueNotifier('Dinner, working'),
           onTap: () => taps++,
-          draw: pip.draw,
-          repaint: pip,
-          isShown: ValueNotifier(true),
+          shownIn: shownIn,
           onPointer: (_) {},
         ),
       ),
@@ -87,6 +96,9 @@ void main() {
       tester.semantics.tap(find.semantics.byLabel('Dinner, working'));
 
       expect(taps, 1);
+      shownIn.value = AppWindow.sheet;
+      await tester.pump();
+      expect(find.semantics.byLabel('Dinner, working'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       semantics.dispose();
     });

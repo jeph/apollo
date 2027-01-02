@@ -72,6 +72,7 @@ void main() {
           onMoved: (area) => clickable = area,
           onLeft: () => timesLeft++,
           fileDrags: const Stream.empty(),
+          bubble: (lives: const SizedBox(), dragged: const SizedBox()),
         ),
       );
       platform.emit(const AssistantOpened(resume: true));

@@ -111,6 +111,54 @@ void main() {
       expect(drawn.length, greaterThan(before));
     });
 
+    testWidgets('should go on in another view in the same frame', (
+      tester,
+    ) async {
+      Future<void> showIn(int place) => tester.pumpWidget(
+        Row(
+          textDirection: TextDirection.ltr,
+          children: [
+            for (final index in [0, 1])
+              Expanded(
+                child: DrawingView(
+                  player: player,
+                  draw: (now, _) {
+                    drawn.add(now);
+                    echo.draw();
+                    return rate;
+                  },
+                  repaint: waker,
+                  isShown: index == place,
+                ),
+              ),
+          ],
+        ),
+      );
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+      Future<List<ui.Color>> corners() async => [
+        for (final boundary in tester.renderObjectList<RenderRepaintBoundary>(
+          find.byType(RepaintBoundary),
+        ))
+          (await tester.runAsync(() async {
+            final image = await boundary.toImage();
+            return _colorAt((await image.toByteData())!, 5 * image.width + 15);
+          }))!,
+      ];
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const red = ui.Color(0xFFFF0000);
+      const empty = ui.Color(0x00000000);
+      await showIn(0);
+      await pass(tester, refreshes: 1);
+      expect(await corners(), [red, empty]);
+
+      await showIn(1);
+      expect(await corners(), [empty, red]);
+
+      await pass(tester, refreshes: 5);
+      expect(drawn, hasLength(2));
+    });
+
     testWidgets("should draw in the display's pixels", (tester) async {
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);

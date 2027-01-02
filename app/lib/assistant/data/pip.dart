@@ -269,10 +269,10 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
   set size(double size) => _change(() => _size = size);
 
   /// Where his middle is, in the unit that all displays share, and how many of
-  /// those make a logical pixel there.
-  ({double x, double y, double scale}) get spot => _spot;
-  ({double x, double y, double scale}) _spot = (x: 0, y: 0, scale: 1);
-  set spot(({double x, double y, double scale}) spot) =>
+  /// those make a logical pixel there. Null while something else moves him.
+  ({double x, double y, double scale})? get spot => _spot;
+  ({double x, double y, double scale})? _spot = (x: 0, y: 0, scale: 1);
+  set spot(({double x, double y, double scale})? spot) =>
       _change(() => _spot = spot);
 
   /// What he wears now.
@@ -403,9 +403,9 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
         refreshRate,
         reach * pixelRatio,
         diameter * size * pixelRatio,
-        spot.x,
-        spot.y,
-        diameter * spot.scale,
+        spot?.x ?? 0,
+        spot?.y ?? 0,
+        diameter * (spot?.scale ?? 0),
       ),
     );
     return rate == 0 ? null : rate;

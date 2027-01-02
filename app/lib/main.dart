@@ -30,6 +30,7 @@ import 'package:apollo/assistant/presentation/assistant_window.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
 import 'package:apollo/assistant/presentation/beside_pip.dart';
 import 'package:apollo/assistant/presentation/drop_target_view.dart';
+import 'package:apollo/assistant/presentation/pip_picture.dart';
 import 'package:apollo/assistant/presentation/pip_view.dart';
 import 'package:apollo/assistant_parts.dart';
 import 'package:apollo/chat/data/copied_files.dart';
@@ -387,6 +388,7 @@ Future<void> main() async {
   const window = MethodChannel('apollo/window');
   Future<void> openWindow() => window.invokeMethod('open');
   final assistantBubble = SharedPreferencesAssistantBubble();
+  late final AppWindowViews? windows;
   final parts = assistantParts(
     preferences: preferences,
     microphone: microphone,
@@ -396,6 +398,8 @@ Future<void> main() async {
     bubble: assistantBubble,
     agentName: () => agent.name,
     newId: idGenerator.nextClientMessageId,
+    sheetPixelRatio: () =>
+        windows?.open.value[AppWindow.sheet]?.devicePixelRatio ?? 1,
   );
   final shelf = parts == null
       ? null
@@ -488,8 +492,22 @@ Future<void> main() async {
         agentName: () => agent.name,
       ),
     );
-    if (parts.desktop?.sheet case final sheet?) {
-      desktopSheet = sheet;
+    if (parts.desktop case final desktop?) {
+      final sheet = desktopSheet = desktop.sheet;
+      final pip = desktop.pip;
+      Widget pictureIn(AppWindow window, {bool isCopy = false}) =>
+          SizedBox.square(
+            dimension: 2 * Pip.reach,
+            child: PipPicture(
+              player: pip.player,
+              draw: pip.draw,
+              repaint: pip.figure,
+              window: window,
+              shownIn: pip.handover.shownIn,
+              leftIn: pip.handover.leftIn,
+              isCopy: isCopy,
+            ),
+          );
       final controller = assistantController;
       final surface = AssistantSurface(
         assistant: controller,
@@ -504,9 +522,11 @@ Future<void> main() async {
         onMoved: sheet.showAt,
         onLeft: sheet.left,
         fileDrags: sheet.fileDrags,
+        bubble: (
+          lives: pictureIn(AppWindow.sheet),
+          dragged: pictureIn(AppWindow.sheet, isCopy: true),
+        ),
       );
-    }
-    if (parts.desktop case final desktop?) {
       final callSide = desktop.callSide;
       windowContent[AppWindow.beside] = (_) => BesidePip(
         side: callSide.side,
@@ -516,18 +536,15 @@ Future<void> main() async {
         onAnswered: callSide.answer,
         onMoved: callSide.showAt,
       );
-      final pip = desktop.pip;
       agent.addListener(pip.describe);
       windowContent[AppWindow.pip] = (_) => KeylessWindow(
         appearance: appearanceController,
         child: PipView(
-          player: pip.player,
+          picture: pictureIn(AppWindow.pip),
           diameter: Pip.diameter,
           description: pip.description,
           onTap: pip.press,
-          draw: pip.draw,
-          repaint: pip.figure,
-          isShown: pip.isVisible,
+          shownIn: pip.handover.shownIn,
           onPointer: pip.onPointer,
         ),
       );
@@ -610,7 +627,7 @@ Future<void> main() async {
     );
   }
 
-  final windows =
+  windows =
       defaultTargetPlatform == TargetPlatform.macOS ||
           (isDesktop && parts != null)
       ? (AppWindowViews(

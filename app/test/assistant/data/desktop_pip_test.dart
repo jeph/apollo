@@ -75,6 +75,7 @@ void main() {
           },
         ),
         agentName: () => 'Hermes',
+        sheetPixelRatio: () => 2,
       )..turn(on: true);
     });
 
@@ -124,6 +125,45 @@ void main() {
       pip.turn(on: true);
       await settle();
       expect(shown(), hasLength(1));
+    });
+
+    test(
+      'should go down with a sheet that leaves nothing to stay for',
+      () async {
+        await settle();
+        unawaited(sheet.open(resume: false));
+        await pumpEventQueue();
+        await pip.handover.enter();
+        pip.render(_frame(hasChat: true));
+        await settle();
+        expect(pip.handover.shownIn.value, AppWindow.sheet);
+        expect(shown(), isEmpty);
+
+        pip.render(_frame());
+        final closing = sheet.close();
+        await pumpEventQueue();
+        expect(pip.handover.shownIn.value, AppWindow.sheet);
+        sheet.left();
+        await closing;
+        await pumpEventQueue();
+
+        expect(pip.handover.shownIn.value, AppWindow.pip);
+        expect(shown(), isEmpty);
+      },
+    );
+
+    test('should wait at the edge until the sheet takes him', () async {
+      pip.render(_frame(hasChat: true));
+      await settle();
+      await sheet.open(resume: false);
+
+      pip.render(_frame());
+      await settle();
+      expect(shown(), hasLength(1));
+
+      await sheet.dismiss();
+      await settle();
+      expect(shown(), isEmpty);
     });
 
     test('should be at the right edge of the main display', () async {
@@ -346,7 +386,7 @@ void main() {
         isLocked: true,
         isScreenOff: false,
       ));
-      expect(pip.isVisible.value, isFalse);
+      expect(pip.handover.shownIn.value, isNull);
 
       computer.change((
         savesPower: true,
@@ -354,7 +394,7 @@ void main() {
         isLocked: false,
         isScreenOff: false,
       ));
-      expect(pip.isVisible.value, isTrue);
+      expect(pip.handover.shownIn.value, AppWindow.pip);
     });
   });
 }

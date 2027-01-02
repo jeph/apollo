@@ -58,6 +58,12 @@ class FloatingDock(val place: DockPlace) {
         dock.changeArea(dx, dy)
     }
 
+    /** The bubble flies home from here, where the user can catch it. */
+    fun flyHome(x: Float, y: Float) {
+        bubble.moveTo(x, y)
+        dock.fly()
+    }
+
     /** As [BubbleDock.touch]. The speeds are in dp per second. */
     fun touch(phase: TouchPhase, x: Float, y: Float, speedX: Float, speedY: Float): Boolean {
         val isOurs = !isGone && dock.takes(phase, dx = 0f, dy = 0f)

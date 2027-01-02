@@ -431,8 +431,9 @@ final class AssistantController({
   Future<void> takeOver() =>
       _request(() async => await _platform.handover?.takeOver());
 
-  Future<void> showFlight(OrbPlace place) =>
-      _request(() async => await _platform.handover?.showFlight(place));
+  Future<void> showFlight(OrbPlace place, {required bool isLanded}) => _request(
+    () async => await _platform.handover?.showFlight(place, isLanded: isLanded),
+  );
 
   Future<void> giveBack() =>
       _request(() async => await _platform.handover?.giveBack());

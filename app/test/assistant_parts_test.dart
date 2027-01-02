@@ -35,6 +35,7 @@ void main() {
         bubble: MemoryAssistantBubbleRepository(),
         agentName: () => 'Hermes',
         newId: () => 'an-id',
+        sheetPixelRatio: () => 1,
         isDebugBuild: isDebugBuild,
         isDesktopAskedFor: isDesktopAskedFor,
       );

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/assistant/data/bubble_path.dart';
 import 'package:apollo/assistant/domain/assistant_place.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/call_side.dart';
@@ -43,6 +44,9 @@ class const AssistantSheet({
   /// platform that doesn't do that itself.
   final bool isLeaving = false,
   final VoidCallback? onLeft,
+
+  /// Null where the platform draws the bubble.
+  final BubblePictures? bubble,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -57,7 +61,6 @@ class _AssistantSheetState()
   static const _closingPosition = 0.6;
   static const _drag = 0.135;
   static const _slide = Duration(milliseconds: 200);
-  static const _flightTime = Duration(milliseconds: 350);
   static const _minCardHeight = 120.0;
   static const _maxControlsShare = 0.6;
 
@@ -73,8 +76,10 @@ class _AssistantSheetState()
   final FocusNode _searchFocus = FocusNode();
   FocusNode _focus = FocusNode();
   late final _position = AnimationController(vsync: this);
-  late final _flight = AnimationController(vsync: this, duration: _flightTime)
-    ..addStatusListener((_) => setState(() {}));
+  late final _flight = AnimationController(
+    vsync: this,
+    duration: BubblePath.time,
+  )..addStatusListener((_) => setState(() {}));
   late ChatController _chat = _controller.chat;
   late ChatPage _page = _chat.page;
   late int _asked = _controller.asked;
@@ -275,7 +280,8 @@ class _AssistantSheetState()
     // A slow keyboard lets the sheet rise for longer than the bubble flies.
     _reportsFlight = _flight.isAnimating || _position.isAnimating;
     final place = _placeOf(_bubble);
-    if (place != null) unawaited(_controller.showFlight(place));
+    if (place == null) return;
+    unawaited(_controller.showFlight(place, isLanded: !_reportsFlight));
   }
 
   /// In logical pixels.
@@ -486,8 +492,9 @@ class _AssistantSheetState()
     const rowHeight = AssistantChatRow.height + _rowGap;
     final showsRow = maxSize.height >= rowHeight + _minCardHeight;
     final cardHeight = maxSize.height - (showsRow ? rowHeight : 0);
-    final livingBubble = LivingBubble(
+    LivingBubble bubble(Widget? picture) => LivingBubble(
       texture: _heldBubble == null ? _entrance?.bubble : null,
+      picture: picture,
       diameter: AssistantRowCircle.size,
     );
     return GestureDetector(
@@ -511,9 +518,12 @@ class _AssistantSheetState()
                   from: _origin,
                   slide: _position,
                   slideDistance: () => _remainingSlide,
-                  child: KeyedSubtree(key: _bubble, child: livingBubble),
+                  child: KeyedSubtree(
+                    key: _bubble,
+                    child: bubble(widget.bubble?.lives),
+                  ),
                 ),
-                draggedBubble: livingBubble,
+                draggedBubble: bubble(widget.bubble?.dragged),
                 bubbleLanded: _bubbleLanded,
                 place: _controller.place,
                 call: _controller.isLiveChatOn ? _callRow : null,

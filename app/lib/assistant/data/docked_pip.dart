@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:apollo/assistant/data/bubble_path.dart';
 import 'package:apollo/assistant/data/drop_target.dart';
 import 'package:apollo/assistant/data/pip.dart';
 import 'package:apollo/assistant/data/pip_place_store.dart';
@@ -16,11 +17,15 @@ import 'package:flutter/scheduler.dart';
 /// true while that moves.
 typedef _Grip = ({Offset came, DisplayPoint start, VelocityTracker velocity});
 
+/// His way home from the sheet. `from` is on the display that he rests on.
+typedef _Flight = ({DisplayPoint from, double size, Duration elapsed});
+
 /// Where Pip rests, with room for something beside him.
 typedef PipSeat = ({DisplayPlace center, PipEdge edge});
 
 /// Pip at the edge of a display. He pops up and away, and the user can drag,
-/// flick and catch him, or drop him on the X.
+/// flick and catch him, or drop him on the X. He can also go [away] into the
+/// sheet and come back.
 final class DockedPip({
   required final Displays _displays,
   required final PipWindow _window,
@@ -47,6 +52,7 @@ final class DockedPip({
     _isAnimated = isAnimated;
     if (!_isOpen) return;
     _dock!.animate(isAnimated: isAnimated);
+    if (!isAnimated) _flight = null;
     _apply();
   }
 
@@ -57,6 +63,11 @@ final class DockedPip({
   late Display _display;
   bool _isWanted = false;
   bool _isOpen = false;
+
+  /// In the sheet or on his way there, so the sheet says where he is.
+  bool _isAway = false;
+  bool get isAway => _isAway;
+  _Flight? _flight;
   Timer? _leaving;
   _Grip? _grip;
   bool _wasDragged = false;
@@ -74,20 +85,97 @@ final class DockedPip({
       _stay();
       return;
     }
-    if (_isOpen) return;
+    if (_isOpen || !await _prepare(isAway: false)) return;
+    if (isAnimated) _pip.pop(.up);
+    await _openWindow(_center);
+  }
+
+  /// False if he isn't wanted any more.
+  Future<bool> _prepare({required bool isAway}) async {
     final dock = _dock ?? await _createDock();
     _layout = await _displays.layout();
-    if (!_isWanted || _isOpen) return;
+    if (!_isWanted || _isOpen) return false;
     _isOpen = true;
+    _isAway = isAway;
     dock.animate(isAnimated: isAnimated);
     _enter(_layout.find(_place.display ?? _layout.main.id));
-    if (isAnimated) _pip.pop(.up);
+    return true;
+  }
+
+  Future<void> _openWindow(DisplayPlace center) async {
     try {
-      await _window.open(_center);
+      await _window.open(center);
     } on FloatingWindowFailure {
       _isOpen = false;
+      _isAway = false;
       rethrow;
     }
+  }
+
+  /// From here on, [moveTo] says where he is. Returns where that is now, seen
+  /// from [display], or null when he isn't on the screen.
+  ({DisplayPoint center, double size})? away({required String display}) {
+    if (!_isOpen) return null;
+    if (_leaving != null) {
+      unawaited(_close());
+      return null;
+    }
+    final from = _window.center;
+    _isAway = true;
+    _flight = null;
+    _grip = null;
+    _stopFrames();
+    final dock = _dock!;
+    final (:width, :height) = _display.freeSize;
+    dock.enter(width: width, height: height);
+    _remember(dock);
+    _target.hide();
+    _seat.value = null;
+    _pip.turnFrom(null);
+    return (
+      center: _layout.translate(from, to: display).point,
+      size: _pip.size,
+    );
+  }
+
+  void moveTo(DisplayPlace center, {required double size}) {
+    if (!_isAway || !_isOpen) return;
+    _window.moveTo(center);
+    _pip.size = size;
+  }
+
+  /// The sheet shows him now. His window stays, so that he can be back in it
+  /// at once.
+  void settleAway() => _window.leaveEmpty();
+
+  /// Gets his window ready at [center], where the sheet still shows him. False
+  /// when that can't be.
+  Future<bool> prepareReturn(DisplayPlace center) async {
+    _isWanted = true;
+    try {
+      if (!_isOpen) {
+        if (!await _prepare(isAway: true)) return false;
+        await _openWindow(center);
+      }
+    } on Exception {
+      return false;
+    }
+    return _isAway && _isOpen;
+  }
+
+  /// From wherever he is now.
+  void flyHome() {
+    if (!_isAway || !_isOpen) return;
+    _isAway = false;
+    _window.takeClicks();
+    if (isAnimated) {
+      _flight = (
+        from: _layout.translate(_window.center, to: _display.id).point,
+        size: _pip.size,
+        elapsed: Duration.zero,
+      );
+    }
+    _apply();
   }
 
   void hide() {
@@ -117,7 +205,7 @@ final class DockedPip({
     _leaving?.cancel();
     _leaving = null;
     _pip.pop(.up);
-    _apply();
+    _isAway ? flyHome() : _apply();
   }
 
   Future<FloatingDock> _createDock() async {
@@ -126,11 +214,19 @@ final class DockedPip({
     return _dock ??= FloatingDock(place.dock);
   }
 
+  /// Without popping away, as when he went down with the sheet.
+  Future<void> vanish() {
+    _isWanted = false;
+    return _close();
+  }
+
   /// He stays popped away until his window is, or he would show once more.
   Future<void> _close() async {
     _leaving?.cancel();
     _leaving = null;
     _isOpen = false;
+    _isAway = false;
+    _flight = null;
     _seat.value = null;
     _grip = null;
     _wasDragged = false;
@@ -152,6 +248,7 @@ final class DockedPip({
   void _enter(Display display) {
     _display = display;
     _grip = null;
+    _flight = null;
     final (:width, :height) = display.freeSize;
     _dock!.enter(width: width, height: height);
     _apply();
@@ -169,10 +266,11 @@ final class DockedPip({
 
   void onPointer(PointerEvent event) {
     final dock = _dock;
-    if (dock == null || !_isOpen || _leaving != null) return;
+    if (dock == null || !_isOpen || _isAway || _leaving != null) return;
     switch (event) {
       case PointerDownEvent(buttons: kPrimaryButton):
         _pip.touch();
+        if (_flight != null) _catch(dock);
         final start = (
           x: dock.x + event.position.dx - Pip.reach,
           y: dock.y + event.position.dy - Pip.reach,
@@ -215,6 +313,12 @@ final class DockedPip({
     _apply();
   }
 
+  void _catch(FloatingDock dock) {
+    _flight = null;
+    final (:x, :y) = _window.center.point;
+    dock.flyHome((x: x - _display.free.left, y: y - _display.free.top));
+  }
+
   DisplayPoint? _mouse(PointerEvent event) => switch (_grip) {
     (:final came, :final start, velocity: _) => (
       x: start.x + event.position.dx - came.dx,
@@ -242,6 +346,7 @@ final class DockedPip({
   }
 
   void _apply() {
+    if (_isAway) return;
     final dock = _dock!;
     if (dock.isGone) {
       _isWanted = false;
@@ -249,16 +354,44 @@ final class DockedPip({
       _onDropped();
       return;
     }
-    _window.moveTo(_center);
-    if (_pip.size != dock.size) _pip.size = dock.size;
+    final (:center, :size) = _flying ?? (center: _center, size: dock.size);
+    _window.moveTo(center);
+    if (_pip.size != size) _pip.size = size;
     final edge = dock.place.rightEdge ? PipEdge.right : PipEdge.left;
     _pip.turnFrom(edge);
-    _seat.value = dock.isDragged ? null : (center: _center, edge: edge);
+    final isMoving = dock.isDragged || _flight != null || _leaving != null;
+    _seat.value = isMoving ? null : (center: center, edge: edge);
     _showTarget(dock);
     if (dock.captures > _captures) _window.giveFeedback();
     _captures = dock.captures;
     _remember(dock);
-    dock.isMoving ? _awaitFrame() : _stopFrames();
+    dock.isMoving || _flight != null ? _awaitFrame() : _stopFrames();
+  }
+
+  ({DisplayPlace center, double size})? get _flying {
+    final flight = _flight;
+    if (flight == null) return null;
+    final (:from, :size, :elapsed) = flight;
+    final path = BubblePath(
+      elapsed.inMicroseconds / BubblePath.time.inMicroseconds,
+    );
+    final (:display, point: to) = _center;
+    return (
+      center: (
+        display: display,
+        point: (x: path.x(from.x, to.x), y: path.y(from.y, to.y)),
+      ),
+      size: path.size(size, 1),
+    );
+  }
+
+  void _advanceFlight(Duration time) {
+    final flight = _flight;
+    if (flight == null) return;
+    final elapsed = flight.elapsed + time;
+    _flight = elapsed >= BubblePath.time
+        ? null
+        : (from: flight.from, size: flight.size, elapsed: elapsed);
   }
 
   void _showTarget(FloatingDock dock) {
@@ -296,6 +429,7 @@ final class DockedPip({
     _frame = null;
     final last = _lastFrame ?? now;
     _lastFrame = now;
+    _advanceFlight(now - last);
     _dock!.advance(now - last);
     _apply();
   }

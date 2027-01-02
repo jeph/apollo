@@ -1,6 +1,7 @@
 import 'dart:ffi';
 import 'dart:typed_data';
 
+import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/shared/native/apollo_shared.dart';
 
 @Native<Pointer<Void> Function(Bool, Float)>(
@@ -36,6 +37,13 @@ external void _cross(
   double dx,
   double dy,
 );
+
+@Native<Void Function(Pointer<Void>, Float, Float)>(
+  symbol: 'apollo_dock_fly_home',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external void _flyHome(Pointer<Void> dock, double x, double y);
 
 @Native<Bool Function(Pointer<Void>, Int32, Float, Float, Float, Float)>(
   symbol: 'apollo_dock_touch',
@@ -141,6 +149,10 @@ final class FloatingDock extends KotlinObject {
     required double dx,
     required double dy,
   }) => _change(() => _cross(handle, width, height, dx, dy));
+
+  /// It flies home from here, where the user can catch it.
+  void flyHome(DisplayPoint from) =>
+      _change(() => _flyHome(handle, from.x, from.y));
 
   /// Returns whether this ended a tap. The points can start anywhere that
   /// doesn't move, and the speeds, in logical pixels per second, only count

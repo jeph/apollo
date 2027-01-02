@@ -76,8 +76,8 @@ fun device(pip: COpaquePointer, isAnimated: Boolean, isSaving: Boolean, isStill:
 
 /**
  * Draws him in the middle of a square whose half is [reach], while his own middle is at [x] and [y]
- * among all displays, where he is [width] wide. Returns how many frames a second he needs from now
- * on, or 0 if he looks the same until something changes.
+ * among all displays, where he is [width] wide. That is 0 while something else moves him. Returns
+ * how many frames a second he needs from now on, or 0 if he looks the same until something changes.
  */
 @CName("apollo_pip_draw")
 fun draw(
@@ -98,7 +98,7 @@ fun draw(
             now = now,
             device = this,
             still = isStill || orb.live?.isSilent == true,
-            spot = OrbPlace(x, y, width)
+            spot = if (width > 0f) OrbPlace(x, y, width) else null
         )
         // His window has room for it, unlike Android's.
         if (orb.wand.isOut) orb.drawWand(recording.pen, place)

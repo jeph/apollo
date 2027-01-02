@@ -60,7 +60,7 @@ final class const DesktopAssistant(
   AssistantSystem get system => _system();
 
   @override
-  BubbleHandover? get handover => null;
+  BubbleHandover? get handover => pip.handover;
 
   @override
   Stream<AssistantEvent> get events => sheet.events;

@@ -81,6 +81,7 @@ AssistantParts? assistantParts({
   required AssistantBubbleRepository bubble,
   required String Function() agentName,
   required String Function() newId,
+  required double Function() sheetPixelRatio,
   bool isDebugBuild = kDebugMode,
   bool isDesktopAskedFor = const bool.fromEnvironment(
     'APOLLO_DESKTOP_ASSISTANT',
@@ -96,6 +97,7 @@ AssistantParts? assistantParts({
     microphone,
     bubble,
     agentName: agentName,
+    sheetPixelRatio: sheetPixelRatio,
     pausePlayback: pausePlayback,
     appName: appName,
     openWindow: openWindow,
@@ -122,6 +124,7 @@ AssistantParts _macParts(
   Microphone microphone,
   AssistantBubbleRepository bubble, {
   required String Function() agentName,
+  required double Function() sheetPixelRatio,
   required Future<void> Function() pausePlayback,
   required String appName,
   required Future<void> Function() openWindow,
@@ -145,6 +148,7 @@ AssistantParts _macParts(
     computer: computer,
     shaders: DrawingShaders(compile: compileOnSecondEngine),
     agentName: agentName,
+    sheetPixelRatio: sheetPixelRatio,
   );
   final shortcut = AssistantShortcut(
     system: MacGlobalShortcut(const MethodChannel('apollo/shortcut')),

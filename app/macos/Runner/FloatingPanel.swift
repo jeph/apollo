@@ -95,7 +95,8 @@ final class FloatingPanel: NSPanel {
     clickMonitors = [others, own].compactMap(\.self)
   }
 
-  /// Whoever drags something may be about to drop it here.
+  /// Whoever drags something may be about to drop it here. And the second click of a double click
+  /// may miss Pip, who flies off after the first one.
   private func endsClick(_ event: NSEvent) -> Bool {
     let drags = NSPasteboard(name: .drag).changeCount
     switch event.type {
@@ -104,7 +105,7 @@ final class FloatingPanel: NSPanel {
       return false
     case .leftMouseUp:
       defer { dragsBeforePress = nil }
-      return isVisible && dragsBeforePress == drags
+      return isVisible && dragsBeforePress == drags && event.clickCount < 2
     default:
       return isVisible
     }

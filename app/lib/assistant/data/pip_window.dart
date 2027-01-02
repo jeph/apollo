@@ -16,14 +16,20 @@ final class PipWindow({
     _displays.changes.listen((layout) => _layout = layout);
   }
 
+  static final _shape = ClickableCircle(
+    centerX: Pip.reach,
+    centerY: Pip.reach,
+    radius: Pip.diameter / 2,
+  );
+
   DisplayLayout? _layout;
   Future<FloatingWindow>? _opening;
   FloatingWindow? _window;
+  late DisplayPlace _center;
   Future<void> _closing = Future.value();
-  String? _display;
 
   /// Null while he isn't shown.
-  String? get display => _window == null ? null : _display;
+  String? get display => _window == null ? null : _center.display;
 
   /// Shows him at [center], unless [close] comes first. Throws a
   /// [FloatingWindowFailure].
@@ -50,13 +56,7 @@ final class PipWindow({
       width: 2 * Pip.reach,
       height: 2 * Pip.reach,
       center: center,
-      clickable: [
-        ClickableCircle(
-          centerX: Pip.reach,
-          centerY: Pip.reach,
-          radius: Pip.diameter / 2,
-        ),
-      ],
+      clickable: [_shape],
       mayTakeFocus: false,
       reportsOutsideClicks: false,
       hiddenFromPictures: false,
@@ -69,9 +69,12 @@ final class PipWindow({
     _follow(center);
   }
 
+  /// Where he is, or was before the window closed.
+  DisplayPlace get center => _center;
+
   /// Without a layout there is no window yet.
   void _follow(DisplayPlace center) {
-    _display = center.display;
+    _center = center;
     final display = _layout?.find(center.display);
     if (display == null) return;
     _pip.spot = (
@@ -83,8 +86,18 @@ final class PipWindow({
 
   void giveFeedback() => unawaited(_window?.giveFeedback());
 
-  Future<void> setClickable(List<ClickableArea> areas) async =>
-      await _window?.setClickable(areas);
+  /// Another window shows him now, and this one waits for him without taking
+  /// clicks.
+  void leaveEmpty() {
+    _pip.spot = null;
+    _setClickable(const []);
+  }
+
+  void takeClicks() => _setClickable([_shape]);
+
+  void _setClickable(List<ClickableArea> areas) => unawaited(
+    _window?.setClickable(areas).onError<FloatingWindowFailure>((_, _) {}),
+  );
 
   Future<void> close() {
     final opening = _opening;

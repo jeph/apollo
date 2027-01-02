@@ -4,6 +4,7 @@ import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/data/docked_pip.dart';
 import 'package:apollo/assistant/data/drop_target.dart';
 import 'package:apollo/assistant/data/pip.dart';
+import 'package:apollo/assistant/data/pip_handover.dart';
 import 'package:apollo/assistant/data/pip_place_store.dart';
 import 'package:apollo/assistant/data/pip_window.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
@@ -31,6 +32,7 @@ final class DesktopPip({
   required final ComputerStateSource _computer,
   required final DrawingShaders _shaders,
   required final String Function() _agentName,
+  required final double Function() _sheetPixelRatio,
 }) {
   late final figure = Pip();
   late final player = KotlinPlayer(drawing: figure, shaders: _shaders);
@@ -50,15 +52,18 @@ final class DesktopPip({
     onDropped: _drop,
   );
 
+  late final handover = PipHandover(
+    sheet: _sheet,
+    docked: _docked,
+    pip: figure,
+    dressed: _dressed.future,
+    sheetPixelRatio: _sheetPixelRatio,
+  );
+
   /// What a click on him does during a call without its chat.
   void Function()? onCallTap;
 
   ValueListenable<PipSeat?> get seat => _docked.seat;
-
-  final _isVisible = ValueNotifier<bool>(true);
-
-  /// False while nobody can see him, as on a screen that is off.
-  ValueListenable<bool> get isVisible => _isVisible;
 
   /// What a screen reader says of him, in the words of Android's bubble.
   final description = ValueNotifier<String>('');
@@ -74,7 +79,6 @@ final class DesktopPip({
   bool _stays = false;
   bool _isDismissed = false;
   bool _isOut = false;
-  bool _isSheetOpen = false;
   bool _isChangingHat = false;
 
   /// Dropped on the X, but the call hasn't ended yet.
@@ -89,7 +93,10 @@ final class DesktopPip({
     if (on) _isDismissed = false;
     if (on && !_hasStarted) {
       _hasStarted = true;
-      _sheet.events.listen(_follow);
+      _sheet
+        ..sendPipOff = _comeOut
+        ..onGone = (() => unawaited(_sheetGone()))
+        ..events.listen(_follow);
       _bubble.changes.listen((_) => unawaited(_read()));
       unawaited(_read());
       _computer.changes.listen(_rest);
@@ -108,12 +115,13 @@ final class DesktopPip({
     ));
     if (!isSeen) _docked.letGo();
     _docked.isAnimated = isAnimated;
-    _isVisible.value = isSeen;
+    handover.show(isSeen: isSeen);
   }
 
   void render(AssistantFrame frame) {
     final wasLive = _frame?.live != null;
     _frame = frame;
+    handover.follow(seat: frame.seat);
     if (frame.live != null && !wasLive) _isDismissed = false;
     if (frame.live == null && _isHangingUp) return _dismiss();
     _update();
@@ -124,15 +132,13 @@ final class DesktopPip({
   void _follow(AssistantEvent event) {
     switch (event) {
       case AssistantOpened(:final resume):
-        _isSheetOpen = true;
         _isDismissed = false;
         if (!resume) unawaited(_bubble.setPinned(pinned: false));
         figure.assistantOpens(DateTime.now());
         unawaited(_changeHat());
       case AssistantClosed():
-        _isSheetOpen = false;
+        break;
       case AssistantDismissed():
-        _isSheetOpen = false;
         _isDismissed = true;
         unawaited(_bubble.setPinned(pinned: false));
       case BubbleTouched(gesture: BubbleGesture.hangUp):
@@ -155,9 +161,11 @@ final class DesktopPip({
 
   /// Where the user would miss it, he keeps his hat, and also while he is
   /// dragged or flies.
-  bool _mayChangeHat(DateTime now) =>
-      !(_isOut && (_isSheetOpen || seat.value == null)) &&
-      figure.isHatDue(now, isSeen: _isOut);
+  bool _mayChangeHat(DateTime now) {
+    final isBusy = _sheet.isOpen || seat.value == null;
+    if (handover.isInSheet || (_isOut && isBusy)) return false;
+    return figure.isHatDue(now, isSeen: _isOut);
+  }
 
   /// He has no timer for it, so he never wakes the computer.
   Future<void> _changeHat() async {
@@ -199,6 +207,22 @@ final class DesktopPip({
     final frame = _frame;
     if (frame?.live != null && !frame!.isChatOn) return onCallTap?.call();
     unawaited(_sheet.open(resume: true).onError<AssistantFailure>((_, _) {}));
+  }
+
+  /// Before the sheet slides out. Without anything to stay for, he goes down
+  /// with it.
+  Future<void> _comeOut() async {
+    if (_belongsHere && await handover.sendHome()) _isOut = true;
+  }
+
+  Future<void> _sheetGone() async {
+    final wasInSheet = handover.isInSheet;
+    if (!await handover.end()) return;
+    if (wasInSheet) {
+      _isOut = false;
+      player.clear();
+    }
+    _update();
   }
 
   void _drop() {
@@ -248,7 +272,9 @@ final class DesktopPip({
   void _update() {
     if (!_hasStarted) return;
     final isWorking = _frame?.mood == AssistantMood.working;
-    final mood = switch ((isWorking, _news != .none)) {
+    // What is new elsewhere doesn't matter in the sheet.
+    final hasNews = _news != .none && !_sheet.isOpen;
+    final mood = switch ((isWorking, hasNews)) {
       (true, true) => PipMood.workingUnread,
       (true, false) => PipMood.working,
       (false, true) => PipMood.unread,
@@ -259,6 +285,8 @@ final class DesktopPip({
     if (live != _live) figure.live(_live = live);
     _docked.hangsUp = live != null;
     describe();
+    // The sheet has him, or is about to.
+    if (_sheet.isOpen || handover.isInSheet) return;
     if (_belongsHere == _isOut) return;
     _isOut = _belongsHere;
     _isOut ? unawaited(_show()) : _docked.hide();
@@ -291,6 +319,11 @@ final class DesktopPip({
   Future<void> _show() async {
     await _dressed.future;
     if (!_isOut) return;
+    // The sheet opened before he could be drawn.
+    if (_sheet.isOpen || handover.isInSheet) {
+      _isOut = false;
+      return;
+    }
     try {
       await _docked.show();
     } on FloatingWindowFailure {

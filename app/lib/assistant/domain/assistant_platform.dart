@@ -20,9 +20,9 @@ enum MicrophonePermission { granted, denied, blocked }
 /// Where a bubble is in the view that has the sheet, in physical pixels.
 typedef OrbPlace = ({double centerX, double centerY, double diameter});
 
-/// The texture with the living bubble, and where the bubble is waiting to fly
-/// in from, if it is on the screen.
-typedef AssistantEntrance = ({int bubble, OrbPlace? from});
+/// The texture with the living bubble, unless the app draws that itself. And
+/// where the bubble is waiting to fly in from, if it is on the screen.
+typedef AssistantEntrance = ({int? bubble, OrbPlace? from});
 
 /// What the platform shows of the assistant.
 ///
@@ -154,8 +154,9 @@ abstract interface class BubbleHandover() {
   Future<void> takeOver();
 
   /// Where the bubble is on its way to its seat, and at last there. The
-  /// platform stretches it along the way and lets it wobble when it lands.
-  Future<void> showFlight(OrbPlace place);
+  /// platform stretches it along the way and lets it wobble when it lands. It
+  /// [isLanded] in the last call, and then only moves with the sheet.
+  Future<void> showFlight(OrbPlace place, {required bool isLanded});
 
   /// Closes the sheet after [AssistantLeaving]. Call it when the sheet has
   /// drawn itself without its bubble. The platform waits half a second at most.

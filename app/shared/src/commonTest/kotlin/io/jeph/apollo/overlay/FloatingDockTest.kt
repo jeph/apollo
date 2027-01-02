@@ -90,6 +90,22 @@ class FloatingDockTest {
     }
 
     @Test
+    fun shouldBeCaughtOnTheWayHomeFromElsewhere() {
+        dock.flyHome(x = 300f, y = 700f)
+        assertEquals(300f to 700f, spot)
+        assertTrue(dock.isDragged)
+
+        touch(DOWN, 310f, 690f)
+        wait(seconds = 0.05f)
+        assertEquals(300f to 700f, spot)
+        assertFalse(touch(UP, 310f, 690f))
+        wait(seconds = 5f)
+
+        assertEquals(RIGHT to 400f, spot)
+        assertFalse(dock.isDragged)
+    }
+
+    @Test
     fun shouldShrinkIntoTheXAndBeGone() {
         dropOnX()
         assertEquals(1, dock.captures)

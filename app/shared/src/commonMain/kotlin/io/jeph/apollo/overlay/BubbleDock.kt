@@ -137,7 +137,7 @@ class BubbleDock(
                 isTouched = false
                 if (isDragged || caught) {
                     drag.cancel()
-                    flyTo(home(), stage.release(density, speedX = 0f, speedY = 0f))
+                    fly()
                 }
             }
         }
@@ -188,7 +188,7 @@ class BubbleDock(
         if (drag.letGo(y, speedX, speedY)) {
             stage.sink(place.rightEdge)
         } else {
-            flyTo(place, release)
+            fly(place, release)
         }
         return false
     }
@@ -198,7 +198,11 @@ class BubbleDock(
         stage.lift(startX, startY)
     }
 
-    private fun flyTo(place: DockPlace, release: Release) {
+    /** The bubble flies from where it is, unless a finger catches it. */
+    fun fly(
+        place: DockPlace = home(),
+        release: Release = stage.release(density, speedX = 0f, speedY = 0f)
+    ) {
         isDragged = true
         home().moveTo(place.rightEdge, place.verticalPosition)
         stage.fly(spot.flight(release))

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:apollo/shared/drawing/drawing_player.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/native/apollo_shared.dart';
+import 'package:flutter/foundation.dart';
 
 /// Plays what a [_drawing] in Kotlin draws. Kotlin hands out every frame once,
 /// and sends a path or a picture only with the first frame that needs it. So a
@@ -14,13 +15,26 @@ final class KotlinPlayer({
   required final DrawingShaders _shaders,
 }) {
   late final _player = DrawingPlayer(shaders: _shader);
+  final _picture = ValueNotifier<Picture?>(null);
   List<String> _shaderNames = const [];
 
+  /// The last frame, so that another window can go on with it at once.
+  ValueListenable<Picture?> get picture => _picture;
+
   /// Takes the frame that Kotlin has drawn.
-  Picture play() {
+  void play() {
     final recorder = PictureRecorder();
     _player.play(_drawing.takeFrame(), Canvas(recorder));
-    return recorder.endRecording();
+    final last = _picture.value;
+    _picture.value = recorder.endRecording();
+    last?.dispose();
+  }
+
+  /// So that the next window doesn't start with an old frame.
+  void clear() {
+    final last = _picture.value;
+    _picture.value = null;
+    last?.dispose();
   }
 
   FragmentShader _shader(int number) {
@@ -28,5 +42,9 @@ final class KotlinPlayer({
     return _shaders[_shaderNames[number]];
   }
 
-  void dispose() => _player.dispose();
+  void dispose() {
+    _picture.value?.dispose();
+    _picture.dispose();
+    _player.dispose();
+  }
 }

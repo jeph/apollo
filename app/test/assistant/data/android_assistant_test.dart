@@ -367,7 +367,7 @@ void main() {
         centerX: 512.5,
         centerY: 1204.0,
         diameter: 151.5,
-      ));
+      ), isLanded: false);
 
       expect(calls, [
         isMethodCall(

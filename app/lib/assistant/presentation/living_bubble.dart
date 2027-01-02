@@ -1,15 +1,22 @@
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
+import 'package:apollo/assistant/data/bubble_path.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:flutter/widgets.dart';
 
-/// A bubble that the platform draws and Flutter places, so that it never trails
-/// behind what is around it. It glows a little outside its [diameter], where
-/// also a hat can be.
+/// The bubble in the sheet, as the app draws it: the one that `lives`, and the
+/// one that stands in for it under the user's pointer.
+typedef BubblePictures = ({Widget lives, Widget dragged});
+
+/// A bubble that Flutter places, so that it never trails behind what is around
+/// it. It glows a little outside its [diameter], where also a hat can be.
 class const LivingBubble({
+  /// Drawn by the platform.
   required final int? texture,
   required final double diameter,
+
+  /// Drawn by the app, and as large as it likes.
+  final Widget? picture,
   super.key,
 }) extends StatelessWidget {
   /// How much larger the texture is. `OrbTile`, which draws it, has the same.
@@ -22,13 +29,15 @@ class const LivingBubble({
       minHeight: 0,
       maxWidth: double.infinity,
       maxHeight: double.infinity,
-      child: SizedBox.square(
-        dimension: diameter * _roomForHat,
-        child: switch (texture) {
-          final id? => Texture(textureId: id),
-          null => null,
-        },
-      ),
+      child:
+          picture ??
+          SizedBox.square(
+            dimension: diameter * _roomForHat,
+            child: switch (texture) {
+              final id? => Texture(textureId: id),
+              null => null,
+            },
+          ),
     ),
   );
 }
@@ -80,12 +89,12 @@ class _BubbleFlightState() extends State<BubbleFlight> {
         .translate(0, -widget.slideDistance());
   }
 
-  Offset _place(OrbPlace from, double across, double along) {
+  Offset _place(OrbPlace from, BubblePath path) {
     final seat = _seat();
-    final y = lerpDouble(from.centerY, seat.dy, along)!;
+    final y = path.y(from.centerY, seat.dy);
     final staysAbove = _staysAbove ??= from.centerY <= seat.dy + 1;
     return Offset(
-      lerpDouble(from.centerX, seat.dx, across)!,
+      path.x(from.centerX, seat.dx),
       staysAbove ? math.min(y, seat.dy) : y,
     ).translate(-seat.dx, -seat.dy - widget.slideDistance());
   }
@@ -108,23 +117,19 @@ class _FlightDelegate({
   required final OrbPlace? from,
 
   /// Where the bubble is on its way, seen from where the sheet is now.
-  required final Offset Function(OrbPlace from, double across, double along)
-  place,
+  required final Offset Function(OrbPlace from, BubblePath path) place,
   required Animation<double> slide,
 }) extends FlowDelegate {
   this : super(repaint: Listenable.merge([flight, slide]));
-
-  static const _across = Cubic(0.3, 1.25, 0.5, 1);
-  static const _along = Cubic(0.35, 1, 0.4, 1);
 
   @override
   void paintChildren(FlowPaintingContext context) {
     final from = this.from;
     if (from == null || flight.isCompleted) return context.paintChild(0);
-    final along = _along.transform(flight.value);
-    final offset = place(from, _across.transform(flight.value), along);
+    final path = BubblePath(flight.value);
+    final offset = place(from, path);
     final size = context.size;
-    final scale = lerpDouble(from.diameter / size.width, 1, along)!;
+    final scale = path.size(from.diameter / size.width, 1);
     context.paintChild(
       0,
       transform: Matrix4.translationValues(

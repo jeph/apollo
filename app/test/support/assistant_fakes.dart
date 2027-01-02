@@ -49,6 +49,7 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
   AssistantEntrance entrance = (bubble: 7, from: null);
   int takeovers = 0;
   final List<OrbPlace> flight = [];
+  int landings = 0;
   int givebacks = 0;
   int bubbleTouches = 0;
   int closes = 0;
@@ -158,9 +159,10 @@ final class FakeAssistantPlatform implements AssistantPlatform, BubbleHandover {
   }
 
   @override
-  Future<void> showFlight(OrbPlace place) async {
+  Future<void> showFlight(OrbPlace place, {required bool isLanded}) async {
     _throwFailure();
     flight.add(place);
+    if (isLanded) landings++;
   }
 
   @override

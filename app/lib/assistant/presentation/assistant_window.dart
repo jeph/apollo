@@ -7,6 +7,7 @@ import 'package:apollo/assistant/domain/sheet_place.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
 import 'package:apollo/assistant/presentation/assistant_surface.dart';
+import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
 import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
@@ -29,6 +30,7 @@ class const AssistantWindow({
   /// The sheet has slid out after it closed.
   required final VoidCallback onLeft,
   required final Stream<FileDrag> fileDrags,
+  required final BubblePictures bubble,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -140,6 +142,7 @@ class _AssistantWindowState()
           onMoved: _follow,
           isLeaving: chat == null,
           onLeft: widget.onLeft,
+          bubble: widget.bubble,
         ),
       ],
     );

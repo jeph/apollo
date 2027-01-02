@@ -197,7 +197,7 @@ final class AndroidAssistant(
   Future<void> takeOver() => _invoke('takeOver');
 
   @override
-  Future<void> showFlight(OrbPlace place) =>
+  Future<void> showFlight(OrbPlace place, {required bool isLanded}) =>
       _invoke('showFlight', _placeMap(place));
 
   @override

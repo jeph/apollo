@@ -36,6 +36,13 @@ final class DesktopSheet({
   /// Files that are dragged over the sheet.
   Stream<FileDrag> get fileDrags => _fileDrags.stream;
 
+  /// Pip sets off from the sheet, which slides out when he is on his way.
+  Future<void> Function() sendPipOff = () async {};
+
+  /// The window is gone, or it never opened. Another one may open already.
+  void Function() onGone = () {};
+
+  /// Whether it is there or about to be, until it starts to close.
   bool get isOpen => _window != null;
 
   /// Where the window is, or was before it closed.
@@ -131,7 +138,9 @@ final class DesktopSheet({
     }
   }
 
-  Future<void> close() async {
+  Future<void> close() => _close(takesPip: false);
+
+  Future<void> _close({required bool takesPip}) async {
     final window = _window;
     if (window == null) return;
     final (hasOpened, isShown) = (_hasOpened, _isShown);
@@ -139,17 +148,26 @@ final class DesktopSheet({
     _area = null;
     _hasOpened = false;
     _isShown = false;
-    await (_closing = _closeWindow(window, tells: hasOpened, slides: isShown));
+    await (_closing = _closeWindow(
+      window,
+      tells: hasOpened,
+      slides: isShown,
+      takesPip: takesPip,
+    ));
   }
 
   Future<void> _closeWindow(
     Future<FloatingWindow> opening, {
     required bool tells,
     required bool slides,
+    required bool takesPip,
   }) async {
     try {
       final window = await opening;
       final leaving = _leaving = Completer<void>();
+      if (tells && !takesPip) {
+        await sendPipOff().timeout(_longestSlide, onTimeout: () {});
+      }
       if (tells) _events.add(const AssistantClosed());
       if (slides) {
         await leaving.future.timeout(_longestSlide, onTimeout: () {});
@@ -159,6 +177,8 @@ final class DesktopSheet({
     } on Exception {
       // It never opened, or it is gone already.
     }
+    if (takesPip) _events.add(const AssistantDismissed());
+    onGone();
   }
 
   /// Something happened at Pip, whom the assistant follows like the sheet.
@@ -166,7 +186,7 @@ final class DesktopSheet({
 
   /// Closes the sheet and takes Pip away with it.
   Future<void> dismiss() async {
-    await close();
+    if (isOpen) return await _close(takesPip: true);
     _events.add(const AssistantDismissed());
   }
 }

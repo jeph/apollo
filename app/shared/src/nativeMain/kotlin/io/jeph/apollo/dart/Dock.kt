@@ -33,6 +33,11 @@ fun enterArea(dock: COpaquePointer, width: Float, height: Float) = forDart(other
 fun crossToArea(dock: COpaquePointer, width: Float, height: Float, dx: Float, dy: Float) =
     forDart(otherwise = Unit) { dock.kept<FloatingDock>().cross(width, height, dx, dy) }
 
+@CName("apollo_dock_fly_home")
+fun flyHome(dock: COpaquePointer, x: Float, y: Float) = forDart(otherwise = Unit) {
+    dock.kept<FloatingDock>().flyHome(x, y)
+}
+
 /** The phase is a number of [TouchPhase]. Returns whether this ended a tap. */
 @CName("apollo_dock_touch")
 fun touchDock(

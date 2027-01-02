@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:apollo/shared/drawing/kotlin_player.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-/// Shows what a [player] plays, whose pixels are those of the display, and
-/// repaints nothing else.
+/// Lets a [player] play and shows it. Of several views with the same player,
+/// only one may be shown at a time.
 class const DrawingView({
   required final KotlinPlayer player,
 
@@ -23,7 +24,6 @@ class const DrawingView({
 }
 
 class _DrawingViewState extends State<DrawingView> {
-  final _picture = ValueNotifier<Picture?>(null);
   Timer? _timer;
   int? _frame;
 
@@ -48,8 +48,6 @@ class _DrawingViewState extends State<DrawingView> {
   void dispose() {
     _stop();
     widget.repaint.removeListener(_drawSoon);
-    _picture.value?.dispose();
-    _picture.dispose();
     super.dispose();
   }
 
@@ -71,9 +69,7 @@ class _DrawingViewState extends State<DrawingView> {
     _frame = null;
     final refreshRate = View.of(context).display.refreshRate;
     final rate = widget.draw(now, refreshRate);
-    final picture = widget.player.play();
-    _picture.value?.dispose();
-    _picture.value = picture;
+    widget.player.play();
     if (rate != null) _drawAfter((refreshRate / rate).round(), refreshRate);
   }
 
@@ -84,16 +80,33 @@ class _DrawingViewState extends State<DrawingView> {
   }
 
   @override
+  Widget build(BuildContext context) =>
+      PlayedPicture(player: widget.player, isShown: widget.isShown);
+}
+
+/// The last frame of a [player], whose pixels are those of the display.
+/// Repaints nothing else.
+class const PlayedPicture({
+  required final KotlinPlayer player,
+  required final bool isShown,
+  super.key,
+}) extends StatelessWidget {
+  @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: CustomPaint(
-      painter: _PicturePainter(_picture, View.of(context).devicePixelRatio),
+      painter: isShown
+          ? _PicturePainter(
+              player.picture,
+              MediaQuery.devicePixelRatioOf(context),
+            )
+          : null,
       size: .infinite,
     ),
   );
 }
 
 class _PicturePainter(
-  final ValueNotifier<Picture?> _picture,
+  final ValueListenable<Picture?> _picture,
   final double _pixelRatio,
 ) extends CustomPainter {
   this : super(repaint: _picture);
