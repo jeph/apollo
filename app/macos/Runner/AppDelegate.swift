@@ -11,6 +11,10 @@ class AppDelegate: FlutterAppDelegate, NSMenuItemValidation {
     mainWindowItem?.title = mainFlutterWindow.title
   }
 
+  override func applicationDidFinishLaunching(_ notification: Notification) {
+    (mainFlutterWindow as? MainFlutterWindow)?.start()
+  }
+
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
     return false
   }

@@ -10,6 +10,7 @@ class MainFlutterWindow: NSWindow {
   private var computerApps: ComputerApps?
   private var statusIcon: StatusIcon?
   private var shortcut: GlobalShortcut?
+  private var loginItem: LoginItem?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -26,6 +27,13 @@ class MainFlutterWindow: NSWindow {
     super.close()
     if isFullScreen, let frameBeforeFullScreen { setFrame(frameBeforeFullScreen, display: false) }
     states?.windowDidOpenOrClose(self)
+  }
+
+  // Left alone, Flutter only starts once its view appears, and misses that the window opened.
+  func start() {
+    (contentViewController as? FlutterViewController)?.engine.run(withEntrypoint: nil)
+    states?.windowDidOpenOrClose(self)
+    if loginItem?.startsWithoutWindow != true { makeKeyAndOrderFront(nil) }
   }
 
   @objc private func willEnterFullScreen(_ notification: Notification) {
@@ -59,6 +67,7 @@ class MainFlutterWindow: NSWindow {
     answerTimeZone(through: messenger)
     statusIcon = StatusIcon(messenger: messenger)
     shortcut = GlobalShortcut(messenger: messenger)
+    loginItem = LoginItem(messenger: messenger, defaults: .standard)
   }
 
   private func configureWindow() {

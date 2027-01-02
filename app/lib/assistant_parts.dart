@@ -5,8 +5,10 @@ import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/desktop/data/mac_global_shortcut.dart';
+import 'package:apollo/desktop/data/method_channel_login_item.dart';
 import 'package:apollo/desktop/data/method_channel_status_icon.dart';
 import 'package:apollo/desktop/domain/global_shortcut.dart';
+import 'package:apollo/desktop/domain/login_item.dart';
 import 'package:apollo/desktop/domain/status_icon.dart';
 import 'package:apollo/live/data/android_headset_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
@@ -44,6 +46,7 @@ typedef DesktopEntrances = ({
   StatusIcon statusIcon,
   GlobalShortcut shortcut,
   KeyCombination usualShortcut,
+  LoginItem loginItem,
 });
 
 /// Null where Apollo has no assistant. On the Mac, only a debug build started
@@ -119,6 +122,9 @@ AssistantParts _macParts(
         key: PhysicalKeyboardKey.space.usbHidUsage,
         alt: true,
         shift: true,
+      ),
+      loginItem: const MethodChannelLoginItem(
+        MethodChannel('apollo/login-item'),
       ),
     ),
   );

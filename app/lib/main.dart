@@ -484,6 +484,7 @@ Future<void> main() async {
       desktopAssistant = (
         assistant: assistantSwitch,
         isShortcutRefused: entrances.isShortcutRefused,
+        loginItem: desktop.loginItem,
       );
     }
     assistant = (

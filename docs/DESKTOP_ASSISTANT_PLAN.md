@@ -379,7 +379,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   With the assistant on, a menu bar icon opens the assistant, opens Apollo or quits. The assistant works with Apollo's window closed and doesn't bring it back. On Windows, closing the window quits Apollo as long as the assistant is off.
 - [x] **62. `desktop` — Global shortcut** `[M]`
   Opens the assistant from any app, with ⇧⌥Space at first. Says so if macOS refuses the shortcut. Stored as keys, not as Mac key codes.
-- [ ] **63. `desktop` — Open at login** `[M]`
+- [x] **63. `desktop` — Open at login** `[M]`
   A setting, off at first. Starts without a window.
 - [ ] **64. `assistant/data` — The sheet's window** `[M]`
   The assistant's sheet in a floating window on the display with the pointer, resting near the bottom as on a wide Android screen. Android keeps its single view.
