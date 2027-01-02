@@ -87,6 +87,10 @@ Pip and Pilot's logic exist once, in Kotlin that Android uses directly and that 
 - **Only the platform's own part differs:** windows, permissions, capturing the screen, mouse and keyboard or touch, and carrying out a drawing step.
 - **One exception:** the X that puts Pip away, the buttons beside him, the approval card, and Pilot's banner and confirmation card. Their rules, wording and order are shared. The controls themselves are Android views on Android and one set of Flutter widgets on Mac and Windows, because they need the system's text, keyboard and screen reader.
 
+### The same as on Android
+
+Features, limits and defaults on the Mac match Android's. Where there is a choice, copy Android. Differ only where the system makes it necessary, and write the reason into [Changes](#changes).
+
 ### No one-way doors
 
 Windows isn't built or tried by hand in this plan, but nothing may stand in its way.
@@ -526,7 +530,7 @@ Against the fake Skydive, until Task 115.
 - [x] **113. `pilot` — What Skydive can't touch** `[M]`
   Apollo itself and the locked screen. Password fields were refused too, until Task 113a.
 - [ ] **113a. `pilot` — Skydive may type passwords on the Mac** `[M]`
-  As on Android. The user's own keys still stop it, and nothing typed gets into a log.
+  As on Android. The user's own keys still stop it, and nothing typed gets into a log. If macOS itself prevents it, leave it at that.
 - [ ] **114. `pilot` — A whole Pilot session** `[M]`
   Start it from the sheet with its introduction and notices. Every scene of Task 12 that fits a computer runs against the fake, and every way to end it leaves nothing on the screen.
 - [ ] **115. `pilot` — First sessions with the real Skydive** `[Q]`
