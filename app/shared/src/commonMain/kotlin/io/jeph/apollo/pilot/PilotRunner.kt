@@ -9,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private const val LONGEST_SLEEP_MS = 10_000L
+private val SKIPPED_FOR_USER = Verdict.Skipped(Miss.TAKEN_OVER)
 
 interface PilotCanvas {
     fun point(at: PicturePoint)
@@ -38,15 +39,16 @@ class PilotRunner(
     private val hands: PilotHands,
     private val canvas: PilotCanvas,
     private val reports: PilotReports,
-    now: () -> Long
+    private val now: () -> Long
 ) {
     private val board = InkBoard(canvas::show, reports::wrote)
     private val queue = OrderQueue(now)
+    private var takenOverAt = Long.MIN_VALUE
 
     /** What became of the orders that Skydive hasn't heard about yet. */
     private val results = mutableListOf<OrderResult>()
     private var worker: Job? = null
-    val isBusy get() = queue.ids.isNotEmpty()
+    val isBusy get() = queue.ids.isNotEmpty() || hands.isHolding
 
     fun start() {
         worker = scope.launch {
@@ -68,6 +70,8 @@ class PilotRunner(
 
     /** Whatever hasn't been done yet. */
     fun drop(why: Miss) {
+        if (why == Miss.TAKEN_OVER) takenOverAt = now()
+        if (!isBusy) return
         worker?.cancel()
         hands.letGo()
         queue.clear().mapTo(results) { OrderResult(it, Verdict.Skipped(why)) }
@@ -85,16 +89,20 @@ class PilotRunner(
         var hasMissed = false
         batch.forEach { order ->
             val verdict = when {
-                !order.command.actsOnScreen -> carryOut(order)
-                queue.wasDeclined(order.id) -> Verdict.Skipped(Miss.DECLINED)
-                hasMissed -> Verdict.Skipped(Miss.EARLIER_FAILED)
+                order.command.actsOnScreen && queue.wasDeclined(order.id) ->
+                    Verdict.Skipped(Miss.DECLINED)
+
+                order.wasSeenBefore(takenOverAt) && order.command.yieldsToUser -> SKIPPED_FOR_USER
+
+                hasMissed && order.command.actsOnScreen -> Verdict.Skipped(Miss.EARLIER_FAILED)
+
                 else -> carryOut(order)
             }
             // What can't be interrupted ends after everything was dropped and reported.
             currentCoroutineContext().ensureActive()
             if (verdict is Verdict.Skipped) hands.letGo()
             queue.finish(order.id)
-            hasMissed = hasMissed || verdict is Verdict.Missed
+            hasMissed = hasMissed || verdict is Verdict.Missed || verdict == SKIPPED_FOR_USER
             // Skydive refuses to hear that a confirmed click was done. It sees that in the picture.
             val isKnown = order.command is SkydiveCommand.Confirm && verdict == Verdict.Done
             if (!isKnown) results += OrderResult(order.id, verdict)
@@ -177,6 +185,14 @@ private val SkydiveCommand.worksOnApp
 private val SkydiveCommand.actsOnScreen
     get() = worksOnApp || this is SkydiveCommand.HoldKey || this == SkydiveCommand.Release ||
         this is SkydiveCommand.Confirm
+
+private val SkydiveCommand.yieldsToUser
+    get() = when (this) {
+        SkydiveCommand.CancelConfirm, SkydiveCommand.Stop, SkydiveCommand.HangUp,
+        is SkydiveCommand.Unknown -> false
+
+        else -> true
+    }
 
 /** At once, unlike a confirmation. */
 private val SkydiveCommand.changesScreen get() = worksOnApp || this is SkydiveCommand.Draw

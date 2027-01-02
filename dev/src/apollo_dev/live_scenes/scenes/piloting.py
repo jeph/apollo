@@ -603,6 +603,35 @@ def _touching(play: shared_stage.SharedStage) -> None:
 
 
 @domain.shared_scene(
+    "pilot-late-text",
+    "Text on its way when the user touches a field never reaches it",
+    "Text chosen from a new picture reaches that same field",
+)
+def _typing_after_a_touch(play: shared_stage.SharedStage) -> None:
+    pilot = play.pilot().open_page()
+    pilot.start(
+        orders.order(orders.move(pilot.spot("name"))),
+        orders.CUE,
+        orders.order(orders.text("late"), seen_ago=10, delay=0.1),
+        orders.CUE,
+        orders.PICTURE,
+        orders.order(orders.text("fresh")),
+    )
+    pilot.see_results(cockpit.MOVED)
+    play.touch(pilot.point("name"))
+    pilot.cue()
+    refused = ("text", "skipped user_input")
+    pilot.see_results(cockpit.MOVED, refused)
+    pilot.see_clicks("name")
+    play.check("no typing after the touch", passed=not pilot.reports("typed"))
+    play.shoot("untouched")
+    pilot.cue()
+    pilot.see_results(cockpit.MOVED, refused, ("text", cockpit.DONE))
+    pilot.wait_for_report("typed", lambda it: it["text"] == "fresh")
+    play.shoot("fresh")
+
+
+@domain.shared_scene(
     "pilot-user-touch-mid-batch",
     "A touch between the steps of one order drops the steps that are left",
     "Skydive also hears which steps were done",
@@ -693,6 +722,7 @@ CHAPTER = domain.Chapter(
         _asking_after_a_turn,
         _stopping,
         _touching,
+        _typing_after_a_touch,
         _touching_mid_batch,
         _hanging_up,
         _lost_by_openai,

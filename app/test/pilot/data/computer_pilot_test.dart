@@ -403,7 +403,7 @@ void main() {
       );
       await pumpEventQueue();
 
-      expect(statuses(), ['stale_input']);
+      expect(statuses(), ['user_input']);
     });
 
     test('should never do anything if the user could not stop it', () async {

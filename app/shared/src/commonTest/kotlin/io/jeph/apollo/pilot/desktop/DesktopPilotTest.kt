@@ -128,7 +128,7 @@ class DesktopPilotTest {
 
         take(now = 1_200, """{"event":"clockShowed","time":101200}""")
 
-        assertEquals(listOf("0 stale_input"), results)
+        assertEquals(listOf("0 user_input"), results)
     }
 
     @Test
@@ -193,7 +193,7 @@ class DesktopPilotTest {
         take(now = 5_000)
 
         assertEquals(0, done.count { it == "pressButton" })
-        assertContains(sent.last().text("text")!!, "used the mouse or the keyboard")
+        assertContains(sent.last().text("text")!!, "do nothing more until the user speaks")
     }
 
     @Test
@@ -225,7 +225,7 @@ class DesktopPilotTest {
         assertEquals("redrawInk", done.first { "Ink" in it })
         assertContains(done, "releaseAll")
         assertEquals(0, done.count { it == "pressButton" })
-        assertContains(sent.last().text("text")!!, "used the mouse or the keyboard")
+        assertContains(sent.last().text("text")!!, "do nothing more until the user speaks")
     }
 
     @Test
@@ -261,9 +261,29 @@ class DesktopPilotTest {
         use("open_app", "Mail")
 
         assertEquals(listOf("0 user_input", "1 user_input"), results)
-        assertContains(toolAnswer, "failed: The user used the mouse")
+        assertContains(toolAnswer, "failed: The user is using the mouse")
         val harmless = setOf("acted", "passOn", "redrawInk", "releaseAll", "sendPicture")
         assertEquals(emptyList(), done - harmless)
+    }
+
+    @Test
+    fun shouldReleaseHeldInputWithoutDroppingADragOnAnOldRelease() {
+        take(event = """{"event":"started"}""")
+        take(event = """{"event":"clockShowed","time":100000}""")
+        take(now = 100, """{"event":"userActed","input":"key"}""")
+        order("""{"type":"hold","key":"shift"}""", """{"type":"drag"}""", now = 300)
+        assertContains(done, "pressKey")
+        assertContains(done, "pressButton")
+        done.clear()
+        val seenAt = """"input_video_capture_ntp_ms":${NTP_AHEAD_MS + 100_099}"""
+        val release = """"op":"ready","command_id":"up","command":{"type":"release"}"""
+
+        tell("""{"type":"computer.commands","updates":[{$release,$seenAt}]}""", now = 400)
+        take(now = 600)
+
+        assertEquals(listOf("releaseAll"), done - setOf("acted", "sendPicture"))
+        assertEquals("up user_input", results.last())
+        assertEquals(emptyList(), sent.last().list("held_modifiers"))
     }
 
     @Test
@@ -276,7 +296,7 @@ class DesktopPilotTest {
         orderClick(time = 102_900, now = 3_200)
         orderClick(time = 103_200, now = 3_300)
 
-        assertEquals(listOf("0 stale_input", "0 succeeded"), results)
+        assertEquals(listOf("0 user_input", "0 succeeded"), results)
     }
 
     @Test

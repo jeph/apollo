@@ -646,7 +646,7 @@ def _outdated(play: mac_stage.MacStage) -> None:
     play.touch(pilot.point("field", 0.5, 0.2))
     pilot.cue()
     pilot.see_results(
-        cockpit.MOVED, ("click", "failed stale_input"), cockpit.MOVED, cockpit.CLICKED
+        ("move", _TAKEN_OVER), ("click", _TAKEN_OVER), cockpit.MOVED, cockpit.CLICKED
     )
     pilot.see_clicks("field", "second")
 

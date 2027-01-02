@@ -35,9 +35,9 @@ private const val MS_PER_SECOND = 1_000.0
 private const val HAND_RESTS_MS = 300L
 
 private val NOTES = PilotNotes(
-    takenOver = "The user used the mouse or the keyboard, so what you were about to do was " +
-        "dropped, what you held was let go and your ink was cleared. Don't do it again on your " +
-        "own. Wait for the user.",
+    takenOver = "The user is using the mouse or the keyboard now. What you were about to do was " +
+        "dropped, what you held was let go and your ink was cleared. Their request has ended " +
+        "with that, so do nothing more until the user speaks or types to you again.",
     wiped = "The user used the mouse or the keyboard, which cleared your ink.",
     turned = "The display changed, which cleared your ink."
 )

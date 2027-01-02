@@ -13,7 +13,7 @@ interface PilotHands {
     /** The keys that are held, by Skydive's own names. They go into every report. */
     val held: Set<String>
 
-    /** Whether a key or a button is down for real, which the user would notice. */
+    /** Whether a key or a button is down, including a grip saved for the next gesture. */
     val isHolding: Boolean
 
     /** Returns null once it is done. */

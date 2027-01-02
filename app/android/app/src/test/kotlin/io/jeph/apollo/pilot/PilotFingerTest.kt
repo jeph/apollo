@@ -118,6 +118,40 @@ class PilotFingerTest {
     }
 
     @Test
+    fun shouldForgetADragAndKeysWhenTheUserTouchesBetweenBatches() = runnerTest { runner ->
+        runner.take(orders(SkydiveCommand.Grab, SkydiveCommand.HoldKey("shift")))
+        runCurrent()
+        testScheduler.advanceTimeBy(100)
+        runner.drop(Miss.TAKEN_OVER)
+        runner.take(orders(SkydiveCommand.Press("a"), seenAt = 100))
+        runCurrent()
+        runner.take(orders(SkydiveCommand.Release, seenAt = 100))
+        runCurrent()
+
+        assertEquals(listOf("press a"), phone.log)
+        assertEquals(listOf("0 Done", "1 Done", "0 Done", "0 Done"), reports.log)
+    }
+
+    @Test
+    fun shouldCancelANewGripInsteadOfDroppingItWhenAnOldReleaseArrives() = runnerTest { runner ->
+        testScheduler.advanceTimeBy(100)
+        runner.drop(Miss.TAKEN_OVER)
+        testScheduler.advanceTimeBy(200)
+        runner.take(orders(SkydiveCommand.Grab, moveTo(100, 200), seenAt = 300))
+        runCurrent()
+        runner.take(orders(SkydiveCommand.Release, seenAt = 99))
+        runCurrent()
+        runner.take(orders(SkydiveCommand.Release, seenAt = 300))
+        runCurrent()
+
+        assertEquals(emptyList<String>(), phone.log)
+        assertEquals(
+            listOf("0 Done", "1 Done", "0 Skipped(why=TAKEN_OVER)", "0 Done"),
+            reports.log
+        )
+    }
+
+    @Test
     fun shouldRefuseATapThatWasChosenBeforeTheUserMovedThings() = runnerTest { runner ->
         val _ = runner.contentMoved()
         runner.take(orders(SkydiveCommand.Click(MouseButton.LEFT), seenAt = currentTime))

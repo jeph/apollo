@@ -29,8 +29,7 @@ internal class PilotFinger(
     private var grip: Grip? = null
     override val held = linkedSetOf<String>()
 
-    // It only remembers them for the next touch.
-    override val isHolding get() = false
+    override val isHolding get() = grip != null || held.isNotEmpty()
     override val pointer get() = PicturePoint(x.toInt(), y.toInt())
 
     override var movedAt = 0L

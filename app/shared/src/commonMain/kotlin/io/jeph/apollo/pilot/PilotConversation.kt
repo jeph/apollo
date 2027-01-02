@@ -44,7 +44,7 @@ class PilotConversation(
     private val runner = PilotRunner(scope, parts.hands, parts.canvas, Reports(), now)
 
     /** Whether Skydive is doing something, or holds a key or a button down. */
-    val isActing get() = runner.isBusy || parts.hands.isHolding
+    val isActing get() = runner.isBusy
 
     fun start() = runner.start()
 
@@ -77,7 +77,7 @@ class PilotConversation(
 
     fun userTouched() {
         val isTakenOver = isActing
-        if (isTakenOver) runner.drop(Miss.TAKEN_OVER)
+        runner.drop(Miss.TAKEN_OVER)
         val hadInk = runner.contentMoved()
         when {
             isTakenOver -> listener.send(noteEvent(notes.takenOver))

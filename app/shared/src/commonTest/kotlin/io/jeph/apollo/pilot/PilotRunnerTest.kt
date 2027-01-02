@@ -62,6 +62,108 @@ class PilotRunnerTest {
     }
 
     @Test
+    fun shouldIgnoreTextStillOnItsWayWhenTheUserTouchesTheScreen() = runnerTest { runner ->
+        testScheduler.advanceTimeBy(500)
+        runner.drop(Miss.TAKEN_OVER)
+        testScheduler.advanceTimeBy(100)
+        runner.take(listOf(Order("late", 499, SkydiveCommand.Type("old"))))
+        runner.take(listOf(Order("fresh", 501, SkydiveCommand.Type("new"))))
+        runner.take(listOf(Order("undated", null, SkydiveCommand.Press("enter"))))
+        runCurrent()
+
+        assertEquals(listOf("type new", "press enter"), hands.log)
+        assertEquals(
+            listOf("late Skipped(why=TAKEN_OVER)", "fresh Done", "undated Done"),
+            reports.log
+        )
+    }
+
+    @Test
+    fun shouldNotTypeOrSendAfterAnOldClickOrQuestionInTheSameBatch() = runnerTest { runner ->
+        testScheduler.advanceTimeBy(100)
+        runner.drop(Miss.TAKEN_OVER)
+        runner.take(
+            listOf(
+                Order("focus", 99, SkydiveCommand.Click(MouseButton.LEFT)),
+                Order("type", null, SkydiveCommand.Type("late"))
+            )
+        )
+        runner.take(
+            listOf(Order("ask", 99, confirm), Order("send", null, SkydiveCommand.Press("enter")))
+        )
+        runCurrent()
+
+        assertEquals(emptyList(), hands.log)
+        assertEquals(
+            listOf(
+                "focus Skipped(why=TAKEN_OVER)",
+                "type Skipped(why=EARLIER_FAILED)",
+                "ask Skipped(why=TAKEN_OVER)",
+                "send Skipped(why=EARLIER_FAILED)"
+            ),
+            reports.log
+        )
+    }
+
+    @Test
+    fun shouldUseTheLastTakeoverEvenAfterAFreshOrder() = runnerTest { runner ->
+        testScheduler.advanceTimeBy(100)
+        runner.drop(Miss.TAKEN_OVER)
+        testScheduler.advanceTimeBy(100)
+        runner.take(orders(SkydiveCommand.Type("first"), seenAt = 150))
+        runCurrent()
+        runner.drop(Miss.TAKEN_OVER)
+        testScheduler.advanceTimeBy(5_000)
+        runner.take(orders(SkydiveCommand.Type("second"), seenAt = 201))
+        runner.take(orders(SkydiveCommand.Type("late"), seenAt = 199))
+        runCurrent()
+
+        assertEquals(listOf("type first", "type second"), hands.log)
+        assertEquals(listOf("0 Done", "0 Done", "0 Skipped(why=TAKEN_OVER)"), reports.log)
+    }
+
+    @Test
+    fun shouldRefuseOldInputWithoutMovingOrShowingAQuestion() = runnerTest { runner ->
+        testScheduler.advanceTimeBy(500)
+        runner.drop(Miss.TAKEN_OVER)
+        runner.take(
+            orders(
+                moveTo(40, 70),
+                SkydiveCommand.Grab,
+                SkydiveCommand.Click(MouseButton.LEFT),
+                SkydiveCommand.Scroll(0, -400),
+                SkydiveCommand.HoldKey("cmd"),
+                SkydiveCommand.Press("q"),
+                SkydiveCommand.Shortcut("spotlight"),
+                confirm,
+                seenAt = 499
+            )
+        )
+        runCurrent()
+
+        assertEquals(emptyList(), hands.log)
+        assertEquals(0, reports.acts)
+        assertEquals((0..7).map { "$it Skipped(why=TAKEN_OVER)" }, reports.log)
+    }
+
+    @Test
+    fun shouldStillReleaseAKeyAndHangUpOnAnOldPicture() = runnerTest { runner ->
+        testScheduler.advanceTimeBy(100)
+        runner.drop(Miss.TAKEN_OVER)
+        testScheduler.advanceTimeBy(100)
+        runner.take(orders(SkydiveCommand.HoldKey("shift"), seenAt = 150))
+        runCurrent()
+        runner.take(orders(SkydiveCommand.Release, SkydiveCommand.HangUp, seenAt = 99))
+        runCurrent()
+
+        assertEquals(emptySet(), hands.held)
+        assertEquals(
+            listOf("0 Done", "hung up", "0 Skipped(why=TAKEN_OVER)", "1 Done"),
+            reports.log
+        )
+    }
+
+    @Test
     fun shouldTellWhatWasDoneBeforeTheUserTookOver() = runnerTest { runner ->
         runner.take(
             orders(
@@ -369,6 +471,7 @@ class PilotRunnerTest {
             is SkydiveCommand.Type -> note("type ${command.text}")
             is SkydiveCommand.Press -> note("press ${command.key}")
             is SkydiveCommand.HoldKey -> note("$command").also { held += command.key }
+            SkydiveCommand.Release -> note("$command").also { letGo() }
             else -> note("$command")
         }
 
