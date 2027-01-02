@@ -13,13 +13,13 @@ import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/data/pip_place_store.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
-import 'package:apollo/desktop/data/mac_computer_state.dart';
 import 'package:apollo/desktop/data/mac_displays.dart';
 import 'package:apollo/desktop/data/mac_floating_windows.dart';
 import 'package:apollo/desktop/data/mac_global_shortcut.dart';
 import 'package:apollo/desktop/data/method_channel_login_item.dart';
 import 'package:apollo/desktop/data/method_channel_status_icon.dart';
 import 'package:apollo/desktop/data/shared_preferences_shortcut.dart';
+import 'package:apollo/desktop/domain/computer_state.dart';
 import 'package:apollo/desktop/domain/global_shortcut.dart';
 import 'package:apollo/desktop/domain/login_item.dart';
 import 'package:apollo/desktop/domain/status_icon.dart';
@@ -97,6 +97,9 @@ AssistantParts? assistantParts({
   required String Function() agentName,
   required String Function() newId,
   required double Function() sheetPixelRatio,
+
+  /// Null on a phone.
+  required ComputerStateSource? computer,
   bool isDebugBuild = kDebugMode,
   bool isDesktopAskedFor = const bool.fromEnvironment(
     'APOLLO_DESKTOP_ASSISTANT',
@@ -107,17 +110,20 @@ AssistantParts? assistantParts({
     microphone,
     pausePlayback: pausePlayback,
   ),
-  TargetPlatform.macOS when isDebugBuild && isDesktopAskedFor => _macParts(
-    preferences,
-    microphone,
-    bubble,
-    agentName: agentName,
-    sheetPixelRatio: sheetPixelRatio,
-    pausePlayback: pausePlayback,
-    appName: appName,
-    openWindow: openWindow,
-    newId: newId,
-  ),
+  TargetPlatform.macOS
+      when computer != null && isDebugBuild && isDesktopAskedFor =>
+    _macParts(
+      preferences,
+      microphone,
+      bubble,
+      agentName: agentName,
+      sheetPixelRatio: sheetPixelRatio,
+      pausePlayback: pausePlayback,
+      appName: appName,
+      openWindow: openWindow,
+      newId: newId,
+      computer: computer,
+    ),
   _ => null,
 };
 
@@ -144,6 +150,7 @@ AssistantParts _macParts(
   required String appName,
   required Future<void> Function() openWindow,
   required String Function() newId,
+  required ComputerStateSource computer,
 }) {
   const device = DesktopMicrophone(AudioRecorder.new);
   final windows = MacFloatingWindows(
@@ -151,9 +158,6 @@ AssistantParts _macParts(
   );
   final displays = MacDisplays(const MethodChannel('apollo/displays'));
   final sheet = DesktopSheet(windows: windows, displays: displays);
-  final computer = MacComputerState(
-    const MethodChannel('apollo/computer-state'),
-  );
   final pip = DesktopPip(
     windows: windows,
     displays: displays,

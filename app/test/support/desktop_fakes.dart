@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:apollo/desktop/domain/computer_state.dart';
 import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 final class FakeComputer implements ComputerStateSource {
   ComputerState current = (
@@ -142,4 +144,15 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
     isClosed = true;
     await _outsideClicks.close();
   }
+}
+
+/// A window next to the one of the test.
+final class OtherWindowView(FlutterView view, @override final int viewId)
+    extends TestFlutterView {
+  this
+    : super(
+        view: view,
+        platformDispatcher: view.platformDispatcher as TestPlatformDispatcher,
+        display: view.display as TestDisplay,
+      );
 }

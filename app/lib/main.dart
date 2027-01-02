@@ -64,11 +64,13 @@ import 'package:apollo/config/domain/app_environment.dart';
 import 'package:apollo/config/domain/app_logger.dart';
 import 'package:apollo/config/presentation/copy_logs_button.dart';
 import 'package:apollo/desktop/data/app_window_views.dart';
+import 'package:apollo/desktop/data/mac_computer_state.dart';
 import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/presentation/app_windows.dart';
 import 'package:apollo/desktop/presentation/assistant_entrances.dart';
 import 'package:apollo/desktop/presentation/desktop_assistant_section.dart';
 import 'package:apollo/desktop/presentation/keyless_window.dart';
+import 'package:apollo/desktop/presentation/reduced_motion.dart';
 import 'package:apollo/desktop/presentation/window_view.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
@@ -290,7 +292,11 @@ Future<void> main() async {
     final text = await rootBundle.loadString('LICENSE');
     yield LicenseEntryWithLineBreaks(const ['Apollo'], text);
   });
-  WidgetsFlutterBinding.ensureInitialized();
+  if (defaultTargetPlatform == TargetPlatform.macOS) {
+    MacBinding();
+  } else {
+    WidgetsFlutterBinding.ensureInitialized();
+  }
   if (defaultTargetPlatform == TargetPlatform.android) {
     LicenseRegistry.addLicense(_androidLicenses);
   }
@@ -419,6 +425,9 @@ Future<void> main() async {
   Future<void> openWindow() => window.invokeMethod('open');
   final assistantBubble = SharedPreferencesAssistantBubble();
   late final AppWindowViews? windows;
+  final computer = defaultTargetPlatform == TargetPlatform.macOS
+      ? MacComputerState(const MethodChannel('apollo/computer-state'))
+      : null;
   final parts = assistantParts(
     preferences: preferences,
     microphone: microphone,
@@ -430,6 +439,7 @@ Future<void> main() async {
     newId: idGenerator.nextClientMessageId,
     sheetPixelRatio: () =>
         windows?.open.value[AppWindow.sheet]?.devicePixelRatio ?? 1,
+    computer: computer,
   );
   final shelf = parts == null
       ? null
@@ -724,6 +734,14 @@ Future<void> main() async {
     updates: updates,
   );
 
+  final allWindows = windows == null
+      ? app
+      : AppWindows(
+          open: windows.open,
+          states: windows.states,
+          content: windowContent,
+          child: app,
+        );
   final root = AttachmentScope(
     files: files,
     openPdf: files.openPdf,
@@ -763,14 +781,9 @@ Future<void> main() async {
               '${Platform.operatingSystemVersion}',
           child: AgentNameScope(
             notifier: agent,
-            child: windows == null
-                ? app
-                : AppWindows(
-                    open: windows.open,
-                    states: windows.states,
-                    content: windowContent,
-                    child: app,
-                  ),
+            child: computer == null
+                ? allWindows
+                : ReducedMotion(computer: computer, child: allWindows),
           ),
         ),
       ),

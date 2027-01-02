@@ -198,6 +198,8 @@ class _ConversationScreenState()
     _focusFade = AnimationController(
       vsync: this,
       duration: _focusHighlightDuration,
+      // It only fades, and has to be seen long enough to find the message.
+      animationBehavior: .preserve,
     );
     if (widget.focus != null) _focusFade.forward();
     _showJumpButton = ValueNotifier(!widget.reachesNewest)

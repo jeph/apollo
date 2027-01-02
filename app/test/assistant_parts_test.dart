@@ -9,6 +9,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import 'support/assistant_fakes.dart';
+import 'support/desktop_fakes.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +37,7 @@ void main() {
         agentName: () => 'Hermes',
         newId: () => 'an-id',
         sheetPixelRatio: () => 1,
+        computer: FakeComputer(),
         isDebugBuild: isDebugBuild,
         isDesktopAskedFor: isDesktopAskedFor,
       );

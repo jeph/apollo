@@ -136,7 +136,9 @@ class _SideState() extends State<_Side> {
         ignoring: !isOpen,
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: isOpen ? 1 : 0),
-          duration: _folding,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : _folding,
           curve: Curves.easeInOut,
           builder: (context, open, child) => Opacity(
             opacity: open,

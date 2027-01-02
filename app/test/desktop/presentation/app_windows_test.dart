@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/desktop_fakes.dart';
+
 const _sheetView = 7;
 
 void main() {
@@ -101,7 +103,8 @@ Future<void> _pumpApollo(WidgetTester tester, {VoidCallback? onPressed}) async {
   );
   final views = AppWindowViews(
     const MethodChannel('apollo/windows'),
-    find: ({required id}) => id == _sheetView ? _SheetView(tester.view) : null,
+    find: ({required id}) =>
+        id == _sheetView ? OtherWindowView(tester.view, _sheetView) : null,
   )..start();
   await tester.pumpWidget(
     AppWindows(
@@ -141,18 +144,6 @@ bool _hasFocus(WidgetTester tester, Key field) =>
 EditableTextState _editable(WidgetTester tester, Key field) => tester.state(
   find.descendant(of: find.byKey(field), matching: find.byType(EditableText)),
 );
-
-final class _SheetView(FlutterView view) extends TestFlutterView {
-  this
-    : super(
-        view: view,
-        platformDispatcher: view.platformDispatcher as TestPlatformDispatcher,
-        display: view.display as TestDisplay,
-      );
-
-  @override
-  int get viewId => _sheetView;
-}
 
 class const _Window(
   final String title,

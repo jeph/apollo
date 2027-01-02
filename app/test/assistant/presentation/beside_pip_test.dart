@@ -175,6 +175,30 @@ void main() {
       expect(find.text('Mute'), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+    testWidgets('should come and go at once with reduced motion', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      double opacity() => tester.widget<Opacity>(find.byType(Opacity)).opacity;
+
+      await show(tester, buttons);
+      expect(opacity(), 1);
+
+      side.value = (
+        content: null,
+        showings: 1,
+        isBubbleOnRight: true,
+        bubble: 250,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(opacity(), 0);
+    });
+
     testWidgets('should only take clicks until they fold in', (tester) async {
       await show(tester, buttons);
       await tester.pumpAndSettle();
