@@ -3,10 +3,10 @@ package io.jeph.apollo.assistant
 import io.jeph.apollo.assistant.orb.Bedtime
 import io.jeph.apollo.assistant.orb.OrbMood
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class BubbleMemoryTest {
     private val news = mapOf(
@@ -234,5 +234,44 @@ class BubbleMemoryTest {
                 wanted + ("always" to false)
             ).map { BubbleMemory(it).stays }
         )
+    }
+
+    @Test
+    fun shouldTakeEntriesOfAnotherVersionAsMissing() {
+        val strange = mapOf(
+            "news.trip" to "soon",
+            "last" to 1L,
+            "view" to true,
+            "pip.hat" to 2L,
+            "pip.hat.every" to "often",
+            "pip.hat.changed" to "today",
+            "pip.awake" to 2.5,
+            "seatFromRight" to "left"
+        )
+
+        val memory = BubbleMemory(strange)
+
+        assertEquals("trip", memory.chat)
+        assertEquals(Bedtime(), memory.bedtime)
+        assertEquals(null to null, memory.hats.hat to memory.seatFromRight)
+    }
+
+    @Test
+    fun shouldNameTheLastChatUnlessTheNewsMayBeFromAnother() {
+        fun describe(isWorking: Boolean, title: String?, vararg stored: Pair<String, String>) =
+            BubbleMemory(mapOf("last" to "lunch", "view" to "chat:lunch") + stored)
+                .describe("Jarvis", title, isWorking)
+        val news = "news.travel" to "1700000000000:7"
+        val question = "question" to "lunch"
+
+        assertEquals("Lunch, working", describe(true, "Lunch"))
+        assertEquals("Lunch, working", describe(true, "Lunch", "view" to "chats"))
+        assertEquals("Jarvis, something new", describe(false, "Lunch", news))
+        assertEquals("Jarvis, needs your answer", describe(false, "Lunch", question))
+        assertEquals("Jarvis, something new, still working", describe(true, "Lunch", news))
+        assertEquals("Jarvis, needs your answer, still working", describe(true, "Lunch", question))
+        assertEquals("Lunch", describe(false, "Lunch"))
+        assertEquals("Jarvis", describe(false, "Lunch", "view" to "chats"))
+        assertEquals("Jarvis", describe(false, null))
     }
 }

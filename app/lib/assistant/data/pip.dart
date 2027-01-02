@@ -1,9 +1,7 @@
+import 'dart:convert';
 import 'dart:ffi';
 
-import 'package:apollo/assistant/domain/birthday.dart';
-import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
-import 'package:apollo/assistant/domain/pip_hat_rotation.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/shared/native/apollo_shared.dart';
 import 'package:flutter/foundation.dart';
@@ -59,31 +57,69 @@ external void _tellTime(
   int day,
 );
 
+@Native<Int32 Function(Pointer<Void>, Pointer<Uint16>, Int32)>(
+  symbol: 'apollo_pip_recall',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external int _recall(Pointer<Void> pip, Pointer<Uint16> stored, int length);
+
+@Native<Bool Function(Pointer<Void>, Bool, Bool)>(
+  symbol: 'apollo_pip_belongs',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external bool _belongs(Pointer<Void> pip, bool isLive, bool keepsChat);
+
+@Native<Int32 Function(Pointer<Void>, Pointer<Uint16>, Int32)>(
+  symbol: 'apollo_pip_chat',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external int _chat(Pointer<Void> pip, Pointer<Uint16> into, int room);
+
+@Native<Bool Function(Pointer<Void>, Bool)>(
+  symbol: 'apollo_pip_dismiss',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external bool _dismiss(Pointer<Void> pip, bool isDismissed);
+
+@Native<Bool Function(Pointer<Void>, Bool)>(
+  symbol: 'apollo_pip_pin',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external bool _pin(Pointer<Void> pip, bool isPinned);
+
+@Native<Bool Function(Pointer<Void>, Bool, Bool)>(
+  symbol: 'apollo_pip_work',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external bool _work(Pointer<Void> pip, bool isWorking, bool isInSheet);
+
 @Native<
   Int32 Function(
     Pointer<Void>,
     Pointer<Uint16>,
     Int32,
-    Int64,
-    Int32,
-    Pointer<Uint16>,
-    Int32,
     Pointer<Uint16>,
     Int32,
     Bool,
+    Pointer<Uint16>,
+    Int32,
   )
->(symbol: 'apollo_pip_wish', assetId: apolloShared, isLeaf: true)
-external int _wish(
+>(symbol: 'apollo_pip_describe', assetId: apolloShared, isLeaf: true)
+external int _describe(
   Pointer<Void> pip,
-  Pointer<Uint16> usual,
-  int usualLength,
-  int changed,
-  int every,
-  Pointer<Uint16> leftOut,
-  int leftOutLength,
-  Pointer<Uint16> birthday,
-  int birthdayLength,
-  bool holidays,
+  Pointer<Uint16> agentName,
+  int nameLength,
+  Pointer<Uint16> title,
+  int titleLength,
+  bool isWorking,
+  Pointer<Uint16> into,
+  int room,
 );
 
 @Native<Void Function(Pointer<Void>)>(
@@ -113,20 +149,6 @@ external int _nextHat(Pointer<Void> pip);
   isLeaf: true,
 )
 external int _changeHat(Pointer<Void> pip, bool isSeen);
-
-@Native<Void Function(Pointer<Void>, Int32, Int32)>(
-  symbol: 'apollo_pip_sleep_at',
-  assetId: apolloShared,
-  isLeaf: true,
-)
-external void _sleepAt(Pointer<Void> pip, int awake, int sleepy);
-
-@Native<Void Function(Pointer<Void>, Int32)>(
-  symbol: 'apollo_pip_feel',
-  assetId: apolloShared,
-  isLeaf: true,
-)
-external void _feel(Pointer<Void> pip, int mood);
 
 @Native<Void Function(Pointer<Void>, Int32, Bool, Bool, Bool)>(
   symbol: 'apollo_pip_live',
@@ -216,30 +238,11 @@ external double _draw(
   double width,
 );
 
-/// Kotlin's `OrbMood` has the same ones in the same order.
-enum PipMood {
-  resting,
-  working,
-  unread,
-
-  /// Hermes still works, while something from elsewhere waits for the user.
-  workingUnread,
-}
-
 /// The edge of the screen where Pip waits, as Kotlin's `OrbEdge` has them.
 enum PipEdge { left, right }
 
 /// Kotlin's `PopMove` has the same ones in the same order.
 enum PipPop { up, away }
-
-/// What the user wants Pip to wear. He `changed` his hat by himself then.
-typedef PipHatWishes = ({
-  PipHat usual,
-  DateTime? changed,
-  PipHatRotation rotation,
-  Birthday? birthday,
-  bool holidays,
-});
 
 /// What decides how much Pip may move. He only holds still on a locked screen.
 typedef PipDevice = ({bool isAnimated, bool savesPower, bool isLocked});
@@ -281,29 +284,60 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
   /// Load its shaders first.
   void wear(PipHat hat) => _change(() => _wear(handle, hat.index - 1));
 
-  /// Returns the hat that he should [wear] now.
-  PipHat wish(PipHatWishes wishes, DateTime now) {
+  /// Takes all that Apollo has [stored]. Returns the hat that he should [wear]
+  /// now.
+  PipHat recall(Map<String, Object?> stored, DateTime now) {
     _tell(now);
-    final (:usual, :changed, :rotation, :birthday, :holidays) = wishes;
-    final hat = kotlinText(usual.name);
-    final leftOut = kotlinText(
-      [for (final hat in rotation.leftOut) hat.name].join(','),
+    final text = kotlinText(jsonEncode(stored));
+    return _hatOf(_change(() => _recall(handle, text.address, text.length)));
+  }
+
+  /// Whether he waits at the edge of the screen.
+  bool belongs({required bool isLive, required bool keepsChat}) =>
+      callKotlin(() => _belongs(handle, isLive, keepsChat));
+
+  /// What a click on him opens, or null for what the sheet showed last.
+  String? get chat {
+    final chat = readKotlinText(
+      (into) => _chat(handle, into.address, into.length),
     );
-    final born = kotlinText(birthday == null ? '' : encodeBirthday(birthday));
-    return _hatOf(
-      callKotlin(
-        () => _wish(
-          handle,
-          hat.address,
-          hat.length,
-          changed?.millisecondsSinceEpoch ?? _nothing,
-          rotation.every?.inMinutes ?? _nothing,
-          leftOut.address,
-          leftOut.length,
-          born.address,
-          born.length,
-          holidays,
-        ),
+    return chat.isEmpty ? null : chat;
+  }
+
+  /// Shows whether Hermes works, and what waits for the user elsewhere, unless
+  /// he [isInSheet].
+  void work({required bool isWorking, bool isInSheet = false}) {
+    if (callKotlin(() => _work(handle, isWorking, isInSheet))) {
+      notifyListeners();
+    }
+  }
+
+  /// Whether the user dropped him on the X, and hasn't used the assistant
+  /// since. Returns whether that is new and has to be stored.
+  bool dismiss({required bool isDismissed}) =>
+      callKotlin(() => _dismiss(handle, isDismissed));
+
+  /// Whether he stays until the shortcut opens the assistant, which he only
+  /// does once Apollo is paired. Returns whether that is new and has to be
+  /// stored.
+  bool pin({required bool isPinned}) =>
+      callKotlin(() => _pin(handle, isPinned));
+
+  /// What a screen reader says of him outside a call. The [title] is that of
+  /// the chat in the assistant.
+  String describe(String agentName, String? title, {required bool isWorking}) {
+    final name = kotlinText(agentName);
+    final chat = kotlinText(title ?? '');
+    return readKotlinText(
+      (into) => _describe(
+        handle,
+        name.address,
+        name.length,
+        chat.address,
+        chat.length,
+        isWorking,
+        into.address,
+        into.length,
       ),
     );
   }
@@ -315,7 +349,7 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
   }
 
   /// Whether he should [changeHat], which needs the shaders of the [nextHat].
-  /// Tell him his [wish] first. While he [isSeen], he finishes what he does.
+  /// [recall] first. While he [isSeen], he finishes what he does.
   bool isHatDue(DateTime now, {required bool isSeen}) {
     _tell(now);
     return callKotlin(() => _isHatDue(handle, isSeen));
@@ -340,16 +374,6 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
 
   /// Only Dart has an entry for no hat.
   static PipHat _hatOf(int hat) => PipHat.values[hat + 1];
-
-  void sleepAt(PipBedtime bedtime) => _change(
-    () => _sleepAt(
-      handle,
-      bedtime.awake?.inMinutes ?? _nothing,
-      bedtime.sleepy?.inMinutes ?? _nothing,
-    ),
-  );
-
-  void feel(PipMood mood) => _change(() => _feel(handle, mood.index));
 
   /// Null outside a Live call.
   void live(BubbleLook? look) => _change(

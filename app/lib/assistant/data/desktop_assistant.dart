@@ -126,6 +126,7 @@ final class const DesktopAssistant(
 
   @override
   Future<void> openApp() async {
+    pip.stay();
     await sheet.close();
     await _openApp();
   }

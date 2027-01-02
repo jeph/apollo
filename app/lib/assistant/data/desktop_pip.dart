@@ -10,7 +10,6 @@ import 'package:apollo/assistant/data/pip_window.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/call_side.dart';
-import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/desktop/domain/computer_state.dart';
 import 'package:apollo/desktop/domain/display.dart';
@@ -70,14 +69,12 @@ final class DesktopPip({
   final _dressed = Completer<void>();
   AssistantFrame? _frame;
   PipHat? _wanted;
-  PipBedtime? _bedtime;
-  PipMood? _mood;
   BubbleLook? _live;
   bool _isOn = false;
   bool _hasStarted = false;
-  BubbleNews _news = .none;
-  bool _stays = false;
-  bool _isDismissed = false;
+
+  /// How often he changed what is stored.
+  int _stores = 0;
   bool _isOut = false;
   bool _isChangingHat = false;
 
@@ -89,13 +86,14 @@ final class DesktopPip({
 
   /// Nothing of him is there before he is first turned on.
   void turn({required bool on}) {
+    if (on && !_isOn && _hasStarted) _setDismissed(isDismissed: false);
     _isOn = on;
-    if (on) _isDismissed = false;
     if (on && !_hasStarted) {
       _hasStarted = true;
       _sheet
         ..sendPipOff = _comeOut
         ..onGone = (() => unawaited(_sheetGone()))
+        ..prepare = _prepare
         ..events.listen(_follow);
       _bubble.changes.listen((_) => unawaited(_read()));
       unawaited(_read());
@@ -122,29 +120,62 @@ final class DesktopPip({
     final wasLive = _frame?.live != null;
     _frame = frame;
     handover.follow(seat: frame.seat);
-    if (frame.live != null && !wasLive) _isDismissed = false;
+    if (frame.live != null && !wasLive) _setDismissed(isDismissed: false);
     if (frame.live == null && _isHangingUp) return _dismiss();
     _update();
   }
 
-  /// Once dismissed, he stays away until the assistant is used again. He stays
-  /// after a call that was hung up beside him.
+  /// Once dismissed, he stays away until the assistant is used again.
+  void _setDismissed({required bool isDismissed}) {
+    if (!figure.dismiss(isDismissed: isDismissed)) return;
+    _stores++;
+    unawaited(_bubble.setDismissed(isDismissed: isDismissed));
+  }
+
+  void _setPinned({required bool isPinned}) {
+    if (!figure.pin(isPinned: isPinned)) return;
+    _stores++;
+    unawaited(_bubble.setPinned(isPinned: isPinned));
+  }
+
+  /// He waits for the user after the sheet led to Apollo.
+  void stay() {
+    _setPinned(isPinned: true);
+    _update();
+  }
+
+  /// A click on him opens what waits for the user. Without him on the screen,
+  /// the shortcut opens a new chat.
+  Future<AssistantOpened> _prepare({required bool resume}) async {
+    try {
+      await _read();
+    } on Object {
+      // The sheet opens even if he can't remember anything.
+      return AssistantOpened(resume: resume);
+    }
+    final opening = AssistantOpened(
+      resume: resume,
+      startsOver: !resume && !_belongsHere,
+      conversationId: resume ? figure.chat : null,
+    );
+    if (!resume) _setPinned(isPinned: false);
+    return opening;
+  }
+
   void _follow(AssistantEvent event) {
     switch (event) {
-      case AssistantOpened(:final resume):
-        _isDismissed = false;
-        if (!resume) unawaited(_bubble.setPinned(pinned: false));
+      case AssistantOpened():
+        _setDismissed(isDismissed: false);
         figure.assistantOpens(DateTime.now());
         unawaited(_changeHat());
       case AssistantClosed():
-        break;
+        // What the sheet showed last may be new.
+        unawaited(_read());
       case AssistantDismissed():
-        _isDismissed = true;
-        unawaited(_bubble.setPinned(pinned: false));
-      case BubbleTouched(gesture: BubbleGesture.hangUp):
-        _isDismissed = false;
-        _stays = true;
-        unawaited(_bubble.setPinned(pinned: true));
+        _setDismissed(isDismissed: true);
+      case BubbleTouched(gesture: .hangUp):
+        _setDismissed(isDismissed: false);
+        _setPinned(isPinned: true);
       default:
         return;
     }
@@ -235,24 +266,18 @@ final class DesktopPip({
   void _dismiss() {
     _isHangingUp = false;
     // The event only comes once an open sheet has slid out.
-    _isDismissed = true;
+    _setDismissed(isDismissed: true);
     unawaited(_sheet.dismiss());
   }
 
   Future<void> _read() async {
-    final bedtime = await _bubble.pipBedtime();
-    if (bedtime != _bedtime) figure.sleepAt(_bedtime = bedtime);
-    _news = await _bubble.news();
-    _stays = await _bubble.stays();
+    final stores = _stores;
+    final stored = await _bubble.stored();
+    // That may be older than what he knows. He hears when he can read again.
+    if (stores != _stores) return;
+    final hat = figure.recall(stored, DateTime.now());
     _update();
-    final wishes = (
-      usual: await _bubble.pipHat(),
-      changed: await _bubble.pipHatChanged(),
-      rotation: await _bubble.pipHatRotation(),
-      birthday: await _bubble.birthday(),
-      holidays: await _bubble.overridesHatOnHolidays(),
-    );
-    await _wear(figure.wish(wishes, DateTime.now()));
+    unawaited(_wear(hat));
   }
 
   Future<void> _wear(PipHat hat) async {
@@ -271,16 +296,8 @@ final class DesktopPip({
 
   void _update() {
     if (!_hasStarted) return;
-    final isWorking = _frame?.mood == AssistantMood.working;
     // What is new elsewhere doesn't matter in the sheet.
-    final hasNews = _news != .none && !_sheet.isOpen;
-    final mood = switch ((isWorking, hasNews)) {
-      (true, true) => PipMood.workingUnread,
-      (true, false) => PipMood.working,
-      (false, true) => PipMood.unread,
-      (false, false) => PipMood.resting,
-    };
-    if (mood != _mood) figure.feel(_mood = mood);
+    figure.work(isWorking: _isWorking, isInSheet: _sheet.isOpen);
     final live = _frame?.live;
     if (live != _live) figure.live(_live = live);
     _docked.hangsUp = live != null;
@@ -292,18 +309,14 @@ final class DesktopPip({
     _isOut ? unawaited(_show()) : _docked.hide();
   }
 
+  bool get _isWorking => _frame?.mood == AssistantMood.working;
+
   /// The agent may have another name by now.
   void describe() {
     final name = _agentName();
-    final news = _news == .question
-        ? '$name, needs your answer'
-        : '$name, something new';
-    description.value = switch ((_frame?.live, _mood)) {
-      (final live?, _) => '$name ${callDescription(live)}',
-      (_, PipMood.unread) => news,
-      (_, PipMood.workingUnread) => '$news, still working',
-      (_, PipMood.working) => '${_frame?.title ?? name}, working',
-      (_, _) => _frame?.title ?? name,
+    description.value = switch (_frame?.live) {
+      final live? => '$name ${callDescription(live)}',
+      null => figure.describe(name, _frame?.title, isWorking: _isWorking),
     };
   }
 
@@ -311,9 +324,10 @@ final class DesktopPip({
   bool get _belongsHere {
     if (!_isOn || _isHangingUp) return false;
     final frame = _frame;
-    if (frame?.live != null) return true;
-    final keepsChat = frame != null && frame.keepsBubble && frame.title != null;
-    return !_isDismissed && (_stays || keepsChat);
+    return figure.belongs(
+      isLive: frame?.live != null,
+      keepsChat: frame != null && frame.keepsBubble && frame.title != null,
+    );
   }
 
   Future<void> _show() async {

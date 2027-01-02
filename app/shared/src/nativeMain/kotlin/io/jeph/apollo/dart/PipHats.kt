@@ -2,36 +2,38 @@
 
 package io.jeph.apollo.dart
 
+import io.jeph.apollo.assistant.BubbleMemory
 import io.jeph.apollo.assistant.Day
-import io.jeph.apollo.assistant.DayHats
 import io.jeph.apollo.assistant.HatChanger
-import io.jeph.apollo.assistant.HatWishes
 import io.jeph.apollo.assistant.orb.AssistantOrb
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.random.Random
 import kotlinx.cinterop.COpaquePointer
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.UShortVar
 
-/** Lets Pip change hats by himself. Dart knows the time, and has the shaders of a hat ready. */
+/**
+ * What Pip remembers, and the hats he changes by himself. Dart knows the time, and has the shaders
+ * of a hat ready.
+ */
 internal class PipHats(private val orb: AssistantOrb) {
     private var now = 0L
     private var today = Day(year = 1970, month = 1, day = 1)
-    private var wishes: (usual: String?, changed: Long?) -> HatWishes =
-        { usual, changed -> HatWishes(usual, null, null, changed, null, false) }
-    private var stored = wishes(null, null)
-    private var dressed = stored.on(today)
+    private var stored = emptyMap<String, Any?>()
+    var memory = BubbleMemory(stored)
+        private set
     private var picked: PipHat? = null
     private val changer by lazy {
         HatChanger(
-            recall = { stored.on(it) },
-            rotation = { dressed.rotation },
+            recall = { BubbleMemory(stored, it).hats },
+            rotation = { memory.hats.rotation },
             prepare = {},
             wear = { hat, now ->
                 picked = hat
-                stored = wishes(hat.name.lowercase(), now)
+                stored += mapOf(
+                    BubbleMemory.HAT to hat.name.lowercase(),
+                    BubbleMemory.HAT_CHANGED to now
+                )
                 dress()
             },
             onNewDay = ::dress,
@@ -40,7 +42,6 @@ internal class PipHats(private val orb: AssistantOrb) {
             today = { today }
         )
     }
-    val hat get() = dressed.hat
     val next get() = changer.nextHat()
 
     /** While somebody sees him, he finishes what he does first. */
@@ -51,14 +52,27 @@ internal class PipHats(private val orb: AssistantOrb) {
         this.today = today
     }
 
-    fun wish(
-        usual: String?,
-        changed: Long?,
-        wishes: (usual: String?, changed: Long?) -> HatWishes
-    ) {
-        this.wishes = wishes
-        stored = wishes(usual, changed)
-        dressed = stored.on(changer.day)
+    /** Pip keeps his hat until Dart has the shaders of another. */
+    fun recall(stored: Map<String, Any?>) {
+        memory = BubbleMemory(stored, changer.day)
+        this.stored = stored
+        orb.bedtime = memory.bedtime
+    }
+
+    fun dismiss(isDismissed: Boolean): Boolean {
+        if (memory.dismissed == isDismissed) return false
+        stored += BubbleMemory.DISMISSED to isDismissed
+        if (isDismissed) stored -= BubbleMemory.PINNED
+        memory = BubbleMemory(stored, changer.day)
+        return true
+    }
+
+    /** Before Apollo is paired, there is nothing to stay for. */
+    fun pin(isPinned: Boolean): Boolean {
+        if (memory.pinned == isPinned || (isPinned && !memory.paired)) return false
+        stored += BubbleMemory.PINNED to isPinned
+        memory = BubbleMemory(stored, changer.day)
+        return true
     }
 
     fun assistantOpens() = changer.assistantOpens(isSeen = true)
@@ -77,44 +91,19 @@ internal class PipHats(private val orb: AssistantOrb) {
     }
 
     private fun dress() {
-        dressed = stored.on(changer.day)
-        orb.hat = dressed.hat
+        memory = BubbleMemory(stored, changer.day)
+        orb.hat = memory.hats.hat
     }
 }
 
-private fun PipHat?.number() = this?.ordinal ?: NOTHING
+internal fun PipHat?.number() = this?.ordinal ?: NOTHING
 
-private fun COpaquePointer.hats() = pip().hats
+internal fun COpaquePointer.hats() = pip().hats
 
 /** Comes before everything else here that goes by the time. */
 @CName("apollo_pip_tell_time")
 fun tellTime(pip: COpaquePointer, now: Long, year: Int, month: Int, day: Int) =
     forDart(otherwise = Unit) { pip.hats().tellTime(now, Day(year, month, day)) }
-
-/** Takes what the user wants in the words that Apollo stores, and returns the hat for now. */
-@CName("apollo_pip_wish")
-fun wish(
-    pip: COpaquePointer,
-    usual: CPointer<UShortVar>,
-    usualLength: Int,
-    changed: Long,
-    every: Int,
-    leftOut: CPointer<UShortVar>,
-    leftOutLength: Int,
-    birthday: CPointer<UShortVar>,
-    birthdayLength: Int,
-    holidays: Boolean
-): Int = forDart(otherwise = NOTHING) {
-    val minutes = every.takeIf { it != NOTHING }?.toLong()
-    val without = leftOut.readText(leftOutLength)
-    val born = birthday.readText(birthdayLength).ifEmpty { null }
-    pip.hats().run {
-        wish(usual.readText(usualLength), changed.takeIf { it != NOTHING.toLong() }) { hat, time ->
-            HatWishes(hat, minutes, without, time, born, holidays)
-        }
-        hat.number()
-    }
-}
 
 @CName("apollo_pip_assistant_opens")
 fun assistantOpens(pip: COpaquePointer) = forDart(otherwise = Unit) { pip.hats().assistantOpens() }

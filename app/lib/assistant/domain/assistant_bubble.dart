@@ -22,28 +22,20 @@ typedef AssistantBubbleReport = ({
 
 /// What the assistant's bubble shows and opens, also while Apollo isn't
 /// running. Whoever draws the bubble reads it too.
-/// What waits for the user, from any chat or the Inbox.
-enum BubbleNews {
-  none,
-  something,
-
-  /// Hermes needs an answer in the last chat.
-  question,
-}
-
 abstract interface class AssistantBubbleRepository() {
   /// Something here changed while Apollo runs.
   Stream<void> get changes;
 
-  Future<BubbleNews> news();
+  /// All that is stored, by the names that Kotlin's `BubbleMemory` knows. That
+  /// has the rules for what the bubble shows and opens, and when it is there.
+  Future<Map<String, Object?>> stored();
 
-  /// Whether the bubble stays without a chat or a call, which it only does
-  /// while Apollo is paired.
-  Future<bool> stays();
+  /// Whether the user dropped the bubble on the X, and hasn't used the
+  /// assistant since. That also unpins it.
+  Future<void> setDismissed({required bool isDismissed});
 
-  /// Lets it stay although the user doesn't always want it, as after a call
-  /// that ended beside it.
-  Future<void> setPinned({required bool pinned});
+  /// Whether the bubble stays until the shortcut opens the assistant.
+  Future<void> setPinned({required bool isPinned});
 
   Future<bool> isAlwaysShown();
 
@@ -53,9 +45,6 @@ abstract interface class AssistantBubbleRepository() {
   Future<PipHat> pipHat();
 
   Future<void> setPipHat(PipHat hat);
-
-  /// When Pip last changed his hat by himself.
-  Future<DateTime?> pipHatChanged();
 
   /// Pip picked this hat himself.
   Future<void> changePipHat(PipHat hat, {required DateTime at});

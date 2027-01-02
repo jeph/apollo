@@ -289,9 +289,7 @@ final class MemoryAssistantBubbleRepository
     implements AssistantBubbleRepository {
   final _changes = StreamController<void>.broadcast(sync: true);
   bool alwaysShown = false;
-  bool isPinned = false;
   bool isPaired = true;
-  BubbleNews waiting = BubbleNews.none;
   PipHat hat = PipHat.none;
   DateTime? hatChanged;
   bool savesHat = true;
@@ -315,14 +313,13 @@ final class MemoryAssistantBubbleRepository
   Stream<void> get changes => _changes.stream;
 
   @override
-  Future<BubbleNews> news() async => waiting;
+  Future<Map<String, Object?>> stored() async => const {};
 
   @override
-  Future<bool> stays() async => (alwaysShown || isPinned) && isPaired;
+  Future<void> setDismissed({required bool isDismissed}) async {}
 
   @override
-  Future<void> setPinned({required bool pinned}) async =>
-      change(() => isPinned = pinned);
+  Future<void> setPinned({required bool isPinned}) async {}
 
   @override
   Future<bool> isAlwaysShown() async => alwaysShown;
@@ -337,9 +334,6 @@ final class MemoryAssistantBubbleRepository
   @override
   Future<void> setPipHat(PipHat hat) async =>
       savesHat ? this.hat = hat : throw const FormatException();
-
-  @override
-  Future<DateTime?> pipHatChanged() async => hatChanged;
 
   @override
   Future<void> changePipHat(PipHat hat, {required DateTime at}) async =>

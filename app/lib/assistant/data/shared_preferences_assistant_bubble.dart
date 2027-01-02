@@ -19,6 +19,7 @@ const _pipHatBirthdayKey = 'pip.hat.birthday';
 const _pipAwakeKey = 'pip.awake';
 const _pipSleepyKey = 'pip.sleepy';
 const _pairedKey = 'paired';
+const _dismissedKey = 'dismissed';
 const _pinnedKey = 'pinned';
 const _lastKey = 'last';
 const _questionKey = 'question';
@@ -60,28 +61,17 @@ final class SharedPreferencesAssistantBubble()
   }
 
   @override
-  Future<BubbleNews> news() async {
-    final stored = await _preferences.getAll();
-    final last = stored[_lastKey];
-    if (last != null && stored[_questionKey] == last) return .question;
-    return stored.keys.any((key) => key.startsWith(_newsPrefix))
-        ? .something
-        : .none;
-  }
+  Future<Map<String, Object?>> stored() => _preferences.getAll();
 
   @override
-  Future<bool> stays() async =>
-      (await isAlwaysShown() || await _isPinned()) &&
-      (await _preferences.getBool(_pairedKey) ?? false);
-
-  Future<bool> _isPinned() async =>
-      await _preferences.getBool(_pinnedKey) ?? false;
+  Future<void> setDismissed({required bool isDismissed}) => _store(() async {
+    await _preferences.setBool(_dismissedKey, isDismissed);
+    if (isDismissed) await _preferences.remove(_pinnedKey);
+  });
 
   @override
-  Future<void> setPinned({required bool pinned}) async {
-    if (await _isPinned() == pinned) return;
-    await _store(() => _preferences.setBool(_pinnedKey, pinned));
-  }
+  Future<void> setPinned({required bool isPinned}) =>
+      _store(() => _preferences.setBool(_pinnedKey, isPinned));
 
   @override
   Future<bool> isAlwaysShown() async =>
@@ -99,13 +89,6 @@ final class SharedPreferencesAssistantBubble()
   @override
   Future<void> setPipHat(PipHat hat) =>
       _store(() => _preferences.setString(_pipHatKey, hat.name));
-
-  @override
-  Future<DateTime?> pipHatChanged() async =>
-      switch (await _preferences.getInt(_pipHatChangedKey)) {
-        null => null,
-        final time => DateTime.fromMillisecondsSinceEpoch(time, isUtc: true),
-      };
 
   @override
   Future<void> changePipHat(PipHat hat, {required DateTime at}) =>

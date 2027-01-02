@@ -45,6 +45,11 @@ final class DesktopSheet({
   /// Whether it is there or about to be, until it starts to close.
   bool get isOpen => _window != null;
 
+  /// Decides what the sheet opens with.
+  Future<AssistantOpened> Function({required bool resume}) prepare = ({
+    required resume,
+  }) async => AssistantOpened(resume: resume);
+
   /// Where the window is, or was before it closed.
   ValueListenable<SheetPlace?> get place => _place;
 
@@ -74,10 +79,11 @@ final class DesktopSheet({
     final opening = _window = _openWindow();
     try {
       final window = await opening;
+      final event = await prepare(resume: resume);
       if (_window != opening) return;
       // Without a paired computer, this closes the sheet again at once.
       _hasOpened = true;
-      _events.add(AssistantOpened(resume: resume));
+      _events.add(event);
       if (_window != opening) return;
       window.outsideClicks.listen((_) {
         if (_holds == 0) unawaited(close());

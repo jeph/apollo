@@ -35,23 +35,6 @@ import kotlin.random.Random
 
 private const val START_POSITION = 0.7f
 
-internal fun bubbleDescription(
-    agentName: String,
-    title: String?,
-    mood: OrbMood,
-    needsAnswer: Boolean
-): String {
-    // The news may be from another chat than the last one, or from the Inbox.
-    val news =
-        if (needsAnswer) "$agentName, needs your answer" else "$agentName, something new"
-    return when (mood) {
-        OrbMood.UNREAD -> news
-        OrbMood.WORKING_UNREAD -> "$news, still working"
-        OrbMood.WORKING -> "${title ?: agentName}, working"
-        OrbMood.RESTING -> title ?: agentName
-    }
-}
-
 /** Whether the sheet opens with a new chat to type in. [resume] is a tap on the bubble. */
 internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
     (startsOver || showedNewChat) &&
@@ -232,9 +215,8 @@ internal class AssistantBubble(
         app.assistant.orb.mood = mood
         view().apply {
             val agentName = app.agentName
-            val title = look?.title?.takeIf { working || memory.showedChat }
             contentDescription = look?.callDescription?.let { "$agentName $it" }
-                ?: bubbleDescription(agentName, title, mood, memory.needsAnswer)
+                ?: memory.describe(agentName, look?.title, working)
             show()
             invalidate()
         }

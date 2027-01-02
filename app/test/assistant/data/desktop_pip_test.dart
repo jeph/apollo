@@ -8,7 +8,7 @@ import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/data/pip.dart';
 import 'package:apollo/assistant/data/pip_place_store.dart';
-import 'package:apollo/assistant/domain/assistant_bubble.dart';
+import 'package:apollo/assistant/data/shared_preferences_assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
 import 'package:apollo/desktop/domain/app_window.dart';
@@ -17,12 +17,13 @@ import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 
-import '../../support/assistant_fakes.dart';
 import '../../support/desktop_fakes.dart';
 
 AssistantFrame _frame({bool hasChat = false, BubbleLook? live}) => (
@@ -37,13 +38,29 @@ AssistantFrame _frame({bool hasChat = false, BubbleLook? live}) => (
   approval: null,
 );
 
+final class _Preferences() extends InMemorySharedPreferencesAsync {
+  this : super.empty();
+
+  bool isBroken = false;
+
+  @override
+  Future<Map<String, Object>> getPreferences(
+    GetPreferencesParameters parameters,
+    SharedPreferencesOptions options,
+  ) => isBroken
+      ? throw PlatformException(code: 'broken')
+      : super.getPreferences(parameters, options);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('DesktopPip', () {
     late FakeFloatingWindows windows;
     late FakeDisplays displays;
-    late MemoryAssistantBubbleRepository bubble;
+    late SharedPreferencesAssistantBubble bubble;
+    late SharedPreferencesAsync stored;
+    late _Preferences preferences;
     late DesktopSheet sheet;
     late FakeComputer computer;
     late List<String> compiled;
@@ -52,11 +69,12 @@ void main() {
     final call = const LiveOngoing().bubble;
 
     setUp(() {
-      SharedPreferencesAsyncPlatform.instance =
-          InMemorySharedPreferencesAsync.empty();
+      preferences = _Preferences();
+      SharedPreferencesAsyncPlatform.instance = preferences;
       windows = FakeFloatingWindows();
       displays = FakeDisplays();
-      bubble = MemoryAssistantBubbleRepository();
+      bubble = SharedPreferencesAssistantBubble();
+      stored = SharedPreferencesAsync();
       computer = FakeComputer();
       sheet = DesktopSheet(windows: windows, displays: displays);
       compiled = [];
@@ -84,6 +102,19 @@ void main() {
         if (window.setup.window == AppWindow.pip && window.isShown) window,
     ];
 
+    /// What Apollo stores tells him that something is new.
+    Future<void> store(String key, Object value) async {
+      await (value is bool
+          ? stored.setBool(key, value)
+          : stored.setString(key, '$value'));
+      await bubble.setPipHat(PipHat.none);
+    }
+
+    Future<void> keep() async {
+      await store('paired', true);
+      await bubble.setAlwaysShown(shown: true);
+    }
+
     /// Loading a shader is real work, and he takes half a second to go.
     Future<void> settle() =>
         Future<void>.delayed(const Duration(milliseconds: 800));
@@ -107,14 +138,14 @@ void main() {
     });
 
     test('should stay without a chat if the user wants him to', () async {
-      bubble.change(() => bubble.alwaysShown = true);
+      await keep();
       await settle();
 
       expect(shown(), hasLength(1));
     });
 
     test('should go when the assistant is turned off', () async {
-      bubble.change(() => bubble.alwaysShown = true);
+      await keep();
       await settle();
 
       await sheet.dismiss();
@@ -189,24 +220,27 @@ void main() {
       expect(shown(), hasLength(1));
     });
 
+    /// He wears a fez and changes it whenever the sheet opens.
+    Future<void> allow(Set<PipHat> hats) async {
+      await bubble.setPipHat(PipHat.fez);
+      await bubble.setPipHatRotation((
+        every: Duration.zero,
+        leftOut: {...PipHat.values}..removeAll(hats),
+      ));
+    }
+
     test(
       'should put on another hat when the sheet opens, if he is away',
       () async {
-        bubble
-          ..hat = PipHat.fez
-          ..hatRotation = (
-            every: Duration.zero,
-            leftOut: {...PipHat.values}
-              ..removeAll([PipHat.none, PipHat.fez, PipHat.crown]),
-          );
+        await allow({PipHat.none, PipHat.fez, PipHat.crown});
         await settle();
-        expect(bubble.hat, PipHat.fez);
+        expect(await bubble.pipHat(), PipHat.fez);
 
         await sheet.open(resume: true);
         await settle();
 
-        expect(bubble.hat, PipHat.crown);
-        expect(bubble.hatChanged, isNotNull);
+        expect(await bubble.pipHat(), PipHat.crown);
+        expect(await stored.getInt('pip.hat.changed'), isNotNull);
         expect(pip.figure.hat, PipHat.crown);
         expect(compiled, containsAll(Pip.shadersOf(PipHat.crown)));
       },
@@ -214,13 +248,7 @@ void main() {
 
     test('should only put on a hat that is ready, if the user takes the next '
         'one away meanwhile', () async {
-      bubble
-        ..hat = PipHat.fez
-        ..hatRotation = (
-          every: Duration.zero,
-          leftOut: {...PipHat.values}
-            ..removeAll([PipHat.fez, PipHat.crown, PipHat.wizard]),
-        );
+      await allow({PipHat.fez, PipHat.crown, PipHat.wizard});
       await settle();
       compiling = Completer();
       pip.render(_frame());
@@ -228,37 +256,118 @@ void main() {
       await settle();
       final next = PipHat.values.byName(compiled.last.split('_')[1]);
 
-      bubble.change(
-        () => bubble.hatRotation = (
-          every: Duration.zero,
-          leftOut: {...bubble.hatRotation.leftOut, next},
-        ),
-      );
+      await allow({PipHat.fez, PipHat.crown, PipHat.wizard}..remove(next));
       await settle();
       compiling.complete();
       await settle();
 
-      expect(bubble.hat, isNot(anyOf(PipHat.fez, next)));
+      expect(await bubble.pipHat(), isNot(anyOf(PipHat.fez, next)));
       expect(compiled, containsAll(Pip.shadersOf(pip.figure.hat)));
     });
 
     for (final (frame, waiting, description) in [
-      (_frame(), BubbleNews.none, 'Hermes'),
-      (_frame(hasChat: true), BubbleNews.none, 'Dinner'),
-      (_frame(hasChat: true), BubbleNews.something, 'Hermes, something new'),
-      (_frame(), BubbleNews.question, 'Hermes, needs your answer'),
-      (_frame(live: call), BubbleNews.none, 'Hermes Live'),
+      (_frame(), <String, String>{}, 'Hermes'),
+      (_frame(hasChat: true), {'view': 'chat:dinner'}, 'Dinner'),
+      (_frame(hasChat: true), {'view': 'chats'}, 'Hermes'),
+      (_frame(hasChat: true), {'news.trip': '1:0'}, 'Hermes, something new'),
+      (
+        _frame(),
+        {'last': 'dinner', 'question': 'dinner'},
+        'Hermes, needs your answer',
+      ),
+      (_frame(live: call), <String, String>{}, 'Hermes Live'),
     ]) {
-      test('should be "$description" to a screen reader', () async {
-        bubble.change(() => bubble.waiting = waiting);
-        pip.render(frame);
-        await settle();
+      test(
+        'should be "$description" to a screen reader with $waiting',
+        () async {
+          for (final MapEntry(:key, :value) in waiting.entries) {
+            await store(key, value);
+          }
+          pip.render(frame);
+          await settle();
 
-        expect(pip.description.value, description);
-      });
+          expect(pip.description.value, description);
+        },
+      );
     }
 
+    group('opening the sheet', () {
+      late List<AssistantOpened> openings;
+
+      setUp(() {
+        openings = [];
+        sheet.events.listen((event) {
+          if (event is AssistantOpened) openings.add(event);
+          if (event is AssistantClosed) scheduleMicrotask(sheet.left);
+        });
+      });
+
+      test('should lead to what waits only from him', () async {
+        await bubble.addNews('trip', (at: DateTime(2027), messageId: 7));
+        pip.render(_frame(hasChat: true));
+        await settle();
+
+        await sheet.open(resume: true);
+        await sheet.close();
+        await sheet.open(resume: false);
+
+        expect(openings, const [
+          AssistantOpened(resume: true, conversationId: 'trip'),
+          AssistantOpened(resume: false),
+        ]);
+      });
+
+      test('should work if his memory fails', () async {
+        await settle();
+        preferences.isBroken = true;
+
+        await sheet.open(resume: true);
+
+        expect(openings, const [AssistantOpened(resume: true)]);
+      });
+
+      test('should start over without him on the screen', () async {
+        await settle();
+
+        await sheet.toggle();
+
+        expect(openings, const [
+          AssistantOpened(resume: false, startsOver: true),
+        ]);
+      });
+    });
+
+    test('should wait after the sheet led to Apollo, until the shortcut is '
+        'used', () async {
+      await store('paired', true);
+      await settle();
+
+      pip.stay();
+      await settle();
+      expect(shown(), hasLength(1));
+
+      sheet.events.listen((event) {
+        if (event is AssistantClosed) scheduleMicrotask(sheet.left);
+      });
+      await sheet.toggle();
+      await settle();
+      await sheet.toggle();
+      await settle();
+      expect(shown(), isEmpty);
+    });
+
+    test('should remember that he was dismissed', () async {
+      await keep();
+      await settle();
+
+      await sheet.dismiss();
+      await settle();
+
+      expect(await stored.getBool('dismissed'), isTrue);
+    });
+
     test('should stay after a call that was hung up beside him', () async {
+      await store('paired', true);
       pip.render(_frame(live: call));
       await settle();
 
@@ -274,7 +383,7 @@ void main() {
 
     test('should wait for the shaders of his hat', () async {
       compiling = Completer();
-      bubble.hat = PipHat.crown;
+      await bubble.setPipHat(PipHat.crown);
       pip.render(_frame(hasChat: true));
       await settle();
       expect(shown(), isEmpty);
@@ -329,12 +438,12 @@ void main() {
       testPointer(
         'should not come back while the sheet still slides',
         () async {
-          bubble.change(() => bubble.alwaysShown = true);
+          await keep();
           await sheet.open(resume: true);
           await settle();
           await drop();
 
-          bubble.change(() {});
+          await bubble.setPipHat(PipHat.none);
           await settle();
           expect(shown(), isEmpty);
         },

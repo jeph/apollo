@@ -42,15 +42,11 @@ void main() {
       expect(await bubble.isAlwaysShown(), isTrue);
     });
 
-    test('should stay while it is pinned and Apollo is paired', () async {
-      await bubble.setPinned(pinned: true);
-      expect(await bubble.stays(), isFalse);
+    test('should no longer be pinned once it is dismissed', () async {
+      await bubble.setPinned(isPinned: true);
+      await bubble.setDismissed(isDismissed: true);
 
-      await report({});
-      expect(await bubble.stays(), isTrue);
-
-      await bubble.setPinned(pinned: false);
-      expect(await bubble.stays(), isFalse);
+      expect(await stored(), {'dismissed': true});
     });
 
     test('should keep the chosen hat and start without one', () async {
