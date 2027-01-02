@@ -1,6 +1,6 @@
 # Recordings of Skydive sessions
 
-What Pilot's Skydive sends and gets, taken from 234 real sessions on an emulator in December 2026. Together these files contain every kind of message, command, field and order of events that occurred in any of them. `tests/calls/skydive_seen.json` lists those with their counts, and a test compares the two.
+What Pilot's Skydive sends and gets, taken from 234 real sessions on an emulator in December 2026 and six with a drawn Mac in January 2027. Together these files contain every kind of message, command, field and order of events that occurred in any of them. `tests/calls/skydive_seen.json` lists those with their counts, and a test compares the two.
 
 Each file is a list of entries, like the recordings of Live:
 
@@ -12,7 +12,7 @@ Each file is a list of entries, like the recordings of Live:
 
 ## Files
 
-The first three are whole sessions. The others are excerpts, so most of them start in the middle, with a later `batch_seq`.
+The first three and those of a Mac are whole sessions. The others are excerpts, so most of them start in the middle, with a later `batch_seq`.
 
 | File | Shows |
 | --- | --- |
@@ -32,6 +32,12 @@ The first three are whole sessions. The others are excerpts, so most of them sta
 | `scroll` | With and without a move |
 | `sleep-in-a-drag` | `computer.sleep` and a move in one batch |
 | `tab-and-type-in-pieces` | Two Tabs in one batch, Ctrl+A, and text that begins in the same batch |
+| `mac-drag-scroll-and-clear-ink` | A Mac's session with drags, long presses, scrolling in each direction, and `computer.annotations.clear` |
+| `mac-hangup` | Skydive hangs up by itself, and the connection stays open until the client sends `session.close` |
+| `mac-keys` | A Mac's shortcuts with Command, Option, Control and `fn`, Spotlight, and accents and emoji as text |
+| `mac-mouse` | Small buttons, right and middle clicks, double and triple clicks, and clicks with a key held |
+| `mac-results-that-fail` | What Skydive does after `stale_input`, `stale_context`, `user_took_over`, `not_allowed` and `secure_input` |
+| `mac-think-hard-and-erase` | Reasoning effort `high`, a background, an eraser, and a selection that is cut |
 | `text-fails-then-single-keys` | Typing a text fails, so Skydive presses each key by itself |
 | `tool-element-is-gone` | A tool fails without naming a reason |
 | `tool-has-no-such-action` | A tool fails with `not_found` |
@@ -48,12 +54,10 @@ The first three are whole sessions. The others are excerpts, so most of them sta
 
 ## What never occurred
 
-This is about the saved sessions. One that was refused or broke off before its end left no file, so it says nothing about how Skydive fails.
+This is about the saved sessions. The next section names what other sessions showed.
 
-- `computer.confirm`, `computer.confirm.cancel`, `computer.hangup`, `computer.stop`, and any command that clears the ink
-- Ink other than `text1`, relative positions, and any button but the left one
-- `error`, `session.closed`, a refused safety check, or an end that came from Skydive. The client hung up every time
-- `skipped` results, and sessions with a platform other than `windows`
+- `computer.confirm`, `computer.confirm.cancel`, `computer.stop`, and relative positions
+- `error`, a refused safety check, or an end that came from Skydive. The client ended every session, the ones of a Mac with `session.close`
 
 The client didn't record `telemetry.frame` messages, sound, or the offer and answer. Its `mobile_…` tools were an experiment. Pilot has other ones.
 
@@ -63,15 +67,21 @@ Notes of earlier sessions add to the recordings:
 
 - Skydive rejects an event with `invalid_event`, and wants no `computer.input.nack`.
 - A confirmation is `{"type": "computer.confirm", "at": [550.0, 950.0], "ms": 5000.0, "action": "send message"}`. Skydive answers a `succeeded` result for it with `invalid_result`, and takes `skipped` if it has a `code`.
-- It answers a second result for the same command with `invalid_result`, and a `skipped` one with `input.accepted`.
+- It answers a different second result for the same command with `invalid_result`, and a `skipped` one with `input.accepted`.
 
-These details are a guess, so check them in the first sessions:
+More of the sessions of January 2027 with a drawn Mac showed this:
 
-- It answers a missing `event_id`, an unknown type and a text above 8192 bytes with the same words, and with `client_event_id` `null` if there was none.
-- It answers a result for an unknown command, and a second one for a tool call, with `invalid_result` too. The words for the tool call are made up.
+- Skydive gives each platform its own keys. An offer can add `f1` to `f12`, and on a Mac the hotkeys `mission_control`, `show_desktop`, `space_left`, `space_right` and `screenshot`. Skydive leaves out unknown ones without a word, and a shorter list takes nothing away.
+- It answers a missing `event_id`, an unknown type, an empty text and one above 8192 bytes with the same words. `client_event_id` is absent if there was none.
+- It answers a result for an unknown command with `unknown_command`, and a second one for a tool call with `unknown_call`. It ignores the same result for a command sent again.
 - It takes an empty `output` of a tool.
-- After `session.closed`, it closes the connection within a moment.
-- The fake refuses a wrong platform, screen size or data channel with status 400, so that a test fails early. The real one answers 201 and sends `error` with `invalid_session` once the data channel is open.
+- It answers `session.close` with `session.closed` and then closes the data channel at once.
+- It closes the data channel without a word if the pictures are too large. 2720 x 1536, 1536 x 2720 and 2560 x 1600 worked, while 2752 x 1548, 2880 x 1800 and 2160 x 2560 did not. The fake puts the limit at 16,384 blocks of 16 x 16 pixels, which fits all of them.
+
+These details are a guess:
+
+- It offers no hotkeys on `windows`.
+- The fake refuses a wrong platform, screen size or data channel with status 400, so that a test fails early. The real one answers 201 and sends `error` with `invalid_value` instead of `session.created` once the data channel is open (seen with `linux`).
 
 ## What was changed
 

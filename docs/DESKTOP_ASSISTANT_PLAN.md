@@ -272,7 +272,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
   Call the fake voice from a plain Mac build. Find a mute that sends silence on Mac and Windows, and a loudness that needs no native code. Try whether the VM has a microphone at all.
 - [ ] **19. `spike` — Use the computer from the sandbox** `[M]`
   Move the pointer, click, type, share the screen and notice the user's own clicks and keys, all from the sandboxed app. List the permissions each needs and what macOS asks.
-- [ ] **20. `spike` — Does Skydive accept a Mac?** `[Q]`
+- [x] **20. `spike` — Does Skydive accept a Mac?** `[Q]`
   So far every session said `windows`. Start a short one that says `macos` with a Command key, showing a made-up desktop. If it is refused, use `windows` and translate the keys. Only Task 115 waits for this.
 - [ ] **20a. `pilot` — Android's Pilot with the real Skydive** `[Q]` `[A]`
   Play the scenes of Task 12 with today's app against the real service, with made-up content on an emulator. Keep the recordings and the app's behaviour as the baseline for Task 123, and add what differs to the fake. `voice real` no longer counts sessions and minutes in all, only the time of each session and the 80% limit.

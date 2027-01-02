@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 
 _UNKNOWN_PICTURE = 0
 _SUCCEEDED = "succeeded"
+_CLIENT_CLOSED = "client_closed"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -35,6 +36,7 @@ class EventRejected:
 @dataclasses.dataclass(frozen=True)
 class ResultRejected:
     client_event_id: str
+    code: str
     message: str
 
 
@@ -60,6 +62,7 @@ class Scripted:
 @dataclasses.dataclass(frozen=True)
 class Closed:
     reason: str
+    client_event_id: str | None = None
 
 
 type Event = (
@@ -97,11 +100,16 @@ class Report:
 
 
 @dataclasses.dataclass(frozen=True)
+class Close:
+    event_id: str
+
+
+@dataclasses.dataclass(frozen=True)
 class Invalid:
     event_id: str | None = None
 
 
-type ClientEvent = Input | CommandResults | ToolResult | Report | Invalid
+type ClientEvent = Input | CommandResults | ToolResult | Close | Report | Invalid
 
 
 class PictureTimes(Protocol):
@@ -145,11 +153,16 @@ class Conversation:
                 self._take_command_results(event)
             case ToolResult():
                 self._take_tool_result(event)
+            case Close(event_id=event_id):
+                self._progress = self._close(Closed(_CLIENT_CLOSED, event_id))
             case Invalid(event_id=event_id):
                 self._waiting.append(EventRejected(event_id))
 
     def cue(self) -> None:
         self._arrived[scripts.WaitForCue] += 1
+
+    def break_off(self, reason: str) -> None:
+        self.ending = scripts.End(reason)
 
     def tick(self, now: float) -> Iterator[Event]:
         self._now = now
@@ -161,17 +174,24 @@ class Conversation:
             yield self._waiting.popleft()
 
     def _take_command_results(self, event: CommandResults) -> None:
-        answered = {
-            task.id for task in self.commands.values() if task.result is not None
+        results = {
+            task.id: task.result
+            for task in self.commands.values()
+            if task.result is not None
         }
         for result in event.results:
             command = self.commands.get(result.id)
-            if command is None or result.id in answered:
-                self._reject(event.event_id, "Conflicting command result.")
+            if command is None:
+                message = "Command was not issued."
+                self._reject(event.event_id, "unknown_command", message)
                 return
-            answered.add(result.id)
+            if results.setdefault(result.id, result) != result:
+                message = "Conflicting command result."
+                self._reject(event.event_id, "invalid_result", message)
+                return
             if command.is_confirmation and result.status == _SUCCEEDED:
-                self._reject(event.event_id, "Unexpected command result output.")
+                message = "Unexpected command result output."
+                self._reject(event.event_id, "invalid_result", message)
                 return
         for result in event.results:
             self.commands[result.id].result = result
@@ -181,13 +201,14 @@ class Conversation:
     def _take_tool_result(self, event: ToolResult) -> None:
         tool = self.tools.get(event.result.id)
         if tool is None or tool.result is not None:
-            self._reject(event.event_id, "Conflicting tool result.")
+            message = "Tool call is not awaiting a result."
+            self._reject(event.event_id, "unknown_call", message)
             return
         tool.result = event.result
         self._waiting.append(InputAccepted(event.event_id))
 
-    def _reject(self, event_id: str, message: str) -> None:
-        self._waiting.append(ResultRejected(event_id, message))
+    def _reject(self, event_id: str, code: str, message: str) -> None:
+        self._waiting.append(ResultRejected(event_id, code, message))
 
     def _perform(self, steps: Sequence[scripts.Step]) -> Iterator[None]:
         for step in steps:
@@ -199,14 +220,18 @@ class Conversation:
                 case scripts.Send(message=message):
                     self._waiting.append(Scripted(message))
                 case scripts.End(reason=reason):
-                    self._waiting.append(Closed(reason))
-                    self.ending = step
+                    yield from self._close(Closed(reason))
                     return
                 case scripts.Drop():
                     self.ending = step
                     return
                 case _:
                     yield from self._wait_for(step)
+
+    def _close(self, event: Closed) -> Iterator[None]:
+        self._waiting.append(event)
+        self.ending = scripts.End(event.reason)
+        yield
 
     def _wait_for(self, step: scripts.Pause) -> Iterator[None]:
         since = self._now

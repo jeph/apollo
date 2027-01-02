@@ -222,17 +222,32 @@ class TestResults:
             [batch] = await client.wait_for("computer.commands")
             [click] = ids_in(batch)
             client.answer_commands("mine-1", **{click: DONE})
+            client.answer_commands("mine-1-again", **{click: DONE})
             client.answer_commands("mine-2", **{click: BLOCKED})
             client.answer_commands("mine-3", cmd_nobody_gave=DONE)
-            twice = {"command_id": click, "timestamp": 1.0, **DONE}
-            client.send("computer.command.results", "mine-4", results=[twice, twice])
+            client.send(
+                "tool.result.submit",
+                "mine-4",
+                call_id="call_nobody_made",
+                status="succeeded",
+                output="",
+            )
             errors = await client.wait_for("error", 3)
             session = await client.inspect()
 
-        assert [call_client.field(error, "error", "code") for error in errors] == [
-            "invalid_result",
-            "invalid_result",
-            "invalid_result",
+        assert [call_client.field(error, "error") for error in errors] == [
+            {
+                "type": "invalid_request_error",
+                "code": code,
+                "message": message,
+                "param": None,
+                "client_event_id": event_id,
+            }
+            for code, message, event_id in (
+                ("invalid_result", "Conflicting command result.", "mine-2"),
+                ("unknown_command", "Command was not issued.", "mine-3"),
+                ("unknown_call", "Tool call is not awaiting a result.", "mine-4"),
+            )
         ]
         assert call_client.field(session, "commands", 0, "status") == "succeeded"
 
@@ -249,6 +264,21 @@ class TestTheEnd:
         assert closed["reason"] == "server_closed"
         assert ended_by == "server_closed"
         assert client.of_kind("computer.commands") == []
+
+    async def test_should_close_when_the_client_asks_for_it(self) -> None:
+        async with pilot_client.client_at_fake() as client:
+            await client.queue({"do": "wait_for_cue"})
+            await client.start()
+            client.send("session.close", "mine-1")
+            [closed] = await client.wait_for("session.closed")
+            ended_by = await client.wait_for_end()
+            await pilot_client.until(lambda: client.channel.readyState == "closed")
+
+        assert (closed["reason"], closed["client_event_id"]) == (
+            "client_closed",
+            "mine-1",
+        )
+        assert ended_by == "client_closed"
 
     async def test_should_vanish_without_a_goodbye(self) -> None:
         async with pilot_client.client_at_fake() as client:

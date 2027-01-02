@@ -236,13 +236,13 @@ def _text_traits(entries: Iterable[Json]) -> Iterator[str]:
         match update["op"]:
             case "begin":
                 pieces[command] = update.get("preview", {}).get("text", "")
-            case "delta":
+            case "delta" if update["field"] == "text":
                 pieces[command] += update["append"]
-            case _:
+            case "ready":
                 kind = update["command"]["type"]
                 if command not in pieces:
                     yield f"{kind} at once"
-                elif pieces[command] == update["command"]["text"]:
+                elif pieces[command] == update["command"].get("text", ""):
                     yield f"{kind} in pieces that add up to the text"
                 else:
                     yield f"{kind} in pieces that lack the end of the text"

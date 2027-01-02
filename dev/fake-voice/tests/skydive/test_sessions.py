@@ -7,6 +7,7 @@ import threading
 import wave
 
 import av
+import pytest
 
 from apollo_fake_voice.calls import peer
 from tests.calls import call_client
@@ -41,12 +42,40 @@ class TestTheStart:
         assert session["id"] == client.id
         assert session["tools"] == ["read_screen"]
         assert session["computer"]["platform"] == "windows"
-        assert session["computer"]["keyboard"] == {
-            "layout": "en-US",
-            "keys": ["ctrl", "enter", "win"],
-            "symbolic_hotkeys": [],
-        }
+        assert session["computer"]["keyboard"]["layout"] == "en-US"
         assert session["computer"]["timing"] == {"sleep_mode": "relative"}
+
+    @pytest.mark.parametrize(
+        ("platform", "own_key", "hotkeys"),
+        [("macos", "cmd", ["spotlight", "space_left"]), ("windows", "win", [])],
+    )
+    async def test_should_add_only_keys_it_knows_to_those_of_the_platform(
+        self, platform: str, own_key: str, hotkeys: list[str]
+    ) -> None:
+        async with pilot_client.client_at_fake() as client:
+            session = {
+                **pilot_client.SESSION,
+                "computer": {
+                    **pilot_client.COMPUTER,
+                    "platform": platform,
+                    "keyboard": {
+                        "keys": ["f5", "volume_up"],
+                        "symbolic_hotkeys": ["launchpad", "space_left"],
+                    },
+                    "drawing": {"supported": ["annotations.clear", "paint"]},
+                },
+            }
+            await client.start(session)
+            [created] = client.events
+
+        computer = call_client.field(created, "session", "computer")
+        assert isinstance(computer, dict)
+        keys = computer["keyboard"]["keys"]
+        assert own_key in keys
+        assert "f5" in keys
+        assert "volume_up" not in keys
+        assert computer["keyboard"]["symbolic_hotkeys"] == hotkeys
+        assert computer["drawing"]["supported"] == ["annotations.clear"]
 
     async def test_should_not_announce_a_video_of_its_own(self) -> None:
         async with pilot_client.client_at_fake() as client:
@@ -181,14 +210,31 @@ class TestMessages:
                 "code": "invalid_event",
                 "message": "Expected a valid computer-profile event.",
                 "param": None,
-                "client_event_id": rejected,
+                **cause,
             }
-            for rejected in (None, None, "mine-2", "mine-3")
+            for cause in (
+                {},
+                {},
+                {"client_event_id": "mine-2"},
+                {"client_event_id": "mine-3"},
+            )
         ]
         assert session["state"] == "active"
 
 
 class TestTheEnd:
+    async def test_should_close_without_a_word_if_the_pictures_are_too_large(
+        self,
+    ) -> None:
+        async with pilot_client.client_at_fake(width=2752, height=1548) as client:
+            await client.queue({"do": "wait_for_cue"})
+            await client.connect()
+            await pilot_client.until(lambda: client.channel.readyState == "closed")
+            ended_by = await client.wait_for_end()
+
+        assert ended_by == "pictures_too_large"
+        assert client.of_kind("session.closed") == []
+
     async def test_should_notice_that_the_client_left(self) -> None:
         async with pilot_client.client_at_fake() as client:
             await client.start()

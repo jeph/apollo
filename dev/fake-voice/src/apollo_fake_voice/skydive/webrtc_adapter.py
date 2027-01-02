@@ -134,10 +134,14 @@ class _SkydiveLine:
                 self._see(frame, frame.pts)
 
     def _see(self, frame: av.VideoFrame, pts: int) -> None:
+        size = pictures.Size(frame.width, frame.height)
+        if size.is_too_large:
+            self._session.conversation.break_off("pictures_too_large")
+            return
         self._session.pictures.add(
             pictures.Picture(
                 at=self._session.seconds(),
-                size=pictures.Size(frame.width, frame.height),
+                size=size,
                 arrived_ntp_ms=self._clock.now_unix_ms() + _NTP_AHEAD_OF_UNIX_MS,
                 taken_ntp_ms=self._receiver.taken_ntp_ms(pts),
             ),

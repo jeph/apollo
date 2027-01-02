@@ -22,6 +22,60 @@ _SUCCEEDED = "succeeded"
 _STATUSES = {_SUCCEEDED, "failed", "skipped"}
 _CODE = re.compile(r"[a-z][a-z0-9._-]{0,31}")
 
+# An offer can only add to the keys of its platform.
+_KEYS = {
+    "macos": [
+        "backspace",
+        "cmd",
+        "ctrl",
+        "delete",
+        "down",
+        "end",
+        "enter",
+        "escape",
+        "fn",
+        "home",
+        "left",
+        "option",
+        "pagedown",
+        "pageup",
+        "right",
+        "shift",
+        "space",
+        "tab",
+        "up",
+    ],
+    "windows": [
+        "alt",
+        "backspace",
+        "ctrl",
+        "delete",
+        "down",
+        "end",
+        "enter",
+        "escape",
+        "home",
+        "left",
+        "pagedown",
+        "pageup",
+        "right",
+        "shift",
+        "space",
+        "tab",
+        "up",
+        "win",
+    ],
+}
+_MORE_KEYS = [f"f{number}" for number in range(1, 13)]
+_SPOTLIGHT = "spotlight"
+_MORE_HOTKEYS = [
+    "mission_control",
+    "screenshot",
+    "show_desktop",
+    "space_left",
+    "space_right",
+]
+_DRAWING = ["ink", "annotations.clear"]
 _CAPABILITIES = ["pointer", "keyboard", "drawing", "timing"]
 _INK_COLORS = [
     "black",
@@ -117,6 +171,8 @@ def _parse_event(message: JsonObject, event_id: str) -> conversation.ClientEvent
             return conversation.Input(event_id)
         case "computer.command.results":
             return conversation.CommandResults(event_id, _parse_results(message))
+        case "session.close":
+            return conversation.Close(event_id)
         case "tool.result.submit":
             return conversation.ToolResult(event_id, _parse_tool_result(message))
         case kind:
@@ -181,10 +237,10 @@ def encode(event: conversation.Event, event_id: str) -> dict[str, object]:
             message = "Expected a valid computer-profile event."
             fields = _error("invalid_event", message, client_event_id)
         case conversation.ResultRejected(
-            client_event_id=client_event_id, message=message
+            client_event_id=client_event_id, code=code, message=message
         ):
             kind = "error"
-            fields = _error("invalid_result", message, client_event_id)
+            fields = _error(code, message, client_event_id)
         case conversation.Ordered(batch_seq=batch_seq, updates=updates):
             kind = "computer.commands"
             fields = {
@@ -199,9 +255,9 @@ def encode(event: conversation.Event, event_id: str) -> dict[str, object]:
                 "arguments": event.arguments,
                 "input_video_capture_ntp_ms": event.picture_ntp_ms,
             }
-        case conversation.Closed(reason=reason):
+        case conversation.Closed(reason=reason, client_event_id=client_event_id):
             kind = "session.closed"
-            fields = {"reason": reason}
+            fields = {"reason": reason, **_caused_by(client_event_id)}
         case conversation.Scripted(message=message):
             return {"event_id": event_id, **message}
     return {"event_id": event_id, "type": kind, **fields}
@@ -214,9 +270,13 @@ def _error(code: str, message: str, client_event_id: str | None) -> dict[str, ob
             "code": code,
             "message": message,
             "param": None,
-            "client_event_id": client_event_id,
+            **_caused_by(client_event_id),
         }
     }
+
+
+def _caused_by(client_event_id: str | None) -> dict[str, str]:
+    return {} if client_event_id is None else {"client_event_id": client_event_id}
 
 
 def _format_update(update: orders.Update) -> dict[str, object]:
@@ -248,15 +308,16 @@ def _format_update(update: orders.Update) -> dict[str, object]:
 def _created(session_id: str, session: JsonObject) -> dict[str, object]:
     computer = json_fields.as_object(session.get("computer"), "computer")
     keyboard = json_fields.as_object(computer.get("keyboard", {}), "keyboard")
+    drawing = json_fields.as_object(computer.get("drawing", {}), "drawing")
     timing = json_fields.as_object(computer.get("timing", {}), "timing")
     return {
         "id": session_id,
         "computer": {
             "platform": computer.get("platform"),
-            "keyboard": {"layout": "en-US", **keyboard},
+            "keyboard": _keyboard(computer.get("platform"), keyboard),
             "drawing": {
                 "style_profile": "ink",
-                "supported": ["ink"],
+                "supported": _known(drawing, "supported", _DRAWING),
                 "colors": _INK_COLORS,
             },
             "timing": {"sleep_mode": timing.get("sleep_mode")},
@@ -267,3 +328,18 @@ def _created(session_id: str, session: JsonObject) -> dict[str, object]:
         },
         "tools": _tool_names(session),
     }
+
+
+def _keyboard(platform: object, wished: JsonObject) -> dict[str, object]:
+    is_mac = platform == "macos"
+    hotkeys = _known(wished, "symbolic_hotkeys", _MORE_HOTKEYS) if is_mac else []
+    return {
+        "layout": "en-US",
+        "keys": [*_KEYS[str(platform)], *_known(wished, "keys", _MORE_KEYS)],
+        "symbolic_hotkeys": [_SPOTLIGHT, *hotkeys] if is_mac else [],
+    }
+
+
+def _known(source: JsonObject, name: str, known: list[str]) -> list[str]:
+    wished = json_fields.as_list(source.get(name, []), name)
+    return [item for item in known if item in wished]

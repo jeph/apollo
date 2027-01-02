@@ -89,15 +89,19 @@ class PilotClient:
         self.channel = self.peer.createDataChannel("", negotiated=True, id=0)
         self.channel.on("message", lambda raw: self.events.append(json.loads(raw)))
 
-    async def dial(self) -> aiohttp.ClientResponse:
+    async def dial(self, session: Message | None = None) -> aiohttp.ClientResponse:
         await self.peer.setLocalDescription(await self.peer.createOffer())
-        return await self.post(offer(self.peer.localDescription.sdp))
+        return await self.post(offer(self.peer.localDescription.sdp, session))
 
     async def post(self, body: Message) -> aiohttp.ClientResponse:
         return await self.http.post(http_adapter.SESSIONS_PATH, json=body)
 
-    async def start(self) -> None:
-        async with await self.dial() as response:
+    async def start(self, session: Message | None = None) -> None:
+        await self.connect(session)
+        await until(lambda: self.events != [])
+
+    async def connect(self, session: Message | None = None) -> None:
+        async with await self.dial(session) as response:
             body = await response.json()
             assert response.status == 201, body
         self.id = str(call_client.field(body, "session", "id"))
@@ -105,7 +109,6 @@ class PilotClient:
         await self.peer.setRemoteDescription(
             aiortc.RTCSessionDescription(sdp=self.answer, type="answer")
         )
-        await until(lambda: self.events != [])
 
     async def queue(self, *steps: Message) -> aiohttp.ClientResponse:
         return await self.http.post(
@@ -162,9 +165,9 @@ class PilotClient:
         return await self.http.get(f"/_control/skydive/sessions/{self.id}/{what}")
 
 
-def offer(sdp: str) -> Message:
+def offer(sdp: str, session: Message | None = None) -> Message:
     transport: Message = {"type": "webrtc", "dcid": 0, "sdp": sdp}
-    return {"session": SESSION, "transport": transport}
+    return {"session": session or SESSION, "transport": transport}
 
 
 async def until(is_true: Callable[[], bool]) -> None:

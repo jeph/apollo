@@ -62,6 +62,7 @@ def test_should_answer_every_command_tool_and_input_once(path: pathlib.Path) -> 
                     update["command_id"]
                     for update in updates
                     if update["op"] == "ready"
+                    and update["command"]["type"] != "computer.hangup"
                 )
             case {"type": "computer.command.results", "results": results}:
                 answered.update(result["command_id"] for result in results)

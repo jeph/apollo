@@ -1,13 +1,22 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 from typing import Protocol
+
+_MOST_BLOCKS = 16_384
 
 
 @dataclasses.dataclass(frozen=True)
 class Size:
     width: int
     height: int
+
+    @property
+    def is_too_large(self) -> bool:
+        """Tell if Skydive breaks off. 2720 x 1536 worked and 2752 x 1548 didn't."""
+        blocks = math.ceil(self.width / 16) * math.ceil(self.height / 16)
+        return blocks > _MOST_BLOCKS
 
 
 @dataclasses.dataclass(frozen=True)

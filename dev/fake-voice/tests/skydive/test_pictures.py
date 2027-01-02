@@ -42,6 +42,22 @@ def test_should_know_no_picture_before_one_has_a_time() -> None:
     assert seen(None).taken_ntp_ms(0) is None
 
 
+@pytest.mark.parametrize(
+    ("width", "height", "is_too_large"),
+    [
+        (2560, 1600, False),
+        (2720, 1536, False),
+        (1536, 2720, False),
+        (2752, 1548, True),
+        (2880, 1800, True),
+    ],
+)
+def test_should_take_no_picture_that_the_real_one_broke_off_at(
+    *, width: int, height: int, is_too_large: bool
+) -> None:
+    assert pictures.Size(width, height).is_too_large is is_too_large
+
+
 def test_should_tell_by_the_clock_of_the_client_if_one_is_new_enough() -> None:
     all_seen = pictures.Pictures(PROMISED)
     for arrived_at, taken in ((1.1, 501_000), (1.3, 501_250), (2.9, 502_050)):

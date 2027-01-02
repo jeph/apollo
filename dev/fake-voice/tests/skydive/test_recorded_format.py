@@ -22,6 +22,8 @@ type Json = skydive_survey.Json
 
 RECORDINGS = pathlib.Path(__file__).parents[2] / "recordings" / "skydive"
 
+_ANSWERS = {"input.accepted", "session.closed"}
+
 every_recording = pytest.mark.parametrize(
     "path", sorted(RECORDINGS.glob("*.json")), ids=lambda path: path.stem
 )
@@ -80,7 +82,9 @@ def translated(data: Json, ids: dict[str, str]) -> Json:
 class Replay:
     def __init__(self, steps: list[scripts.Step]) -> None:
         cued = [part for step in steps for part in (scripts.WaitForCue(), step)]
-        created = conversation.SessionCreated("rtc_u0_1", {"computer": {}})
+        created = conversation.SessionCreated(
+            "rtc_u0_1", {"computer": {"platform": "windows"}}
+        )
         seen = pictures.Pictures(pictures.Size(698, 1568))
         self._ids = Ids()
         self._talk = conversation.Conversation(
@@ -115,15 +119,13 @@ def test_should_speak_and_listen_like_the_real_one(path: pathlib.Path) -> None:
     ids: dict[str, str] = {}
     accepted: list[object] = []
     recorded: list[object] = [
-        data["client_event_id"]
-        for _, data in messages
-        if data["type"] == "input.accepted"
+        data["client_event_id"] for _, data in messages if data["type"] in _ANSWERS
     ]
 
     for kind, data in messages:
         if kind == "sent":
             for answer in replay.told(translated(data, ids)):
-                assert answer["type"] == "input.accepted", answer
+                assert answer["type"] in _ANSWERS, answer
                 accepted.append(answer["client_event_id"])
         elif step_of(data) is not None:
             [said] = replay.cued()
