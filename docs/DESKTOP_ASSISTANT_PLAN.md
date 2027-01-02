@@ -324,7 +324,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 
 ## Phase 6 — Pip on the desktop
 
-- [ ] **45. `pip/drawing` — Hand a frame to Flutter** `[K]`
+- [x] **45. `pip/drawing` — Hand a frame to Flutter** `[K]`
   On desktop, the shared code writes its drawing steps into memory that Dart reads, and reuses it for every frame.
 - [x] **46. `pip/drawing` — Draw the steps in Flutter** `[M]`
   One Flutter painter for Mac and Windows. It knows the steps, not Pip.

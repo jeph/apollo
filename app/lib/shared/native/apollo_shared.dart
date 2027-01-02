@@ -22,6 +22,23 @@ external bool _hasFailed();
 )
 external int _failure(Pointer<Uint16> into, int room);
 
+@Native<Int32 Function(Pointer<Void>, Pointer<Float>, Int32)>(
+  symbol: 'apollo_frame',
+  isLeaf: true,
+)
+external int _frame(Pointer<Void> drawing, Pointer<Float> into, int room);
+
+@Native<Int32 Function(Pointer<Void>, Int32, Pointer<Uint16>, Int32)>(
+  symbol: 'apollo_shader_name',
+  isLeaf: true,
+)
+external int _shaderName(
+  Pointer<Void> drawing,
+  int number,
+  Pointer<Uint16> into,
+  int room,
+);
+
 @Native<Void Function(Pointer<Void>)>(symbol: 'apollo_release', isLeaf: true)
 external void _release(Pointer<Void> handle);
 
@@ -74,4 +91,38 @@ abstract base class KotlinObject implements Finalizable {
     _handle = null;
     callKotlin(() => _release(open));
   }
+}
+
+/// An object that draws in Kotlin.
+abstract base class KotlinDrawing extends KotlinObject {
+  new(super.create);
+
+  final _shaderNames = <String>[];
+  var _room = Float32List(1024);
+
+  /// The shaders in the steps of the last frame and all before it, by number.
+  List<String> get shaderNames {
+    while (true) {
+      final name = readKotlinText(
+        (into) =>
+            _shaderName(handle, _shaderNames.length, into.address, into.length),
+      );
+      if (name.isEmpty) return _shaderNames;
+      _shaderNames.add(name);
+    }
+  }
+
+  /// Takes the steps that were drawn since the last time, to be played once.
+  /// The next frame overwrites them.
+  Float32List takeFrame() {
+    var size = _copyFrame();
+    if (size > _room.length) {
+      _room = Float32List(size * 2);
+      size = _copyFrame();
+    }
+    return Float32List.sublistView(_room, 0, size);
+  }
+
+  int _copyFrame() =>
+      callKotlin(() => _frame(handle, _room.address, _room.length));
 }

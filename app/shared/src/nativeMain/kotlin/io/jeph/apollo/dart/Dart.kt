@@ -37,8 +37,8 @@ internal fun String.writeTo(into: CPointer<UShortVar>, room: Int): Int {
 }
 
 /** Copies numbers if Dart made enough room for them, and returns the room they need. */
-internal fun FloatArray.writeTo(into: CPointer<FloatVar>, room: Int): Int {
-    if (size <= room) forEachIndexed { i, number -> into[i] = number }
+internal fun FloatArray.writeTo(into: CPointer<FloatVar>, room: Int, size: Int = this.size): Int {
+    if (size <= room) for (i in 0 until size) into[i] = this[i]
     return size
 }
 

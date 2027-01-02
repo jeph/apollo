@@ -5,7 +5,9 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
+import 'dart:ui';
 
+import 'package:apollo/shared/drawing/drawing_player.dart';
 import 'package:apollo/shared/native/apollo_shared.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,7 +37,14 @@ external int _numbers(
   int room,
 );
 
-final class _Echo extends KotlinObject {
+@Native<Void Function(Pointer<Void>)>(
+  symbol: 'apollo_echo_draw',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external void _draw(Pointer<Void> echo);
+
+final class _Echo extends KotlinDrawing {
   new([String text = 'Pip']) : this._(kotlinText(text));
 
   new _(Uint16List text) : super(() => _create(text.address, text.length));
@@ -45,6 +54,8 @@ final class _Echo extends KotlinObject {
 
   int numbers(double value, Float32List into) =>
       callKotlin(() => _numbers(handle, value, into.address, into.length));
+
+  void draw() => callKotlin(() => _draw(handle));
 }
 
 void main() {
@@ -85,6 +96,41 @@ void main() {
       ),
     );
     expect(echo.numbers(1, into), 3);
+  });
+
+  for (final discs in [2, 1000]) {
+    test('should play a drawing of $discs discs twice', () async {
+      final echo = _Echo('x' * discs);
+      addTearDown(echo.close);
+      final player = DrawingPlayer(shaders: (_) => throw UnimplementedError());
+      addTearDown(player.dispose);
+
+      for (var frame = 0; frame < 2; frame++) {
+        echo.draw();
+        final recorder = PictureRecorder();
+        player.play(echo.takeFrame(), Canvas(recorder));
+        final image = await recorder.endRecording().toImage(
+          discs * 10 + 10,
+          10,
+        );
+        final pixels = (await image.toByteData())!;
+        image.dispose();
+        int rgba(int x) => pixels.getUint32((5 * image.width + x) * 4);
+
+        expect(rgba(5), 0xFF0000FF);
+        expect(rgba(discs * 10 - 5), 0xFF0000FF);
+        expect(rgba(discs * 10 + 5), 0);
+      }
+      expect(echo.takeFrame(), isEmpty);
+    });
+  }
+
+  test('should name the shaders of a drawing by their numbers', () {
+    final echo = _Echo('hat');
+    addTearDown(echo.close);
+
+    expect(echo.shaderNames, ['pip', 'hat']);
+    expect(echo.shaderNames, ['pip', 'hat']);
   });
 
   test('should keep objects apart', () {
