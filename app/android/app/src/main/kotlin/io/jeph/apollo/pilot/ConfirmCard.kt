@@ -5,6 +5,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.View.MeasureSpec
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
 import android.widget.TextView
@@ -87,12 +88,18 @@ internal class ConfirmCard(
         setPadding(0, 0, 0, (GAP_DP * density).toInt())
     }
 
-    private fun button(label: String, isMain: Boolean, onClick: () -> Unit): TextView {
+    private fun button(label: String, isMain: Boolean, onClick: () -> Unit): Button {
         val ink = if (isMain) R.color.assistant_accent_ink else R.color.assistant_ink
         val ground =
             if (isMain) R.drawable.android_control_resume else R.drawable.android_control_stop
-        return text(ink, TEXT_SP, "SemiBold").apply {
+        return Button(context, null, android.R.attr.buttonBarButtonStyle).apply {
             text = label
+            textSize = TEXT_SP
+            useAppFont("SemiBold")
+            setTextColor(context.getColor(ink))
+            isAllCaps = false
+            stateListAnimator = null
+            minWidth = 0
             setBackgroundResource(ground)
             gravity = Gravity.CENTER
             minHeight = (BUTTON_DP * density).toInt()
