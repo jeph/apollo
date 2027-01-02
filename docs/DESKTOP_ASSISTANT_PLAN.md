@@ -449,7 +449,7 @@ Test with the fake voice as much as you like. It costs nothing.
   The whole command and its buttons, also a long one. Only a click approves.
 - [ ] **84. `live` — Start a call** `[M]`
   Until Task 114, the desktop's sheet offers Live but not Pilot. From the sheet and with **Open in Live**, with the introduction and every notice, in words that fit a computer.
-- [ ] **85. `live` — Pip during a call** `[M]`
+- [x] **85. `live` — Pip during a call** `[M]`
   Listening, talking, thinking, muted and on hold.
 - [ ] **86. `live` — Chat during a call** `[M]`
   Typing, reading along and turning the chat off.
