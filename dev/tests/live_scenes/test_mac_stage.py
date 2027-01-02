@@ -393,6 +393,7 @@ def test_should_find_the_page_in_the_picture_that_skydive_sees(
             pilot = play.pilot().open_page()
             spots.extend((pilot.point("first"), pilot.pixel("first")))
             spots.append(pilot.spot("first"))
+            spots.append(pilot.spot_on(pilot.point("first"), (1024, 640)))
 
         _play(FakeMac(browser=FakeBrowser(page)), tmp_path, look, page=page)
 
@@ -400,4 +401,5 @@ def test_should_find_the_page_in_the_picture_that_skydive_sees(
         device_domain.Point(60, 185),
         device_domain.Point(120, 370),
         (120, 370),
+        (120, 370 + 128),
     ]

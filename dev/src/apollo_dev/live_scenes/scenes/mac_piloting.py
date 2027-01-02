@@ -31,6 +31,7 @@ _HIDDEN_TEXT = "Made up 2?"
 _LONG_ACTION = "send the message to everyone in the address book, " * 40
 _BUSY = orders.order(orders.sleep(_BUSY_MS))
 _TAKEN_OVER = "skipped user_input"
+_OVERTAKEN = "skipped stale_context"
 _DECLINED = ("confirm", "skipped review_cancelled")
 _BLOCKED = "failed blocked"
 _NOT_YET = "no result"
@@ -593,7 +594,7 @@ def _asked_too_much(play: mac_stage.MacStage) -> None:
     pilot = play.pilot().open_page()
     pilot.ask_first(25, action=_LONG_ACTION)
     play.shoot("asked")
-    play.see("Pilot won't do this, because not all of it fits here.")
+    play.see("Pilot won\u2019t do this, because not all of it fits here.")
     play.check("no Do it now", passed=not pilot.can_agree())
     pilot.see_results(_DECLINED)
     pilot.see_no_question()
@@ -743,9 +744,9 @@ def _user_typing(play: mac_stage.MacStage) -> None:
 
 @domain.mac_scene(
     "mac-pilot-other-display",
-    "Another size of the display ends Pilot, and the sheet says why",
-    "Nothing stays pressed or drawn, and nothing that Skydive ordered happens any more",
-    "Try again starts another session, which clicks at the right place",
+    "Another size of the display drops what Pilot was doing and clears his ink",
+    "Skydive hears why, and Pilot stays on",
+    "What Skydive clicks by his next picture is clicked at the right place",
 )
 def _on_another_display(play: mac_stage.MacStage) -> None:
     pilot = play.pilot().open_page()
@@ -753,7 +754,7 @@ def _on_another_display(play: mac_stage.MacStage) -> None:
     play.pause(2)
     play.fill_screen_with_page()
     pilot.look_again()
-    there = pilot.spot("second")
+    there, screen = pilot.point("second"), play.screen_size()
     play.undo_screen()
     play.pause(2)
     play.fill_screen_with_page()
@@ -772,27 +773,40 @@ def _on_another_display(play: mac_stage.MacStage) -> None:
             orders.move(pilot.spot("first")),
             orders.CLICK,
         ),
+        orders.CUE,
+        orders.PICTURE,
+        orders.order(orders.move(pilot.spot_on(there, screen)), orders.CLICK),
     )
     play.wait_until("that Shift is down", lambda: play.held_input() == ("shift",))
     drawn = play.take_picture("drawn")
     red = ink_pictures.red_pixels(drawn, here)
     play.check("ink at first", passed=red > _INKED_PIXELS)
     play.resize_screen()
-    pilot.see_it_over("client_left")
-    play.see("Pilot ended because your display changed")
-    notice = play.take_picture("notice")
-    play.check("no ink any more", passed=ink_pictures.red_pixels(notice, here) == 0)
-    play.see_microphone_free()
-    play.pause(_BUSY_SECONDS)
-    _see_no_click_on_first(play, pilot)
-    play.fill_screen_with_page()
-    pilot.try_again(
-        orders.CUE, orders.PICTURE, orders.order(orders.move(there), orders.CLICK)
+    play.wait_until(
+        "words about the display",
+        lambda: any("The display changed" in text for text in pilot.texts()),
     )
+    play.see_nothing_held()
+    changed = play.take_picture("changed")
+    play.check("no ink any more", passed=ink_pictures.red_pixels(changed, here) == 0)
+    dropped = (
+        ("ink", cockpit.DONE),
+        ("hold", cockpit.DONE),
+        ("sleep", _OVERTAKEN),
+        ("release", _OVERTAKEN),
+        ("move", _OVERTAKEN),
+        ("click", _OVERTAKEN),
+    )
+    pilot.see_results(*dropped)
+    play.pause(_BUSY_SECONDS)
+    pilot.see_clicks()
+    play.fill_screen_with_page()
+    play.pause(1)
     pilot.cue()
-    pilot.see_results(cockpit.MOVED, cockpit.CLICKED)
+    pilot.see_results(*dropped, cockpit.MOVED, cockpit.CLICKED)
     play.keep_picture("seen", play.skydive.latest_picture(pilot.session().id))
     pilot.see_clicks("second")
+    play.check("that Pilot is still on", passed=pilot.is_on())
 
 
 @domain.mac_scene(
@@ -827,6 +841,7 @@ def _hung_up_while_dragging(play: mac_stage.MacStage) -> None:
     "mac-pilot-lost-while-dragging",
     "When OpenAI vanishes in the middle of a drag, nothing stays pressed",
     "The sheet opens by itself and says so",
+    "Try again there starts another session, which works",
 )
 def _lost_while_dragging(play: mac_stage.MacStage) -> None:
     pilot = play.pilot().open_page()
@@ -837,6 +852,9 @@ def _lost_while_dragging(play: mac_stage.MacStage) -> None:
     play.see("Pilot lost its connection to OpenAI")
     play.shoot("notice")
     play.see_microphone_free()
+    pilot.try_again(_click(pilot, "second"))
+    pilot.see_results(cockpit.MOVED, cockpit.CLICKED)
+    pilot.see_clicks("second")
 
 
 @domain.mac_scene(

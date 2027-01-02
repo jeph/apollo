@@ -51,9 +51,22 @@ class MacCockpit(cockpit.Cockpit):
         self._play.pause(shared_stage.BRIEF_SECONDS)
         self._play.page.forget()
 
+    def spot_on(
+        self, point: device_domain.Point, screen: tuple[int, int]
+    ) -> orders.Spot:
+        """Say where Skydive sees this point once the display has got this size.
+
+        His picture keeps its size during a session, with the display in its middle.
+        """
+        width, height = screen
+        picture_width, picture_height = self._picture_size()
+        scale = min(picture_width / width, picture_height / height)
+        left = (picture_width - width * scale) / 2
+        top = (picture_height - height * scale) / 2
+        return round(left + point.x * scale), round(top + point.y * scale)
+
     def try_again(self, *steps: orders.Step) -> None:
         """Start another session from what the sheet says about the last one."""
-        self._screen = self._play.screen_size()
         self._play.page.forget()
         self._start_by(lambda: self._play.tap(_TRY_AGAIN), *steps)
 
