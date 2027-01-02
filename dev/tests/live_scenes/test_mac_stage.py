@@ -84,6 +84,9 @@ class FakeMac:
     def read_elements(self) -> tuple[device_domain.Element, ...]:
         return (_WINDOW,) if self.is_running else ()
 
+    def read_menu_bar(self) -> tuple[device_domain.Element, ...]:
+        return ()
+
     def press(self, shortcut: str) -> None:
         pass
 

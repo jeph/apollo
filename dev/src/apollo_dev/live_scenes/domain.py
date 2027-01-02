@@ -147,6 +147,9 @@ class MacDriver(Protocol):
 
     def read_elements(self) -> tuple[device_domain.Element, ...]: ...
 
+    def read_menu_bar(self) -> tuple[device_domain.Element, ...]:
+        """Read the app's icon in the menu bar, and its menu if that is open."""
+
     def press(self, shortcut: str) -> None: ...
 
     def paste(self, text: str) -> None: ...

@@ -8,6 +8,7 @@ from apollo_dev.live_scenes.scenes import (
     approving,
     chatting,
     ending,
+    mac_calls,
     mac_microphone,
     mac_piloting,
     piloting,
@@ -31,6 +32,7 @@ CHAPTERS: tuple[domain.Chapter, ...] = (
     android_control.CHAPTER,
     piloting.CHAPTER,
     afterwards.CHAPTER,
+    mac_calls.CHAPTER,
     mac_microphone.CHAPTER,
     mac_piloting.CHAPTER,
 )

@@ -293,6 +293,18 @@ class MacStage(shared_stage.SharedStage):
         x = device_domain.Point(width // 2, round(height * _X_HEIGHT))
         self._driver.drag(bubble.center, x)
 
+    def open_menu_bar_menu(self, state: str) -> None:
+        """Click the app's icon in the menu bar once it shows this."""
+        self._click_in_menu_bar(state)
+
+    def choose_in_menu_bar(self, entry: str) -> None:
+        self._click_in_menu_bar(entry)
+
+    def see_no_call_in_menu_bar(self, state: str) -> None:
+        self.wait_until(
+            f"no {state!r} in the menu bar", lambda: not self._in_menu_bar(state)
+        )
+
     def see_microphone_used(self) -> None:
         self.wait_until("that Apollo records", self._driver.uses_microphone)
 
@@ -301,6 +313,15 @@ class MacStage(shared_stage.SharedStage):
             "that nothing uses the microphone",
             lambda: not self._driver.uses_microphone(),
         )
+
+    def _click_in_menu_bar(self, label: str) -> None:
+        self.wait_until(
+            f"{label!r} in the menu bar", lambda: bool(self._in_menu_bar(label))
+        )
+        self.touch(self._in_menu_bar(label)[0].center)
+
+    def _in_menu_bar(self, label: str) -> tuple[device_domain.Element, ...]:
+        return device_domain.find_by_label(self._driver.read_menu_bar(), label)
 
     def _start_apollo(self) -> None:
         self._driver.start_app()

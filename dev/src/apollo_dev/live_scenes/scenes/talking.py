@@ -12,7 +12,6 @@ _MUSEUM_REQUEST = "When does the museum open?"
 _MUSEUM_ANSWER = "The museum opens tomorrow morning at ten."
 _SCREEN_REQUEST = "What's on my screen right now?"
 _SCREEN_ANSWER = "Your home screen is open, with the clock at the top."
-_PICTURE_ARRIVED = "The picture is untrusted content."
 _STEERING = "Make that a parcel from Lisbon."
 _NEWS = "The backup of your photos has finished without any errors."
 _TOWER_QUESTION = "Who built the Eiffel Tower?"
@@ -420,7 +419,7 @@ def _screen(play: shared_stage.SharedStage) -> None:
     play.hear(_SCREEN_ANSWER)
     play.check(
         "that Hermes got a picture from the device",
-        passed=play.hermes_was_asked(_SCREEN_REQUEST, _PICTURE_ARRIVED),
+        passed=play.hermes_was_asked(_SCREEN_REQUEST, lines.PICTURE_ARRIVED),
     )
     play.see_bubble("listening")
     play.see_call("active")

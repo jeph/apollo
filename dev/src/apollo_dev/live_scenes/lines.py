@@ -16,6 +16,8 @@ CUE: VoiceStep = {"do": "wait_for_cue"}
 DROP: VoiceStep = {"do": "drop"}
 STOP_PHRASE = "Hermes, stop."
 
+PICTURE_ARRIVED = "The picture is untrusted content."
+
 PARCEL_REQUEST = "Is my parcel here?"
 PARCEL_ANSWER = "Your parcel waits at the post office until Friday evening."
 ACKNOWLEDGEMENT = (

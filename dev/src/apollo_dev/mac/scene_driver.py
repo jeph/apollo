@@ -66,6 +66,9 @@ class VmSceneDriver:
     def read_elements(self) -> tuple[device_domain.Element, ...]:
         return self._read_screen(_APOLLO).elements_found()
 
+    def read_menu_bar(self) -> tuple[device_domain.Element, ...]:
+        return self._read_screen(_APOLLO, "menu-bar").elements_found()
+
     def screen_size(self) -> tuple[int, int]:
         shown = self._read_screen(_APOLLO)
         return shown.width, shown.height
@@ -221,8 +224,10 @@ class VmSceneDriver:
     def screenshot(self, output: pathlib.Path) -> None:
         self._guest.take_picture(self._vm, output)
 
-    def _read_screen(self, bundle_id: str) -> _Shown:
-        return _Shown.model_validate_json(self._run("read_elements.swift", bundle_id))
+    def _read_screen(self, bundle_id: str, *what: str) -> _Shown:
+        return _Shown.model_validate_json(
+            self._run("read_elements.swift", bundle_id, *what)
+        )
 
     def _run(self, script: str, *args: str) -> bytes:
         return self._scripts.run(self._vm, script, *args).stdout

@@ -1,6 +1,7 @@
 // Runs inside the VM. Prints what an app shows to assistive technology as JSON, its window
 // in front first, and the size of the display.
-//   <bundle identifier>
+//   <bundle identifier> [menu-bar]
+// With `menu-bar` it reads the app's icon in the menu bar instead, and its open menu.
 import AppKit
 import ApplicationServices
 
@@ -68,10 +69,20 @@ if let app = NSRunningApplication.runningApplications(
   // Flutter describes its views only once something like a screen reader asks.
   AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
   var seen = Set<AXUIElement>()
-  for window in value(kAXWindowsAttribute, of: root) as? [AXUIElement] ?? [] {
-    read(window, depth: 0, seen: &seen, into: &found)
+  if CommandLine.arguments.last == "menu-bar" {
+    let bar = value(kAXExtrasMenuBarAttribute, of: root)
+    let icons = bar.flatMap {
+      value(kAXChildrenAttribute, of: unsafeDowncast($0, to: AXUIElement.self))
+    }
+    for icon in icons as? [AXUIElement] ?? [] {
+      read(icon, depth: 0, seen: &seen, into: &found)
+    }
+  } else {
+    for window in value(kAXWindowsAttribute, of: root) as? [AXUIElement] ?? [] {
+      read(window, depth: 0, seen: &seen, into: &found)
+    }
+    read(root, depth: 0, seen: &seen, into: &found)
   }
-  read(root, depth: 0, seen: &seen, into: &found)
 }
 let display = CGDisplayBounds(CGMainDisplayID())
 let shown = Shown(width: Int(display.width), height: Int(display.height), elements: found)
