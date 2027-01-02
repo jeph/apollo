@@ -7,12 +7,17 @@ const _sources = 'android/app/src/main/res/raw';
 const _ending = '.agsl';
 const _shaders = 'shaders/pip';
 const _pubspec = 'pubspec.yaml';
+const _dartHats = 'lib/assistant/domain/pip_hat.dart';
+const _kotlinHats =
+    'shared/src/commonMain/kotlin/io/jeph/apollo/assistant/orb/pip/hat/'
+    'PipHat.kt';
 const _kotlin =
     'shared/src/commonMain/kotlin/io/jeph/apollo/assistant/orb/pip/'
     'PipUniforms.kt';
 
-/// Turns Android's shaders for Pip and his hats into Flutter's. With `--check`,
-/// only tells whether that has to be done again.
+/// Turns Android's shaders for Pip and his hats into Flutter's, and the shared
+/// list of hats into Dart's. With `--check`, only tells whether that has to be
+/// done again.
 void main(List<String> args) {
   try {
     final expected = _generate();
@@ -24,11 +29,13 @@ void main(List<String> args) {
     if (!args.contains('--check')) return _write(expected, outdated);
     if (outdated.isEmpty) return;
     stderr.writeln(
-      'These files no longer match $_sources. '
+      'These files no longer match $_sources and $_kotlinHats. '
       'Run `dart run tool/generate_pip_shaders.dart` in app/:\n'
       '${outdated.join('\n')}',
     );
   } on AgslException catch (error) {
+    stderr.writeln(error);
+  } on PipHatException catch (error) {
     stderr.writeln(error);
   }
   exitCode = 1;
@@ -36,9 +43,9 @@ void main(List<String> args) {
 
 /// All generated files by their paths.
 Map<String, String> _generate() {
-  final (:shaders, :kotlin) = generatePipShaders(
-    readAgslSources(Directory(_sources)),
-  );
+  final sources = readAgslSources(Directory(_sources));
+  final hats = readPipHats(File(_kotlinHats).readAsStringSync(), sources.keys);
+  final (:shaders, :kotlin) = generatePipShaders(sources, hats);
   final files = {
     for (final MapEntry(key: name, value: text) in shaders.entries)
       '$_shaders/$name': text,
@@ -46,6 +53,7 @@ Map<String, String> _generate() {
   return {
     ...files,
     _kotlin: kotlin,
+    _dartHats: writeDartHats(hats),
     _pubspec: listShaders(
       File(_pubspec).readAsStringSync(),
       files.keys.where((path) => path.endsWith('.frag')),
@@ -79,7 +87,7 @@ void _write(Map<String, String> files, List<String> outdated) {
   }
   stdout.writeln(
     'Changed ${outdated.length} of ${files.length} files '
-    'generated from $_sources.',
+    'generated from $_sources and $_kotlinHats.',
   );
 }
 

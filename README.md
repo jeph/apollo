@@ -357,13 +357,13 @@ To check for stale files without rewriting them, run both commands with `--check
 
 ### Pip's shaders
 
-Android draws Pip and his hats with the `.agsl` files in `app/android/app/src/main/res/raw`. The Mac and Windows apps need them in Flutter's shader language. After changing one of Android's files, generate them again:
+Android draws Pip and his hats with the `.agsl` files in `app/android/app/src/main/res/raw`. The Mac and Windows apps need them in Flutter's shader language. The hats themselves are listed in `PipHat` in `app/shared`, and Flutter's list comes from there. After changing one of Android's files or that list, generate the rest again:
 
 ```bash
 (cd app && dart run tool/generate_pip_shaders.dart)
 ```
 
-This writes `app/shaders/pip`, the list of shaders in `app/pubspec.yaml`, and `PipUniforms.kt` in `app/shared`, which says where each value for a shader goes. Commit them with your change, and don't edit them by hand. `flutter test` and `./gradlew androidQuality` fail if they are out of date, and so does the command with `--check`.
+This writes `app/shaders/pip`, the list of shaders in `app/pubspec.yaml`, `PipHat` in `app/lib/assistant/domain/pip_hat.dart`, and `PipUniforms.kt` in `app/shared`, which says where each value for a shader goes. Commit them with your change, and don't edit them by hand. `flutter test` and `./gradlew androidQuality` fail if they are out of date, and so does the command with `--check`.
 
 `flutter test` compiles all of these shaders again after any change to an asset or `app/pubspec.yaml`. That takes about 50 seconds of processor time, spread over the cores.
 

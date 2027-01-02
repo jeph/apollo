@@ -325,7 +325,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   A tool turns Android's shader files into Flutter's. The Android files stay the only source. It fails with the file and line on anything it can't convert. It packs the values and writes down their layout, so that shared Kotlin can fill them in. Start from Task 15's script.
 - [x] **43. `build` — Shaders in the build** `[T]` `[M]`
   The app always gets shaders that match their source, and a stale one fails the checks. List them for Mac and Windows only, so that Android's app doesn't grow. All 69 hats load on real Metal, because Flutter's compiler misses some errors.
-- [ ] **44. `pip` — A hat is added in one place** `[T]`
+- [x] **44. `pip` — A hat is added in one place** `[T]`
   Dart's list of hats comes from the shared one. A hat without a name, search words or picture fails the checks. Update “Add a hat” in the assistant guide.
 
 ## Phase 6 — Pip on the desktop
