@@ -22,6 +22,11 @@ final class ClickCatcher: NSPanel {
 
   override var canBecomeKey: Bool { false }
 
+  /// Pilot clicks for Hermes, who must not answer his own questions.
+  override func sendEvent(_ event: NSEvent) {
+    if !event.isFromApollo { super.sendEvent(event) }
+  }
+
   func serve(_ panel: FloatingPanel) {
     catcher.panel = panel
   }

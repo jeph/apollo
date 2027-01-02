@@ -32,6 +32,13 @@ external void _closeSide(Pointer<Void> side);
 )
 external int _follow(Pointer<Void> side, Pointer<Uint16> question, int length);
 
+@Native<Int32 Function()>(
+  symbol: 'apollo_touch_pause_ms',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external int _touchPause();
+
 @Native<Int32 Function(Int32, Int32, Int32, Bool, Pointer<Float>, Int32)>(
   symbol: 'apollo_card_room',
   assetId: apolloShared,
@@ -65,6 +72,10 @@ final class OpenSide() extends KotlinObject {
     return content < 0 ? null : SideContent.values[content];
   }
 }
+
+/// A question only takes clicks once it has been there for this long, because
+/// someone may have been about to click what was there before.
+Duration get touchPause => Duration(milliseconds: _touchPause());
 
 /// The room for a card beside Pip, whose middle is at [bubble].
 ({double left, double top, double width, double height}) cardRoom(

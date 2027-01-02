@@ -108,6 +108,7 @@ import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/keyboard.dart';
 import 'package:apollo/shared/microphone.dart';
+import 'package:apollo/shared/native/open_side.dart';
 import 'package:apollo/storage/data/apollo_database.dart';
 import 'package:apollo/updates/data/github_desktop_releases.dart';
 import 'package:apollo/updates/data/native_updates.dart';
@@ -509,7 +510,9 @@ Future<void> main() async {
       windowContent[AppWindow.beside] = (_) => BesidePip(
         side: callSide.side,
         appearance: appearanceController,
+        pause: touchPause,
         onChosen: callSide.choose,
+        onAnswered: callSide.answer,
         onMoved: callSide.showAt,
       );
       final pip = desktop.pip;

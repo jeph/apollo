@@ -6,7 +6,6 @@ import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
 
-private const val PAUSE_MS = 1_000L
 internal const val RESTING_ALPHA = 0.45f
 private const val WAKE_MS = 150L
 
@@ -16,7 +15,7 @@ private const val COVERED =
 /** Lets only touches through that the user can have meant for what it shows. */
 internal class ApprovalFrame(context: Context) : FrameLayout(context) {
     var onCovered: () -> Unit = {}
-    private val pause = TouchPause(PAUSE_MS)
+    private val pause = TouchPause(TOUCH_PAUSE_MS)
     private var content: ApprovalContent? = null
 
     init {
@@ -37,7 +36,7 @@ internal class ApprovalFrame(context: Context) : FrameLayout(context) {
         val choices = content?.choices ?: return
         choices.animate().cancel()
         choices.alpha = RESTING_ALPHA
-        choices.animate().alpha(1f).setStartDelay(PAUSE_MS).setDuration(WAKE_MS).start()
+        choices.animate().alpha(1f).setStartDelay(TOUCH_PAUSE_MS).setDuration(WAKE_MS).start()
     }
 
     /** Runs [action] unless what is shown has only just changed. */

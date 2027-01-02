@@ -189,12 +189,33 @@ void main() {
       expect(window.isShown, isFalse);
     });
 
+    test('should bring a question back once Pip has moved', () async {
+      side.render(_frame(approval: _question));
+      await pumpEventQueue();
+      expect(shown(), hasLength(1));
+
+      final showings = side.side.value!.showings;
+      seat.value = null;
+      await pumpEventQueue();
+      expect(shown(), isEmpty);
+
+      seat.value = _seat('laptop', 25);
+      await pumpEventQueue();
+      expect(shown(), hasLength(1));
+      expect(side.side.value?.content, QuestionBesideBubble(_question));
+      expect(side.side.value?.showings, showings + 1);
+    });
+
     test('should close the buttons for a question', () async {
-      final window = await openButtons();
+      await openButtons();
 
       side.render(_frame(approval: _question));
+      await pumpEventQueue();
+      expect(side.side.value?.content, isA<QuestionBesideBubble>());
+
+      side.render(_frame());
       await fold();
-      expect(window.isShown, isFalse);
+      expect(shown(), isEmpty);
     });
 
     test('should close the buttons after a click elsewhere', () async {
@@ -207,6 +228,16 @@ void main() {
       side.toggleButtons();
       await pumpEventQueue();
       expect(window.isShown, isTrue);
+    });
+
+    test('should keep a question after a click elsewhere', () async {
+      side.render(_frame(approval: _question));
+      await pumpEventQueue();
+
+      shown().single.clickOutside();
+      await fold();
+
+      expect(shown(), hasLength(1));
     });
 
     test('should tell what was chosen, and close the buttons', () async {
@@ -247,7 +278,7 @@ void main() {
       expect(windows.opened, isEmpty);
 
       windows.failure = null;
-      side.render(_frame());
+      side.render(_frame(approval: _question));
       await pumpEventQueue();
       expect(shown(), hasLength(1));
     });

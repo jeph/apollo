@@ -5,6 +5,7 @@ package io.jeph.apollo.dart
 import io.jeph.apollo.assistant.CardRoom
 import io.jeph.apollo.assistant.OpenSide
 import io.jeph.apollo.assistant.SideContent
+import io.jeph.apollo.assistant.TOUCH_PAUSE_MS
 import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
@@ -31,6 +32,9 @@ fun followQuestion(side: COpaquePointer, question: CPointer<UShortVar>, length: 
         val id = question.readText(length).ifEmpty { null }
         side.openSide().follow(id)?.ordinal ?: -1
     }
+
+@CName("apollo_touch_pause_ms")
+fun touchPause(): Int = TOUCH_PAUSE_MS.toInt()
 
 /**
  * The biggest card beside a bubble whose middle is [bubble] below the top of the area. Writes its

@@ -445,7 +445,7 @@ Test with the fake voice as much as you like. It costs nothing.
   The chat shows a command as the card beside Pip does, on every platform, so that nobody approves something other than what they read.
 - [x] **82. `live` — Buttons beside Pip** `[M]`
   Chat, mute and hang up.
-- [ ] **83. `live` — Approval beside Pip** `[M]`
+- [x] **83. `live` — Approval beside Pip** `[M]`
   The whole command and its buttons, also a long one. Only a click approves.
 - [ ] **84. `live` — Start a call** `[M]`
   Until Task 114, the desktop's sheet offers Live but not Pilot. From the sheet and with **Open in Live**, with the introduction and every notice, in words that fit a computer.

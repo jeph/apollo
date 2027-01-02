@@ -1,4 +1,5 @@
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/shared/value_equality.dart';
 import 'package:flutter/foundation.dart';
@@ -57,9 +58,18 @@ final class const ButtonsBesideBubble(final List<CallButton> buttons)
   List<Object?> get fields => [buttons];
 }
 
+final class const QuestionBesideBubble(final LiveApproval approval)
+    extends BesideBubble
+    with ValueEquality {
+  @override
+  List<Object?> get fields => [approval];
+}
+
 /// `bubble` is how far down the bubble's middle is in the window for its side.
+/// `showings` counts how often that window came up.
 typedef BubbleSide = ({
   BesideBubble? content,
+  int showings,
   bool isBubbleOnRight,
   double bubble,
 });

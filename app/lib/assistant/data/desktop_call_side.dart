@@ -7,6 +7,7 @@ import 'package:apollo/assistant/domain/call_side.dart';
 import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
+import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/shared/native/open_side.dart';
 import 'package:flutter/foundation.dart';
 
@@ -16,8 +17,8 @@ const _goneAfter = Duration(milliseconds: 200);
 
 typedef _Place = ({DisplayPlace center, double width, double height});
 
-/// Opens and closes the window beside Pip, which has the buttons of a
-/// Live call.
+/// Opens and closes the window beside Pip, which has the buttons of a Live call
+/// and the questions of Hermes.
 final class DesktopCallSide({
   required final FloatingWindows _windows,
   required final Displays _displays,
@@ -41,6 +42,7 @@ final class DesktopCallSide({
   _Place? _openPlace;
   FloatingWindow? _window;
   bool _isShown = false;
+  int _showings = 0;
   List<ClickableArea> _clickable = const [];
 
   ValueListenable<BubbleSide?> get side => _side;
@@ -60,6 +62,9 @@ final class DesktopCallSide({
     _closeButtons();
     _tell(BubbleTouched(gesture));
   }
+
+  void answer(LiveApproval approval, String choice) =>
+      _tell(ApprovalAnswered(promptId: approval.promptId, choice: choice));
 
   /// Clicks beside [area] go to the app behind the window.
   void showAt(ClickableBox area) {
@@ -102,6 +107,7 @@ final class DesktopCallSide({
     );
     _side.value = (
       content: content,
+      showings: _showings,
       isBubbleOnRight: isOnRight,
       bubble: point.y - top,
     );
@@ -125,7 +131,8 @@ final class DesktopCallSide({
       .buttons => ButtonsBesideBubble(
         callButtons(isChatOn: frame.isChatOn, isMuted: live.isMuted),
       ),
-      .question || null => null,
+      .question => QuestionBesideBubble(frame.approval!),
+      null => null,
     };
   }
 
@@ -136,6 +143,7 @@ final class DesktopCallSide({
     if (side.content != null) {
       _side.value = (
         content: null,
+        showings: _showings,
         isBubbleOnRight: side.isBubbleOnRight,
         bubble: side.bubble,
       );
@@ -195,9 +203,21 @@ final class DesktopCallSide({
     if (_isWanted && !_isShown) {
       _isShown = true;
       await window.show();
+      _countShowing();
       return true;
     }
     return false;
+  }
+
+  /// A question takes no clicks at first, which only counts from here.
+  void _countShowing() {
+    final (:content, :isBubbleOnRight, :bubble, showings: _) = _side.value!;
+    _side.value = (
+      content: content,
+      showings: ++_showings,
+      isBubbleOnRight: isBubbleOnRight,
+      bubble: bubble,
+    );
   }
 
   Future<void> _openWindow(_Place place) async {

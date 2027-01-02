@@ -6,6 +6,7 @@ import 'package:apollo/chat/domain/approval_rules.dart';
 import 'package:apollo/chat/domain/approval_wording.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_controls.dart';
+import 'package:apollo/chat/presentation/prompts/approval_actions.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,7 +22,6 @@ class const ApprovalPromptPanel({
     final colors = context.apolloColors;
     final reason = approvalReason(approval);
     final deadline = approvalDeadline(approval);
-    final actionGroups = approvalLines(approval.actions);
 
     return Column(
       key: const ValueKey<String>('approval-prompt-panel'),
@@ -73,57 +73,21 @@ class const ApprovalPromptPanel({
           ),
         ],
         ?promptErrorText(context, errorText),
-        for (final group in actionGroups) ...[
-          const SizedBox(height: 8),
-          _actionGroup(group),
-        ],
-      ],
-    );
-  }
-
-  Widget _actionGroup(List<ChatPromptAction> group) {
-    if (group.length == 1) return _actionButton(group.first);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final fontSize = MediaQuery.textScalerOf(context)
-            .scale(PromptActionButton.compactFontSize);
-        if (constraints.maxWidth < fontSize * 17) {
-          return Column(
-            spacing: 8,
-            children: [for (final action in group) _actionButton(action)],
-          );
-        }
-        return IntrinsicHeight(
-          child: Row(
-            spacing: 8,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final action in group)
-                Expanded(child: _actionButton(action, compact: true)),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _actionButton(ChatPromptAction action, {bool compact = false}) {
-    return PromptActionButton(
-      key: ValueKey<String>('approval-action-${action.choice}'),
-      label: action.label,
-      style: action.style,
-      compact: compact,
-      onPressed: isSubmitting
-          ? null
-          : () => unawaited(
-              onRespond(
-                ChatApprovalDecisionResponse(
-                  choice: action.choice,
-                  label: action.label,
+        const SizedBox(height: 8),
+        ApprovalActions(
+          actions: approval.actions,
+          onChosen: isSubmitting
+              ? null
+              : (action) => unawaited(
+                  onRespond(
+                    ChatApprovalDecisionResponse(
+                      choice: action.choice,
+                      label: action.label,
+                    ),
+                  ),
                 ),
-              ),
-            ),
+        ),
+      ],
     );
   }
 }
