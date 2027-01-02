@@ -8,6 +8,7 @@ import android.view.View
 import android.view.animation.AnimationUtils
 import io.flutter.view.TextureRegistry
 import io.jeph.apollo.assistant.orb.pip.hat.HAT_REACH
+import io.jeph.apollo.drawing.CanvasPen
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import io.jeph.apollo.overlay.FrameLoop
 import kotlin.math.ceil
@@ -36,6 +37,7 @@ internal class OrbTile(
 
     // Drawn without the window, which would otherwise redraw itself once more for every frame.
     private val frames = FrameLoop(view, ::animate)
+    private val pen = CanvasPen()
     private val onFrame = Runnable(::animate)
     val id get() = texture.id()
     private var spot: OrbPlace? = null
@@ -82,7 +84,10 @@ internal class OrbTile(
         if (!live) return
         orb.edge = null
         val now = AnimationUtils.currentAnimationTimeMillis()
-        draw { orb.draw(it, seat, now, frames, still = orb.live?.isSilent == true, spot = spot) }
+        draw {
+            orb.draw(pen.on(it), seat, now, frames, still = orb.live?.isSilent == true, spot = spot)
+                ?.let(frames::next)
+        }
     }
 
     fun clear() {

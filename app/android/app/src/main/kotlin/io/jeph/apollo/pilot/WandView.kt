@@ -28,7 +28,7 @@ internal class WandView(context: Context) : View(context) {
     }
 
     fun cast() {
-        if (!frames.enabled || frames.saving) return
+        if (!frames.isAnimated || frames.isSaving) return
         magic.cast()
         invalidate()
     }

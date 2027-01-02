@@ -19,7 +19,7 @@ internal class BubbleSpinner(private val view: View, scale: Float) {
     val frames = FrameLoop(view)
 
     fun draw(canvas: Canvas, x: Float, y: Float, radius: Float) {
-        val animate = frames.enabled
+        val animate = frames.isAnimated
         val angle = if (animate) (view.drawingTime % PERIOD_MS) * DEGREES_PER_MS else 0f
         val r = radius - paint.strokeWidth
         canvas.drawArc(x - r, y - r, x + r, y + r, angle, SWEEP, false, paint)

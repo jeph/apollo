@@ -23,6 +23,7 @@ import io.jeph.apollo.assistant.orb.pip.hat.HAT_CHANGE_REACH
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.assistant.orb.pip.hat.headroom
 import io.jeph.apollo.assistant.orb.pip.hat.reach
+import io.jeph.apollo.drawing.CanvasPen
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 import io.jeph.apollo.overlay.DockPlace
@@ -109,6 +110,7 @@ internal class AssistantBubble(
     )
     private var memory: BubbleMemory = preferences.recall(hats.day)
     private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
+    private val pen = CanvasPen()
     private val pop = BubblePop(pip = { app.assistant.orb.pop }, onGone = ::refresh)
     private lateinit var home: DockPlace
 
@@ -290,7 +292,8 @@ internal class AssistantBubble(
                     orb.edge = this@AssistantBubble.edge
                     drawnAt = spot.copy(diameter = ball.diameter)
                     canvas.withScale(scale, scale) {
-                        orb.draw(this, ball, drawingTime, frames, still, spot)
+                        orb.draw(pen.on(this), ball, drawingTime, frames, still, spot)
+                            ?.let(frames::next)
                     }
                     if (neededRoom && !orb.needsRoom) post(::refresh)
                     // A finger has the bubble until it lands, and its window changes with the hat.

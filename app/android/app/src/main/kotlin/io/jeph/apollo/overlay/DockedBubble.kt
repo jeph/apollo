@@ -34,7 +34,7 @@ internal abstract class DockedBubble(context: Context) : BubbleTrail(context) {
     val dragged get() = dock.isDragged
 
     /** Not with animations turned off in Android's settings or while the screen is off. */
-    val isAnimated get() = frames.enabled
+    val isAnimated get() = frames.isAnimated
 
     /** Whether other apps get the touches on it. For that, Android wants it to be see-through. */
     var letsTouchesPass by window::letsTouchesPass

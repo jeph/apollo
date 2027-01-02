@@ -3,8 +3,14 @@ package io.jeph.apollo.assistant.orb.pip
 import android.content.res.Resources
 import androidx.annotation.RawRes
 import io.jeph.apollo.R
+import io.jeph.apollo.assistant.orb.AssistantOrb
+import io.jeph.apollo.assistant.orb.Bedtime
+import io.jeph.apollo.assistant.orb.drawPipUnseen
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.drawing.CanvasStudio
+
+internal fun assistantOrb(resources: Resources, hat: PipHat? = null, bedtime: Bedtime = Bedtime()) =
+    AssistantOrb(pipStudio(resources), hat, bedtime, prepare = resources::drawPipUnseen)
 
 /** Has the shaders of Pip and his hats, by the names that Flutter's have as well. */
 internal fun pipStudio(resources: Resources) = CanvasStudio { name ->

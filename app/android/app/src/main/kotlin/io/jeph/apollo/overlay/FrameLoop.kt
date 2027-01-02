@@ -6,32 +6,21 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import android.view.animation.AnimationUtils
-import kotlin.math.floor
+import io.jeph.apollo.assistant.orb.Device
 
 private const val MILLIS_PER_SECOND = 1_000L
 private const val VSYNC_LEAD_MS = 4L
 
-/** A display that is said to refresh at 60 Hz can do so at 59.94 Hz. */
-private const val REFRESH_TOLERANCE = 0.1f
-
-/**
- * At least about [rate], but with the same number of refreshes of the display between any two
- * frames. Motion stutters if that number changes, as with 60 frames a second at 90 Hz.
- */
-internal fun evenFrameRate(rate: Int, refreshRate: Float): Float {
-    val refreshes = floor(refreshRate / rate + REFRESH_TOLERANCE)
-    return if (refreshes < 1f) rate.toFloat() else refreshRate / refreshes
-}
-
 /** Calls [draw] for every frame, for as long as the [view] is on a screen that is on. */
 internal class FrameLoop(private val view: View, private val draw: () -> Unit = view::invalidate) :
+    Device,
     Runnable,
     View.OnAttachStateChangeListener {
     private val power = requireNotNull(view.context.getSystemService(PowerManager::class.java))
     private var scheduled = false
     private var due = 0L
-    val enabled get() = power.isInteractive && ValueAnimator.areAnimatorsEnabled()
-    val saving get() = power.isPowerSaveMode
+    override val isAnimated get() = power.isInteractive && ValueAnimator.areAnimatorsEnabled()
+    override val isSaving get() = power.isPowerSaveMode
 
     // A dimmed always-on display still counts as on for View.onScreenStateChanged.
     private val deviceChanges = ActionReceiver(

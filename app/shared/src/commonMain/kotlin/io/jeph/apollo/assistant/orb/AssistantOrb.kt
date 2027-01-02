@@ -1,21 +1,21 @@
 package io.jeph.apollo.assistant.orb
 
-import android.content.res.Resources
-import android.graphics.Canvas
 import io.jeph.apollo.assistant.orb.pip.PipFigure
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
-import io.jeph.apollo.assistant.orb.pip.pipStudio
-import io.jeph.apollo.drawing.CanvasPen
-import io.jeph.apollo.overlay.FrameLoop
+import io.jeph.apollo.drawing.Pen
+import io.jeph.apollo.drawing.Studio
 
-/** The assistant's bubble, which is Pip in the [hat] that the user chose. */
-internal class AssistantOrb(
-    private val resources: Resources,
+/**
+ * The assistant's bubble, which is Pip in the [hat] that the user chose. [prepare] gets a hat ready
+ * to be drawn.
+ */
+class AssistantOrb(
+    studio: Studio,
     hat: PipHat? = null,
-    bedtime: Bedtime = Bedtime()
+    bedtime: Bedtime = Bedtime(),
+    private val prepare: (PipHat?) -> Unit
 ) {
-    private val pen = CanvasPen()
-    private val pip = PipFigure(pipStudio(resources), hat).apply { sleepAt(bedtime) }
+    private val pip = PipFigure(studio, hat).apply { sleepAt(bedtime) }
     var bedtime = bedtime
         set(value) {
             field = value
@@ -50,7 +50,7 @@ internal class AssistantOrb(
 
     /** Gets the new hat ready first, which can take a moment that would show during the move. */
     fun showHatChange(from: PipHat?) {
-        if (pip.showHatChange(from)) resources.drawPipUnseen(hat)
+        if (pip.showHatChange(from)) prepare(hat)
     }
 
     fun settleLive() = pip.settleLive()
@@ -61,24 +61,29 @@ internal class AssistantOrb(
         if (maxOf(user, voice) > 0f && pip.settled) wake()
     }
 
-    fun drawWand(canvas: Canvas, place: OrbPlace) = pip.drawWand(pen.on(canvas), place)
+    fun drawWand(pen: Pen, place: OrbPlace) = pip.drawWand(pen, place)
 
-    /** [spot] is where the bubble is on the screen, or null while something else moves it. */
+    /**
+     * [spot] is where the bubble is on the screen, or null while something else moves it. While it is
+     * [still], it doesn't move by itself. Returns how many frames a second it needs from now on, or
+     * null if it looks the same until something changes. [now] is in milliseconds, of a clock that
+     * never goes back.
+     */
     fun draw(
-        canvas: Canvas,
+        pen: Pen,
         place: OrbPlace,
         now: Long,
-        frames: FrameLoop,
+        device: Device,
         still: Boolean,
         spot: OrbPlace?
-    ) {
-        val animate = frames.enabled
-        if (animate) {
-            pip.advance(now, spot, rolling = !still && !frames.saving)
+    ): Int? {
+        val isAnimated = device.isAnimated
+        if (isAnimated) {
+            pip.advance(now, spot, rolling = !still && !device.isSaving)
         } else {
             pip.jumpToMood()
         }
-        pip.draw(pen.on(canvas), place)
-        if (animate) pip.frameRate?.let(frames::next)
+        pip.draw(pen, place)
+        return if (isAnimated) pip.frameRate else null
     }
 }

@@ -16,7 +16,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.jeph.apollo.MainActivity
-import io.jeph.apollo.assistant.orb.AssistantOrb
+import io.jeph.apollo.assistant.orb.pip.assistantOrb
 import io.jeph.apollo.control.ControlHost
 import io.jeph.apollo.overlay.ApolloApplication
 import io.jeph.apollo.overlay.openLink
@@ -50,7 +50,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
             keyguard.deviceLock.gestureTarget(inApp) != GestureTarget.UNLOCK
     val floatingBubbles
         get() = bubble.windows + listOfNotNull(app.overlayPreferences.collapsedBubble)
-    val orb by lazy { AssistantOrb(app.resources, bubble.hat, bubble.bedtime) }
+    val orb by lazy { assistantOrb(app.resources, bubble.hat, bubble.bedtime) }
     val bubble = AssistantBubble(
         app,
         onGesture = { send("gesture", it.wireName) },

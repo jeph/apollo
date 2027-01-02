@@ -1,9 +1,9 @@
 package io.jeph.apollo.overlay
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
-class FrameLoopTest {
+class FrameRateTest {
     @Test
     fun shouldLeaveTheSameNumberOfRefreshesBetweenFrames() {
         val rates = listOf(60f, 90f, 120f, 144f).associateWith { display ->
