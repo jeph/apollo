@@ -6,6 +6,8 @@ import 'package:apollo/desktop/domain/global_shortcut.dart';
 import 'package:apollo/desktop/domain/status_icon.dart';
 import 'package:apollo/desktop/presentation/assistant_entrances.dart';
 import 'package:apollo/desktop/presentation/assistant_shortcut.dart';
+import 'package:apollo/live/domain/call_kind.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -20,6 +22,7 @@ void main() {
   late FakeGlobalShortcut shortcut;
   late AssistantShortcut chosen;
   late List<String> calls;
+  late ValueNotifier<CallKind?> call;
 
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
@@ -27,6 +30,7 @@ void main() {
     icon = _StatusIcon();
     shortcut = FakeGlobalShortcut();
     calls = [];
+    call = ValueNotifier(null);
   });
 
   Future<AssistantSwitchController> start() async {
@@ -42,6 +46,8 @@ void main() {
       assistant: assistant,
       icon: icon,
       shortcut: chosen,
+      call: call,
+      hangUp: () async => calls.add('hang up'),
       openAssistant: () async => calls.add('open assistant'),
       toggleAssistant: () async => calls.add('toggle assistant'),
       openApp: () async => calls.add('open app'),
@@ -81,7 +87,31 @@ void main() {
       expect(calls, ['stop assistant']);
     });
 
+    test('should show a call for as long as it lasts', () async {
+      await (await start()).turn(on: true);
+
+      call.value = CallKind.pilot;
+      expect(icon.call, CallKind.pilot);
+
+      call.value = null;
+      expect(icon.isShown, isTrue);
+      expect(icon.call, isNull);
+    });
+
+    test('should stay away when a call ends after the assistant was turned '
+        'off', () async {
+      final assistant = await start();
+      await assistant.turn(on: true);
+      call.value = CallKind.live;
+
+      await assistant.turn(on: false);
+      call.value = null;
+
+      expect(icon.isShown, isFalse);
+    });
+
     for (final (choice, call) in [
+      (StatusIconChoice.hangUp, 'hang up'),
       (StatusIconChoice.openAssistant, 'open assistant'),
       (StatusIconChoice.openApp, 'open app'),
       (StatusIconChoice.quit, 'quit'),
@@ -133,12 +163,16 @@ void main() {
 final class _StatusIcon() implements StatusIcon {
   final chosen = StreamController<StatusIconChoice>.broadcast(sync: true);
   bool isShown = false;
+  CallKind? call;
 
   @override
   Stream<StatusIconChoice> get choices => chosen.stream;
 
   @override
-  Future<void> show() async => isShown = true;
+  Future<void> show({required CallKind? call}) async {
+    isShown = true;
+    this.call = call;
+  }
 
   @override
   Future<void> hide() async => isShown = false;

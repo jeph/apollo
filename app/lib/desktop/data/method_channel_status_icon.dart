@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:apollo/desktop/domain/status_icon.dart';
+import 'package:apollo/live/data/live_wording.dart';
+import 'package:apollo/live/domain/call_kind.dart';
+import 'package:apollo/pilot/data/pilot_controls_rules.dart';
 import 'package:flutter/services.dart';
 
 final class MethodChannelStatusIcon(
@@ -24,20 +27,34 @@ final class MethodChannelStatusIcon(
   Stream<StatusIconChoice> get choices => _choices.stream;
 
   @override
-  Future<void> show() => _channel.invokeMethod('show', {
-    'name': _appName,
-    'choices': [
-      for (final choice in StatusIconChoice.values)
-        {
-          'id': choice.name,
-          'title': switch (choice) {
-            StatusIconChoice.openAssistant => 'Open Assistant',
-            StatusIconChoice.openApp => 'Open $_appName',
-            StatusIconChoice.quit => 'Quit $_appName',
-          },
-        },
-    ],
-  });
+  Future<void> show({required CallKind? call}) {
+    final isOn = switch (call) {
+      CallKind.live => liveIsOn,
+      CallKind.pilot => pilotWording.isOn,
+      null => null,
+    };
+    return _channel.invokeMethod('show', {
+      'label': call?.label ?? '',
+      'description': [_appName, ?isOn].join(', '),
+      // An entry without an id only tells something, and an empty one is a
+      // line.
+      'menu': [
+        if (call != null) ...[
+          {'title': isOn},
+          _entry(.hangUp, call == .pilot ? pilotWording.stop : 'Hang Up'),
+          const <String, String>{},
+        ],
+        _entry(.openAssistant, 'Open Assistant'),
+        _entry(.openApp, 'Open $_appName'),
+        _entry(.quit, 'Quit $_appName'),
+      ],
+    });
+  }
+
+  Map<String, String> _entry(StatusIconChoice choice, String title) => {
+    'id': choice.name,
+    'title': title,
+  };
 
   @override
   Future<void> hide() => _channel.invokeMethod('hide');

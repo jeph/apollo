@@ -6,6 +6,7 @@ import io.jeph.apollo.assistant.CardRoom
 import io.jeph.apollo.assistant.OpenSide
 import io.jeph.apollo.assistant.SideContent
 import io.jeph.apollo.assistant.TOUCH_PAUSE_MS
+import io.jeph.apollo.live.LIVE_ON
 import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
@@ -32,6 +33,11 @@ fun followQuestion(side: COpaquePointer, question: CPointer<UShortVar>, length: 
         val id = question.readText(length).ifEmpty { null }
         side.openSide().follow(id)?.ordinal ?: -1
     }
+
+/** What says outside the app that a call is on. */
+@CName("apollo_live_on")
+fun liveOn(into: CPointer<UShortVar>, room: Int): Int =
+    forDart(otherwise = 0) { LIVE_ON.writeTo(into, room) }
 
 @CName("apollo_touch_pause_ms")
 fun touchPause(): Int = TOUCH_PAUSE_MS.toInt()

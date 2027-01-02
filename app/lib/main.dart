@@ -576,16 +576,23 @@ Future<void> main() async {
       assistantSwitch.addListener(followSwitch);
       followSwitch();
       await desktop.shortcut.load();
+      final controller = assistantController;
+      final call = ValueNotifier<CallKind?>(null);
+      controller.addListener(
+        () => call.value = controller.isLive ? controller.callKind : null,
+      );
       AssistantEntrances(
         assistant: assistantSwitch,
         icon: desktop.statusIcon,
         shortcut: desktop.shortcut,
-        openAssistant: assistantController.openSheet,
+        call: call,
+        hangUp: () async => controller.hangUpLive(),
+        openAssistant: controller.openSheet,
         toggleAssistant: desktop.sheet.toggle,
         openApp: openWindow,
         quit: () =>
             ServicesBinding.instance.exitApplication(AppExitType.cancelable),
-        stopAssistant: assistantController.turnOff,
+        stopAssistant: controller.turnOff,
       );
       desktopAssistant = (
         assistant: assistantSwitch,

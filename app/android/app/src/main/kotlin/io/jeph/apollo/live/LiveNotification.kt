@@ -36,7 +36,7 @@ private fun Service.liveNotification(): Notification {
     return ongoingNotification(CHANNEL_ID, "Live", NotificationManager.IMPORTANCE_DEFAULT)
         .setStyle(NotificationCompat.CallStyle.forOngoingCall(agent, hangUp))
         .setContentTitle(name)
-        .setContentText("Live is on and can hear you in other apps.")
+        .setContentText(LIVE_ON)
         .setRequestPromotedOngoing(true)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .build()
