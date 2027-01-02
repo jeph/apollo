@@ -13,10 +13,12 @@ final class Keyboard {
   private static let pauseBetweenCharacters = Duration.milliseconds(5)
 
   private let input: OwnInput
+  private let limits: PilotLimits
   private var held: [(key: Key, stroke: KeyStroke)] = []
 
-  init(input: OwnInput) {
+  init(input: OwnInput, limits: PilotLimits) {
     self.input = input
+    self.limits = limits
   }
 
   /// What the keys that are down add to clicks, scrolling and other keys.
@@ -40,6 +42,7 @@ final class Keyboard {
   }
 
   func use(_ shortcut: SystemShortcut) throws(HandsProblem) {
+    try limits.checkShortcut()
     guard !IsSecureEventInputEnabled() else { throw .protectedInput }
     guard let shortcuts = MacShortcuts.current else { throw .failed }
     guard let stroke = shortcut.stroke(among: shortcuts) else { throw .unsupported }
@@ -65,7 +68,7 @@ final class Keyboard {
   }
 
   private func typeOne(_ character: Character) throws(HandsProblem) {
-    guard !IsSecureEventInputEnabled() else { throw .protectedInput }
+    try checkFocus()
     let stroke: KeyStroke
     var units: [UniChar] = []
     switch character {
@@ -85,8 +88,13 @@ final class Keyboard {
     }
   }
 
-  private func stroke(for key: Key) throws(HandsProblem) -> KeyStroke {
+  private func checkFocus() throws(HandsProblem) {
+    try limits.checkKeyboard()
     guard !IsSecureEventInputEnabled() else { throw .protectedInput }
+  }
+
+  private func stroke(for key: Key) throws(HandsProblem) -> KeyStroke {
+    try checkFocus()
     let stroke: KeyStroke? =
       switch key {
       case .special(let name): KeyStroke(named: name)

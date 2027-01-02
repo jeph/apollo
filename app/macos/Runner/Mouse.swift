@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 @MainActor
 final class Mouse {
@@ -42,11 +43,16 @@ final class Mouse {
   private static let pauseAfterMoving = Duration.milliseconds(50)
 
   private let input: OwnInput
-  private var held: [(button: Button, clickCount: Int)] = []
+  private let limits: PilotLimits
+  private var held: [(button: Button, clickCount: Int)] = [] {
+    didSet { if held.isEmpty { isDragging = false } }
+  }
+  private var isDragging = false
   private var canPressFrom = ContinuousClock.now
 
-  init(input: OwnInput) {
+  init(input: OwnInput, limits: PilotLimits) {
     self.input = input
+    self.limits = limits
   }
 
   private var pointer: CGPoint {
@@ -70,6 +76,7 @@ final class Mouse {
     event?.setDoubleValueField(.mouseEventDeltaY, value: new.y - old.y)
     try input.post(event, flags: flags)
     canPressFrom = .now + Self.pauseAfterMoving
+    isDragging = button != nil
   }
 
   func press(
@@ -77,16 +84,35 @@ final class Mouse {
   ) async throws(HandsProblem) {
     try? await Task.sleep(until: canPressFrom)
     guard !Task.isCancelled else { throw .failed }
+    try limits.checkPointer(at: pointer)
     try post(button.pressed, button, clickCount: clickCount, flags: flags)
     held.append((button, clickCount))
   }
 
+  /// Lets go in any case, but drops nothing on what is off limits.
   func release(_ button: Button, clickCount: Int, flags: CGEventFlags) throws(HandsProblem) {
+    var problem: HandsProblem?
+    if isDragging {
+      do { try limits.checkPointer(at: pointer) } catch { problem = error }
+    }
+    if problem != nil { try cancelDrag() }
     try post(button.released, button, clickCount: clickCount, flags: flags)
     held.removeAll { $0.button == button }
+    if let problem { throw problem }
+  }
+
+  private func cancelDrag() throws(HandsProblem) {
+    guard isDragging else { return }
+    isDragging = false
+    for isDown in [true, false] {
+      let escape = CGEvent(
+        keyboardEventSource: input.source, virtualKey: CGKeyCode(kVK_Escape), keyDown: isDown)
+      try input.post(escape, flags: [])
+    }
   }
 
   func releaseAll() {
+    try? cancelDrag()
     for (button, clickCount) in held {
       try? release(button, clickCount: clickCount, flags: [])
     }
@@ -96,6 +122,7 @@ final class Mouse {
   func scroll(right: Double, down: Double, flags: CGEventFlags) throws(HandsProblem) {
     guard let right = Int32(exactly: right.rounded()), let down = Int32(exactly: down.rounded())
     else { throw .failed }
+    try limits.checkPointer(at: pointer)
     // A positive number turns the wheel to the left or up.
     let event = CGEvent(
       scrollWheelEvent2Source: input.source,

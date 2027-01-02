@@ -29,6 +29,7 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
   private static let countDelay = Duration.milliseconds(1500)
 
   private let input: OwnInput
+  private let limits: PilotLimits
   private let channel: FlutterEventChannel
   private var tap: CFMachPort?
   private var report: FlutterEventSink?
@@ -37,8 +38,9 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
   private var problem: String?
   private var protectedKeys: UInt32?
 
-  init(messenger: FlutterBinaryMessenger, input: OwnInput) {
+  init(messenger: FlutterBinaryMessenger, input: OwnInput, limits: PilotLimits) {
     self.input = input
+    self.limits = limits
     channel = FlutterEventChannel(name: "apollo/user-activity", binaryMessenger: messenger)
     super.init()
     channel.setStreamHandler(self)
@@ -124,11 +126,20 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
       return
     }
     guard event.getIntegerValueField(.eventSourceUserData) != OwnInput.mark,
-      let input = Input(type)
+      let input = Input(type), !isForFloatingWindow(input, at: event.location)
     else { return }
     let time = Double(event.timestamp) / 1e9
     if input == .pointer, !travel.isFar(at: event.location, time: time) { return }
     tell(input, time: time)
+  }
+
+  /// Whoever answers a question of Pilot or uses the sheet doesn't take over.
+  private func isForFloatingWindow(_ input: Input, at point: CGPoint) -> Bool {
+    switch input {
+    case .pointer: false
+    case .button, .scroll: limits.isFloatingWindow(at: point)
+    case .key: limits.hasFloatingFocus
+    }
   }
 
   // Nobody sees the keys while macOS protects them, but it counts them. Apollo presses none then.
@@ -138,7 +149,7 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
       return
     }
     let count = CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown)
-    if let protectedKeys, protectedKeys != count {
+    if let protectedKeys, protectedKeys != count, !limits.hasFloatingFocus {
       tell(.key, time: ProcessInfo.processInfo.systemUptime)
     }
     protectedKeys = count

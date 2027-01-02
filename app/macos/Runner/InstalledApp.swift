@@ -43,9 +43,11 @@ struct InstalledApp: Equatable {
 extension Bundle {
   fileprivate static let nameKeys = ["CFBundleDisplayName", "CFBundleName"]
 
-  var isApollo: Bool {
-    guard let id = bundleIdentifier else { return false }
-    return id == "io.jeph.apollo" || id.hasPrefix("io.jeph.apollo.")
+  var isApollo: Bool { Self.isApollo(bundleIdentifier) }
+
+  /// Also another Apollo, such as the one for development.
+  static func isApollo(_ identifier: String?) -> Bool {
+    identifier == "io.jeph.apollo" || identifier?.hasPrefix("io.jeph.apollo.") == true
   }
 
   fileprivate func name(in languages: [String]) -> String? {

@@ -9,11 +9,11 @@ final class ComputerHands: NSObject {
   private let keyboard: Keyboard
   private var commands: [UUID: Task<Void, Never>] = [:]
 
-  init(messenger: FlutterBinaryMessenger, input: OwnInput) {
+  init(messenger: FlutterBinaryMessenger, input: OwnInput, limits: PilotLimits) {
     channel = FlutterMethodChannel(name: "apollo/computer-hands", binaryMessenger: messenger)
     self.input = input
-    mouse = Mouse(input: input)
-    keyboard = Keyboard(input: input)
+    mouse = Mouse(input: input, limits: limits)
+    keyboard = Keyboard(input: input, limits: limits)
     super.init()
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { return }

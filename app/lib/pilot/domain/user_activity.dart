@@ -12,7 +12,11 @@ enum UserActivityFailure implements Exception {
 
 abstract interface class UserActivity() {
   /// What the user does with the mouse and the keyboard, and never what Apollo
-  /// does. Says nothing about which key it was. Watches while somebody listens.
-  /// Gives a [UserActivityFailure] when it can't, and goes on once it can.
+  /// does. Says nothing about which key it was. Leaves out clicks, scrolling
+  /// and keys in Apollo's floating windows, where the user may be answering a
+  /// question.
+  ///
+  /// Watches while somebody listens. Gives a [UserActivityFailure] when it
+  /// can't, and goes on once it can.
   Stream<UserAction> get actions;
 }

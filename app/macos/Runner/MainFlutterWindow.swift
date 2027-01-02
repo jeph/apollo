@@ -18,6 +18,7 @@ class MainFlutterWindow: NSWindow {
   private var shaderCompiler: ShaderCompiler?
   private var computerHands: ComputerHands?
   private var userWatch: UserWatch?
+  private var freedomReporter: FreedomReporter?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -84,8 +85,10 @@ class MainFlutterWindow: NSWindow {
     CallLoudness.register(with: messenger)
     displays = Displays(messenger: messenger)
     let input = OwnInput()
-    computerHands = ComputerHands(messenger: messenger, input: input)
-    userWatch = UserWatch(messenger: messenger, input: input)
+    let limits = PilotLimits()
+    computerHands = ComputerHands(messenger: messenger, input: input, limits: limits)
+    freedomReporter = FreedomReporter(messenger: messenger, limits: limits)
+    userWatch = UserWatch(messenger: messenger, input: input, limits: limits)
     computerStates = ComputerStates(messenger: messenger)
     computerApps = ComputerApps(messenger: messenger)
     screenShare = ScreenShare(

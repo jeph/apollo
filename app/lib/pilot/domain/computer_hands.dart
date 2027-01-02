@@ -74,7 +74,7 @@ enum HandsFailure implements Exception {
   /// The system protects the keyboard, as it can for a password.
   protectedInput,
 
-  /// The place or the app in front is off limits, as the locked screen is.
+  /// Apollo itself is there or has the keyboard, or the screen is locked.
   blocked,
 
   /// This computer has no such key or shortcut, or the user has changed it.
