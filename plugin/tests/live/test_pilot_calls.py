@@ -157,36 +157,38 @@ class TestTheSession:
             "transport": {"type": "webrtc", "dcid": 0, "sdp": _OFFER_SDP},
         }
 
-    @pytest.mark.parametrize("platform", _COMPUTERS)
-    def test_should_let_a_computer_use_more_keys_but_call_it_windows(
-        self, platform: domain.PilotPlatform
-    ) -> None:
-        offer = dataclasses.replace(_OFFER, platform=platform)
+    def test_should_offer_a_pc_more_keys_than_a_phone(self) -> None:
+        offer = dataclasses.replace(_OFFER, platform=domain.PilotPlatform.WINDOWS)
+
+        _, phone = _start(_answer())
+        _, request = _start(_answer(), offer)
+
+        computer = request["session"]["computer"]
+        phone_keys = phone["session"]["computer"]["keyboard"]["keys"]
+        assert computer["platform"] == "windows"
+        assert computer["keyboard"] == {
+            "keys": sorted([*phone_keys, "alt", "pagedown", "pageup", "space"]),
+            "symbolic_hotkeys": [],
+        }
+
+    def test_should_offer_a_mac_the_keys_that_skydive_knows_for_one(self) -> None:
+        offer = dataclasses.replace(_OFFER, platform=domain.PilotPlatform.MACOS)
 
         _, request = _start(_answer(), offer)
 
         computer = request["session"]["computer"]
-        assert computer["platform"] == "windows"
-        assert computer["keyboard"]["keys"] == [
-            "alt",
-            "backspace",
-            "ctrl",
-            "delete",
-            "down",
-            "end",
-            "enter",
-            "escape",
-            "home",
-            "left",
-            "pagedown",
-            "pageup",
-            "right",
-            "shift",
-            "space",
-            "tab",
-            "up",
-            "win",
-        ]
+        assert computer["platform"] == "macos"
+        # Skydive leaves out other names without a word.
+        assert set(computer["keyboard"]["keys"]) == {
+            *("backspace", "cmd", "ctrl", "delete", "down", "end", "enter", "escape"),
+            *("fn", "home", "left", "option", "pagedown", "pageup", "right", "shift"),
+            *("space", "tab", "up"),
+            *(f"f{number}" for number in range(1, 13)),
+        }
+        assert set(computer["keyboard"]["symbolic_hotkeys"]) == {
+            *("mission_control", "show_desktop", "space_left", "space_right"),
+            "spotlight",
+        }
 
     def test_should_name_a_model_only_when_one_is_chosen(self) -> None:
         _, request = _start(_answer(), model="skydive-next")
@@ -239,14 +241,14 @@ class TestTheContext:
     @pytest.mark.parametrize(
         ("platform", "named", "shortcut"),
         [
-            (domain.PilotPlatform.MACOS, "the user's Mac", "the Mac's Command key"),
+            (domain.PilotPlatform.MACOS, "the user's Mac", "Command+C copies"),
             (domain.PilotPlatform.WINDOWS, "the user's Windows PC", "Win opens Start"),
         ],
     )
     def test_should_explain_the_keys_of_each_computer(
         self, platform: domain.PilotPlatform, named: str, shortcut: str
     ) -> None:
-        others = {"the Mac's Command key", "Win opens Start"} - {shortcut}
+        others = {"Command+C copies", "Win opens Start"} - {shortcut}
 
         context = _context(platform=platform)
 

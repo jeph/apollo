@@ -133,8 +133,7 @@ class PilotCalls:
 
 def _computer(device: pilot_devices.Device) -> dict[str, object]:
     return {
-        # Nobody has tried yet whether Skydive takes another one.
-        "platform": "windows",
+        "platform": device.platform,
         "reasoning_effort": "low",
         "timing": {
             "sleep_mode": "relative",
@@ -143,7 +142,7 @@ def _computer(device: pilot_devices.Device) -> dict[str, object]:
         },
         "keyboard": {
             "keys": device.keys,
-            "symbolic_hotkeys": [],
+            "symbolic_hotkeys": device.hotkeys,
         },
         "drawing": {"supported": ["ink"]},
         "previews": [],

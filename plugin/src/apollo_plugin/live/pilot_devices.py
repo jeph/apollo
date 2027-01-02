@@ -31,18 +31,17 @@ before you type or press a key. The first click on a window may only bring it to
 front.
 """
 
-_COPYING = "Ctrl+C copies, Ctrl+V pastes, Ctrl+A selects all"
-
-_MAC_KEYS = f"""\
-- Ctrl works as the Mac's Command key, and Alt as Option. So {_COPYING}, Ctrl+W closes \
-a window and Ctrl+Q quits an app. You can't press the Mac's own Control key.
-- Win opens Spotlight, which finds apps and files. Open apps are in the Dock.
+_MAC_KEYS = """\
+- Shortcuts are the Mac's own. Command+C copies, Command+V pastes, Command+A selects \
+all, Command+W closes a window and Command+Q quits an app.
+- F1 to F12 are plain function keys. They don't change the volume or the brightness.
+- Spotlight finds apps and files. Open apps are in the Dock.
 - The menus of the app in front are at the top of the screen. The buttons that close, \
 minimize and zoom a window are at its top left.
 """
 
-_WINDOWS_KEYS = f"""\
-- {_COPYING}.
+_WINDOWS_KEYS = """\
+- Ctrl+C copies, Ctrl+V pastes, Ctrl+A selects all.
 - Win opens Start, which finds apps and files. Open apps are in the taskbar.
 - The buttons that minimize, maximize and close a window are at its top right.
 """
@@ -84,19 +83,36 @@ _KEYS = (
     "up",
     "win",
 )
-_COMPUTER_KEYS = tuple(sorted((*_KEYS, "alt", "pagedown", "pageup", "space")))
+_COMPUTER_KEYS = ("pagedown", "pageup", "space")
+_PC_KEYS = tuple(sorted((*_KEYS, *_COMPUTER_KEYS, "alt")))
+_FUNCTION_KEYS = tuple(f"f{number}" for number in range(1, 13))
+_MAC_KEY_NAMES = (
+    *sorted({*_KEYS, *_COMPUTER_KEYS, "cmd", "fn", "option"} - {"win"}),
+    *_FUNCTION_KEYS,
+)
+_MAC_HOTKEYS = (
+    "mission_control",
+    "show_desktop",
+    "space_left",
+    "space_right",
+    "spotlight",
+)
 _COMPUTER_LINKS = "It opens in the user's app for such links."
 _COMPUTER_READING = "Get the text on the computer's screen"
 
 
 @dataclasses.dataclass(frozen=True)
 class Device:
+    """What Skydive is told. It knows only `macos` and `windows` as a platform."""
+
     name: str
+    platform: str
     what_it_is: str
     takes_over: str
     hands: str
     apollo: str
     keys: tuple[str, ...]
+    hotkeys: tuple[str, ...]
     opening_links: str
     reading: str
 
@@ -104,31 +120,37 @@ class Device:
 DEVICES = {
     domain.PilotPlatform.ANDROID: Device(
         name="phone",
+        platform="windows",
         what_it_is="This is the user's Android phone, not a computer.",
         takes_over="touches the screen",
         hands=_FINGER,
         apollo=_APOLLO_ON_A_PHONE,
         keys=_KEYS,
+        hotkeys=(),
         opening_links="A tel link opens the dialer without calling.",
         reading="Get the text and controls on the phone's screen as text",
     ),
     domain.PilotPlatform.MACOS: Device(
         name="Mac",
+        platform="macos",
         what_it_is="This is the user's Mac, not a Windows computer.",
         takes_over="uses the mouse or keyboard",
         hands=_MOUSE + _MAC_KEYS,
         apollo=_APOLLO_ON_A_COMPUTER,
-        keys=_COMPUTER_KEYS,
+        keys=_MAC_KEY_NAMES,
+        hotkeys=_MAC_HOTKEYS,
         opening_links=_COMPUTER_LINKS,
         reading=_COMPUTER_READING,
     ),
     domain.PilotPlatform.WINDOWS: Device(
         name="PC",
+        platform="windows",
         what_it_is="This is the user's Windows PC.",
         takes_over="uses the mouse or keyboard",
         hands=_MOUSE + _WINDOWS_KEYS,
         apollo=_APOLLO_ON_A_COMPUTER,
-        keys=_COMPUTER_KEYS,
+        keys=_PC_KEYS,
+        hotkeys=(),
         opening_links=_COMPUTER_LINKS,
         reading=_COMPUTER_READING,
     ),
