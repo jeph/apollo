@@ -286,7 +286,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
   `androidQuality` also formats, lints and tests the module on the JVM, and fails when shared code imports Android, Apple or Windows. A command of its own, `./gradlew allTests checkExports`, runs the tests on the Mac, compiles the Windows library and checks that both libraries really export their functions. Android's builds don't need it. Both are in `AGENTS.md`.
 - [x] **24. `build` — The library in the Mac app** `[M]`
   Building the Mac app builds and bundles the library through the build hook, in debug and release. The Windows build uses the same hook. The release jobs for both get Java and keep Gradle's and Kotlin's downloads. Android builds don't get slower, and `flutter test` only builds the library on a Mac or PC when shared Kotlin has changed.
-- [ ] **25. `shared/native` — How Dart calls it** `[K]` `[M]`
+- [x] **25. `shared/native` — How Dart calls it** `[K]` `[M]`
   Creating and closing objects, text, numbers, errors and threads, in one place, by the rules that Task 14 found. A mistake in Kotlin reaches Dart as an error and doesn't end the app.
 - [ ] **26. `build` — Windows compile check** `[W]`
   A workflow builds the Windows app with the library on GitHub's Windows runner and opens it, as the release already does. Once Task 43 is done, it also compiles every hat there and prints the times, because Flutter's Windows engine has known trouble with long shaders. It runs when a branch named `windows-check/…` is pushed, because GitHub only offers a start button for workflows on `main`. It publishes nothing.

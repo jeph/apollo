@@ -1,0 +1,77 @@
+/// How Dart talks to the Kotlin in `shared/` on a Mac and a Windows PC. Android
+/// uses that Kotlin directly and has no such library.
+///
+/// - Kotlin runs at once, on the thread that calls it, and never calls back. So
+///   every function is a leaf and can be given the address of a Dart list.
+/// - Kotlin copies its answer into that list. Nobody keeps the other's memory.
+/// - Bindings wrap every call in [callKotlin].
+library;
+
+import 'dart:ffi';
+import 'dart:typed_data';
+
+/// Names the library in the [Native] annotations of other files.
+const apolloShared = 'package:apollo/shared/native/apollo_shared.dart';
+
+@Native<Bool Function()>(symbol: 'apollo_has_failed', isLeaf: true)
+external bool _hasFailed();
+
+@Native<Int32 Function(Pointer<Uint16>, Int32)>(
+  symbol: 'apollo_failure',
+  isLeaf: true,
+)
+external int _failure(Pointer<Uint16> into, int room);
+
+@Native<Void Function(Pointer<Void>)>(symbol: 'apollo_release', isLeaf: true)
+external void _release(Pointer<Void> handle);
+
+/// A mistake in Kotlin. The message holds Kotlin's stack trace.
+final class KotlinError(final String message) extends Error {
+  @override
+  String toString() => 'KotlinError: $message';
+}
+
+/// Throws a [KotlinError] if something went wrong in Kotlin during the [call].
+T callKotlin<T>(T Function() call) {
+  final result = call();
+  if (_hasFailed()) {
+    throw KotlinError(_read((into) => _failure(into.address, into.length)));
+  }
+  return result;
+}
+
+/// A text as Kotlin takes it.
+Uint16List kotlinText(String text) => Uint16List.fromList(text.codeUnits);
+
+/// Gets a text from a Kotlin function that copies it into a list if it fits,
+/// and returns its length.
+String readKotlinText(int Function(Uint16List into) write) =>
+    _read((into) => callKotlin(() => write(into)));
+
+String _read(int Function(Uint16List into) write) {
+  var into = Uint16List(256);
+  var length = write(into);
+  if (length > into.length) {
+    into = Uint16List(length);
+    length = write(into);
+  }
+  return String.fromCharCodes(into, 0, length);
+}
+
+/// An object that lives in Kotlin until [close]. Kotlin doesn't check what it
+/// is handed, so every Kotlin class gets a Dart class of its own. Dart doesn't
+/// send a [Finalizable] to other isolates, so it stays where it was created.
+abstract base class KotlinObject implements Finalizable {
+  new(Pointer<Void> Function() create) : _handle = callKotlin(create);
+
+  Pointer<Void>? _handle;
+
+  Pointer<Void> get handle =>
+      _handle ?? (throw StateError('$runtimeType is closed'));
+
+  void close() {
+    final open = handle;
+    _handle = null;
+    callKotlin(() => _release(open));
+  }
+}

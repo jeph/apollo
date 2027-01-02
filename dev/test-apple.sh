@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../app"
 flutter pub get --enforce-lockfile
+flutter test --no-pub test/shared/native
 
 flutter build macos --config-only --debug --flavor dev --no-pub
 xcodebuild test -quiet -workspace macos/Runner.xcworkspace -scheme dev \
