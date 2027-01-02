@@ -54,8 +54,11 @@
 		DA1030000000000000220005 /* MouseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1030000000000000220006 /* MouseTests.swift */; };
 		DA1070000000000000000002 /* UserWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1070000000000000000003 /* UserWatch.swift */; };
 		DA1070000000000000010002 /* PointerTravel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1070000000000000010003 /* PointerTravel.swift */; };
+		DA113A000000000000010002 /* UserKeyCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA113A000000000000010003 /* UserKeyCount.swift */; };
 		DA1070000000000000010004 /* PointerTravel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1070000000000000010003 /* PointerTravel.swift */; };
+		DA113A000000000000010004 /* UserKeyCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA113A000000000000010003 /* UserKeyCount.swift */; };
 		DA1070000000000000200005 /* PointerTravelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1070000000000000200006 /* PointerTravelTests.swift */; };
+		DA113A000000000000200005 /* UserKeyCountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA113A000000000000200006 /* UserKeyCountTests.swift */; };
 		DA0500000000000000050002 /* Displays.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000050003 /* Displays.swift */; };
 		DA1050000000000000000010 /* ComputerApps.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1050000000000000000011 /* ComputerApps.swift */; };
 		DA1060000000000000010002 /* ScreenReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1060000000000000010003 /* ScreenReader.swift */; };
@@ -173,7 +176,9 @@
 		DA1030000000000000220006 /* MouseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/MouseTests.swift; sourceTree = "<group>"; };
 		DA1070000000000000000003 /* UserWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserWatch.swift; sourceTree = "<group>"; };
 		DA1070000000000000010003 /* PointerTravel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerTravel.swift; sourceTree = "<group>"; };
+		DA113A000000000000010003 /* UserKeyCount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeyCount.swift; sourceTree = "<group>"; };
 		DA1070000000000000200006 /* PointerTravelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/PointerTravelTests.swift; sourceTree = "<group>"; };
+		DA113A000000000000200006 /* UserKeyCountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/UserKeyCountTests.swift; sourceTree = "<group>"; };
 		7A4D64AE54F0D36329C0B842 /* PostedEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostedEvent.swift; sourceTree = "<group>"; };
 		DA0500000000000000000003 /* DisplayPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayPlace.swift; sourceTree = "<group>"; };
 		DA1050000000000000000003 /* InstalledApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledApp.swift; sourceTree = "<group>"; };
@@ -249,6 +254,7 @@
 				DA1030000000000000210006 /* SystemShortcutTests.swift */,
 				DA1030000000000000220006 /* MouseTests.swift */,
 				DA1070000000000000200006 /* PointerTravelTests.swift */,
+				DA113A000000000000200006 /* UserKeyCountTests.swift */,
 				DA0500000000000000090006 /* DisplayPlaceTests.swift */,
 				DA1050000000000000000006 /* InstalledAppTests.swift */,
 				B6C5A3118F84FFE941B73C35 /* PostedEventTests.swift */,
@@ -339,6 +345,7 @@
 				DA1030000000000000070003 /* SystemShortcut.swift */,
 				DA1070000000000000000003 /* UserWatch.swift */,
 				DA1070000000000000010003 /* PointerTravel.swift */,
+				DA113A000000000000010003 /* UserKeyCount.swift */,
 				7A4D64AE54F0D36329C0B842 /* PostedEvent.swift */,
 				DA0500000000000000000003 /* DisplayPlace.swift */,
 				DA1050000000000000000003 /* InstalledApp.swift */,
@@ -525,7 +532,9 @@
 				DA1030000000000000210005 /* SystemShortcutTests.swift in Sources */,
 				DA1030000000000000220005 /* MouseTests.swift in Sources */,
 				DA1070000000000000010004 /* PointerTravel.swift in Sources */,
+				DA113A000000000000010004 /* UserKeyCount.swift in Sources */,
 				DA1070000000000000200005 /* PointerTravelTests.swift in Sources */,
+				DA113A000000000000200005 /* UserKeyCountTests.swift in Sources */,
 				DA0500000000000000000004 /* DisplayPlace.swift in Sources */,
 				DA1050000000000000000004 /* InstalledApp.swift in Sources */,
 				DA0500000000000000010004 /* ClickableShape.swift in Sources */,
@@ -590,6 +599,7 @@
 				DA1030000000000000070002 /* SystemShortcut.swift in Sources */,
 				DA1070000000000000000002 /* UserWatch.swift in Sources */,
 				DA1070000000000000010002 /* PointerTravel.swift in Sources */,
+				DA113A000000000000010002 /* UserKeyCount.swift in Sources */,
 				5575F81E049F9B4EC5E34CCD /* PostedEvent.swift in Sources */,
 				DA0500000000000000000002 /* DisplayPlace.swift in Sources */,
 				DA1050000000000000000002 /* InstalledApp.swift in Sources */,

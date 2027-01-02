@@ -190,12 +190,12 @@ class PilotComputerTest {
 
     @Test
     fun shouldLetGoOfEverythingAfterAMiss() = runTest {
-        hands.misses = mapOf("ENTER up" to Miss.PROTECTED)
+        hands.misses = mapOf("ENTER up" to Miss.BLOCKED)
         val computer = computer()
 
         val misses = computer.doing(SkydiveCommand.HoldKey("cmd"), SkydiveCommand.Press("enter"))
 
-        assertEquals(listOf(null, Miss.PROTECTED), misses)
+        assertEquals(listOf(null, Miss.BLOCKED), misses)
         assertEquals("release all", hands.seen.last())
         assertEquals(emptySet(), computer.held)
     }

@@ -71,9 +71,6 @@ enum HandsFailure implements Exception {
   /// The user has to allow it in the system's settings first.
   notAllowed,
 
-  /// The system protects the keyboard, as it can for a password.
-  protectedInput,
-
   /// Apollo itself is there or has the keyboard, or the screen is locked.
   blocked,
 

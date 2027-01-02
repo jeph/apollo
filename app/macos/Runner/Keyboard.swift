@@ -54,7 +54,6 @@ final class Keyboard {
 
   func use(_ shortcut: SystemShortcut) throws(HandsProblem) {
     try limits.checkShortcut()
-    guard !IsSecureEventInputEnabled() else { throw .protectedInput }
     guard let shortcuts = MacShortcuts.current else { throw .failed }
     guard let stroke = shortcut.stroke(among: shortcuts) else { throw .unsupported }
     try post(stroke, isDown: true, flags: stroke.flags)
@@ -86,7 +85,7 @@ final class Keyboard {
   }
 
   private func typeOne(_ character: Character) throws(HandsProblem) {
-    try checkFocus()
+    try limits.checkKeyboard()
     let stroke: KeyStroke
     var units: [UniChar] = []
     switch character {
@@ -105,13 +104,8 @@ final class Keyboard {
     }
   }
 
-  private func checkFocus() throws(HandsProblem) {
-    try limits.checkKeyboard()
-    guard !IsSecureEventInputEnabled() else { throw .protectedInput }
-  }
-
   private func stroke(for key: Key) throws(HandsProblem) -> KeyStroke {
-    try checkFocus()
+    try limits.checkKeyboard()
     let stroke: KeyStroke? =
       switch key {
       case .special(let name): KeyStroke(named: name)

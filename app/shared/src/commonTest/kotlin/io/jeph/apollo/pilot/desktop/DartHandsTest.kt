@@ -46,10 +46,10 @@ class DartHandsTest {
 
     @Test
     fun shouldTellWhyAStepFailed() {
-        listOf("notAllowed", "protectedInput", "something new").forEach { failure ->
+        listOf("notAllowed", "blocked", "something new").forEach { failure ->
             carryOut(JsonPrimitive(failure)) { hands.type("hi") }
         }
 
-        assertEquals(listOf<Miss?>(Miss.NOT_ALLOWED, Miss.PROTECTED, Miss.FAILED), misses)
+        assertEquals(listOf<Miss?>(Miss.NOT_ALLOWED, Miss.BLOCKED, Miss.FAILED), misses)
     }
 }

@@ -78,7 +78,6 @@ enum class Miss(val code: String) {
     INTERRUPTED("interrupted"),
     NOT_ALLOWED("not_allowed"),
     OUTDATED("stale_context"),
-    PROTECTED("secure_input"),
     STALE("stale_input"),
     TAKEN_OVER("user_input"),
     UNSUPPORTED("unsupported_command")

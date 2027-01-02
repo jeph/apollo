@@ -37,7 +37,7 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
   private var check: Timer?
   private var problem: String?
   private var heldButton: CGMouseButton?
-  private var protectedKeys: UInt32?
+  private var userKeys = UserKeyCount()
 
   init(messenger: FlutterBinaryMessenger, input: OwnInput, limits: PilotLimits) {
     self.input = input
@@ -77,7 +77,7 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
   private func removeTap() {
     if let tap { CFMachPortInvalidate(tap) }
     tap = nil
-    protectedKeys = nil
+    userKeys = UserKeyCount()
     heldButton = nil
     travel = PointerTravel()
   }
@@ -158,17 +158,14 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
     tell(.release, time: ProcessInfo.processInfo.systemUptime)
   }
 
-  // Nobody sees the keys while macOS protects them, but it counts them. Apollo presses none then.
+  // Nobody sees the keys while macOS protects them, but it counts them.
   private func checkProtectedKeys() {
-    guard IsSecureEventInputEnabled(), .now - input.lastKey > Self.countDelay else {
-      protectedKeys = nil
-      return
-    }
-    let count = CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown)
-    if let protectedKeys, protectedKeys != count, !limits.hasFloatingFocus {
-      tell(.key, time: ProcessInfo.processInfo.systemUptime)
-    }
-    protectedKeys = count
+    let hasPressed = userKeys.hasGrown(
+      counted: Int(CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown)),
+      own: input.keyCount,
+      isSettled: .now - input.lastKey > Self.countDelay)
+    guard hasPressed, IsSecureEventInputEnabled(), !limits.hasFloatingFocus else { return }
+    tell(.key, time: ProcessInfo.processInfo.systemUptime)
   }
 
   private func tell(_ input: Input, time: Double) {

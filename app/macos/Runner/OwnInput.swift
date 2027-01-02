@@ -8,10 +8,11 @@ final class OwnInput {
 
   nonisolated static let mark: Int64 = 0x41_70_6F_6C_6C_6F
 
-  /// A password field only protects the keyboard a moment after the click into it.
+  /// The app under the pointer only gets the keyboard a moment after the click.
   private static let pauseAfterClick = Duration.milliseconds(300)
 
   let source = CGEventSource(stateID: .privateState)
+  private(set) var keyCount = 0
   private(set) var lastKey = ContinuousClock.now
   private var canTypeFrom = ContinuousClock.now
 
@@ -29,7 +30,10 @@ final class OwnInput {
   /// It needs its mark already.
   func post(_ event: CGEvent) {
     event.post(tap: .cghidEventTap)
-    if event.type == .keyDown { lastKey = .now }
+    if event.type == .keyDown {
+      keyCount += 1
+      lastKey = .now
+    }
     if Self.releases.contains(event.type) { canTypeFrom = .now + Self.pauseAfterClick }
   }
 

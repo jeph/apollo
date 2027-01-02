@@ -57,11 +57,11 @@ void main() {
     });
 
     test('should name the failure', () async {
-      hands.failure = HandsFailure.protectedInput;
+      hands.failure = HandsFailure.blocked;
 
       expect(
         await ordered.carryOut(const {'do': 'pressKey', 'special': 'enter'}),
-        'protectedInput',
+        'blocked',
       );
     });
   });

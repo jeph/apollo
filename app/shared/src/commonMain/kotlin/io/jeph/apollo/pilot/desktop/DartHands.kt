@@ -56,7 +56,6 @@ internal class DartHands(private val steps: DartSteps) : ComputerHands {
 
 private fun missNamed(failure: String?) = when (failure) {
     "notAllowed" -> Miss.NOT_ALLOWED
-    "protectedInput" -> Miss.PROTECTED
     "blocked" -> Miss.BLOCKED
     "unsupported" -> Miss.UNSUPPORTED
     else -> Miss.FAILED
