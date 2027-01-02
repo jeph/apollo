@@ -51,8 +51,7 @@ internal class PilotSession(
         PilotOverlay(phone.service, windows, picture, surroundings.apollo, this)
     private val hands = phone.hands(overlay.ownGesture)
     private val tools = PilotTools(ControlledDevice(phone.tools, hands), surroundings.freedom)
-    private val runner = PilotRunner(
-        scope,
+    private val finger = PilotFinger(
         picture,
         PilotPhone(
             hands,
@@ -67,10 +66,11 @@ internal class PilotSession(
                 SystemClock::uptimeMillis
             )
         ),
-        overlay,
-        Reports(),
+        overlay::point,
         SystemClock::uptimeMillis
     )
+    private val runner =
+        PilotRunner(scope, finger, overlay, Reports(), SystemClock::uptimeMillis)
     private val line = PilotLine(context, picture, Skydive())
     private var isConnected = false
     private var isWorking = false

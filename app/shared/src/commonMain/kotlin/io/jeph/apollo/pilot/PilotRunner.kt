@@ -1,7 +1,6 @@
 package io.jeph.apollo.pilot
 
 import io.jeph.apollo.control.PicturePoint
-import io.jeph.apollo.control.TouchManner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -9,22 +8,7 @@ import kotlinx.coroutines.launch
 
 private const val LONGEST_SLEEP_MS = 10_000L
 
-internal interface PilotHands {
-    /** All of them return null once it is done. */
-    suspend fun touch(from: PicturePoint, to: PicturePoint, manner: TouchManner): Miss?
-
-    /** Moves the content by that much and waits until it rests. */
-    suspend fun scroll(at: PicturePoint, dx: Int, dy: Int): Miss?
-
-    suspend fun type(text: String): Miss?
-
-    suspend fun press(key: String, held: Set<String>): Miss?
-
-    /** Waits until nothing on the screen moves any more. */
-    suspend fun awaitRest()
-}
-
-internal interface PilotCanvas {
+interface PilotCanvas {
     fun point(at: PicturePoint)
 
     fun show(marks: List<InkMark>)
@@ -35,7 +19,7 @@ internal interface PilotCanvas {
     fun cancelConfirm()
 }
 
-internal interface PilotReports {
+interface PilotReports {
     /** Skydive is about to change something on the screen. */
     fun acts()
 
@@ -47,17 +31,14 @@ internal interface PilotReports {
 }
 
 /** Carries out what Skydive orders, one thing after another. Main thread only. */
-internal class PilotRunner(
+class PilotRunner(
     private val scope: CoroutineScope,
-    picture: PictureFrame,
     private val hands: PilotHands,
     private val canvas: PilotCanvas,
     private val reports: PilotReports,
     now: () -> Long
 ) {
-    private val finger = PilotFinger(picture, hands, canvas, now)
     private val board = InkBoard(canvas::show, reports::wrote)
-    private val held = linkedSetOf<String>()
     private val queue = OrderQueue(now)
 
     /** What the user declined, along with everything that was ordered before they did. */
@@ -74,7 +55,7 @@ internal class PilotRunner(
     fun stop() {
         worker?.cancel()
         worker = null
-        letGo()
+        hands.letGo()
     }
 
     fun take(orders: List<Order>) {
@@ -89,7 +70,7 @@ internal class PilotRunner(
     /** Whatever hasn't been done yet. */
     private fun drop(why: Miss) {
         worker?.cancel()
-        letGo()
+        hands.letGo()
         val dropped = queue.clear().map { OrderResult(it, Verdict.Skipped(why)) }
         if (dropped.isNotEmpty()) reports.report(dropped, emptySet())
         declined.clear()
@@ -98,13 +79,8 @@ internal class PilotRunner(
 
     /** The user or the display moved things. Returns whether that wiped any ink. */
     fun contentMoved(): Boolean {
-        finger.contentMoved()
+        hands.contentMoved()
         return board.wipe()
-    }
-
-    private fun letGo() {
-        finger.letGo()
-        held.clear()
     }
 
     private suspend fun run(batch: List<Order>) {
@@ -123,12 +99,12 @@ internal class PilotRunner(
             val isKnown = order.command is SkydiveCommand.Confirm && verdict == Verdict.Done
             if (isKnown) null else OrderResult(order.id, verdict)
         }
-        if (results.isNotEmpty()) reports.report(results, held.toSet())
+        if (results.isNotEmpty()) reports.report(results, hands.held.toSet())
     }
 
     private suspend fun carryOut(order: Order): Verdict {
         val command = order.command
-        val isStale = command.aims && order.wasSeenBefore(finger.movedAt)
+        val isStale = command.aims && order.wasSeenBefore(hands.movedAt)
         if (!isStale && command.changesScreen) reports.acts()
         return when (val miss = if (isStale) Miss.STALE else act(command)) {
             null -> Verdict.Done
@@ -138,19 +114,10 @@ internal class PilotRunner(
     }
 
     private suspend fun act(command: SkydiveCommand): Miss? = when (command) {
-        is SkydiveCommand.Pointing -> {
-            if (command == SkydiveCommand.Release) held.clear()
-            finger.act(command)
-        }
-
-        is SkydiveCommand.HoldKey -> done { held += command.key }
-
-        is SkydiveCommand.Press -> hands.press(command.key, held.toSet())
-
-        is SkydiveCommand.Type -> hands.type(command.text)
+        is SkydiveCommand.OnScreen -> hands.act(command)
 
         is SkydiveCommand.Sleep -> done {
-            finger.rest(command.ms)
+            hands.rest(command.ms)
             queue.pausing { delay(command.ms.coerceIn(0, LONGEST_SLEEP_MS)) }
         }
 
@@ -164,29 +131,29 @@ internal class PilotRunner(
 
         is SkydiveCommand.Confirm -> confirm(command)
 
-        is SkydiveCommand.Shortcut, is SkydiveCommand.Unknown -> Miss.UNSUPPORTED
+        is SkydiveCommand.Unknown -> Miss.UNSUPPORTED
     }
 
     private suspend fun confirm(confirm: SkydiveCommand.Confirm): Miss? {
-        finger.move(confirm.x, confirm.y)
-        val movedBefore = finger.movedAt
-        val mayGoOn = queue.pausing { canvas.confirm(confirm, finger.pointer) }
+        hands.move(confirm.x, confirm.y)
+        val movedBefore = hands.movedAt
+        val mayGoOn = queue.pausing { canvas.confirm(confirm, hands.pointer) }
         if (!mayGoOn) declined += queue.ids
         return when {
             !mayGoOn -> Miss.DECLINED
 
-            finger.movedAt != movedBefore -> Miss.STALE
+            hands.movedAt != movedBefore -> Miss.STALE
 
             else -> {
                 reports.acts()
-                finger.tap()
+                hands.click()
             }
         }
     }
 }
 
 /** For what can't go wrong. */
-internal inline fun done(act: () -> Unit): Miss? {
+inline fun done(act: () -> Unit): Miss? {
     act()
     return null
 }
@@ -197,7 +164,7 @@ private val SkydiveCommand.aims
 
 private val SkydiveCommand.worksOnApp
     get() = aims || this is SkydiveCommand.Scroll || this is SkydiveCommand.Type ||
-        this is SkydiveCommand.Press
+        this is SkydiveCommand.Press || this is SkydiveCommand.Shortcut
 
 private val SkydiveCommand.actsOnScreen
     get() = worksOnApp || this == SkydiveCommand.Release || this is SkydiveCommand.Confirm

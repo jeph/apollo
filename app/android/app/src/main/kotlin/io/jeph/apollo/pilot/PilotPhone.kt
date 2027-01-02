@@ -51,7 +51,7 @@ internal class PilotPhone(
     private val picture: PictureFrame,
     private val room: TouchRoom,
     private val reach: PilotReach
-) : PilotHands {
+) : FingerTouches {
     private var touchedAt = -CURSOR_MOVES_MS
 
     override suspend fun touch(from: PicturePoint, to: PicturePoint, manner: TouchManner): Miss? {

@@ -16,10 +16,10 @@ private const val SAME_PLACE = 6
 /** Skydive's mouse, which touches the screen where it clicks and drags. */
 internal class PilotFinger(
     private val picture: PictureFrame,
-    private val hands: PilotHands,
-    private val canvas: PilotCanvas,
+    private val touches: FingerTouches,
+    private val show: (PicturePoint) -> Unit,
     private val now: () -> Long
-) {
+) : PilotHands {
     private class Grip(val from: PicturePoint) {
         var restedMs = 0L
     }
@@ -27,60 +27,71 @@ internal class PilotFinger(
     private var x = picture.width / 2.0
     private var y = picture.height / 2.0
     private var grip: Grip? = null
-    val pointer get() = PicturePoint(x.toInt(), y.toInt())
+    override val held = linkedSetOf<String>()
+    override val pointer get() = PicturePoint(x.toInt(), y.toInt())
 
-    /** What Skydive saw before this may be somewhere else now. */
-    var movedAt = 0L
+    override var movedAt = 0L
         private set
 
-    fun letGo() {
+    override fun letGo() {
         grip = null
+        held.clear()
     }
 
-    fun rest(ms: Long) {
+    override fun rest(ms: Long) {
         val grip = grip ?: return
         if (grip.from == pointer) grip.restedMs += ms
     }
 
-    /** Nothing is where Skydive saw it any more. */
-    fun contentMoved() {
+    override fun contentMoved() {
         movedAt = now() + PICTURE_LAG_MS
     }
 
-    fun move(toX: Step, toY: Step) {
-        x = toX.from(x, picture.width)
-        y = toY.from(y, picture.height)
-        canvas.point(pointer)
+    override fun move(x: Step, y: Step) {
+        this.x = x.from(this.x, picture.width)
+        this.y = y.from(this.y, picture.height)
+        show(pointer)
     }
 
-    suspend fun tap(isLong: Boolean = false): Miss? =
-        hands.touch(pointer, pointer, if (isLong) TouchManner.LONG_PRESS else TouchManner.TAP)
+    override suspend fun click() = tap()
 
-    suspend fun act(command: SkydiveCommand.Pointing): Miss? = when (command) {
+    private suspend fun tap(isLong: Boolean = false): Miss? =
+        touches.touch(pointer, pointer, if (isLong) TouchManner.LONG_PRESS else TouchManner.TAP)
+
+    override suspend fun act(command: SkydiveCommand.OnScreen): Miss? = when (command) {
+        is SkydiveCommand.Pointing -> point(command)
+        is SkydiveCommand.HoldKey -> done { held += command.key }
+        is SkydiveCommand.Press -> touches.press(command.key, held.toSet())
+        is SkydiveCommand.Type -> touches.type(command.text)
+        is SkydiveCommand.Shortcut -> Miss.UNSUPPORTED
+    }
+
+    private suspend fun point(command: SkydiveCommand.Pointing): Miss? = when (command) {
         is SkydiveCommand.Move -> done { move(command.x, command.y) }
         SkydiveCommand.Grab -> done { grip = Grip(pointer) }
         is SkydiveCommand.Click -> tap(isLong = command.button == MouseButton.RIGHT)
         SkydiveCommand.Release -> release()
-        is SkydiveCommand.Scroll -> moving { hands.scroll(pointer, command.dx, command.dy) }
+        is SkydiveCommand.Scroll -> moving { touches.scroll(pointer, command.dx, command.dy) }
     }
 
     private suspend fun release(): Miss? {
-        val grip = grip ?: return null
+        val grip = grip
         letGo()
+        if (grip == null) return null
         val to = pointer
         val picksUp = grip.restedMs >= PICKS_UP_MS
         val isInPlace =
             abs(to.x - grip.from.x) < SAME_PLACE && abs(to.y - grip.from.y) < SAME_PLACE
         return when {
             isInPlace -> tap(isLong = picksUp)
-            picksUp -> moving { hands.touch(grip.from, to, TouchManner.DRAG) }
-            else -> moving { hands.touch(grip.from, to, TouchManner.SWIPE) }
+            picksUp -> moving { touches.touch(grip.from, to, TouchManner.DRAG) }
+            else -> moving { touches.touch(grip.from, to, TouchManner.SWIPE) }
         }
     }
 
     private suspend fun moving(act: suspend () -> Miss?): Miss? {
         val miss = act()
-        if (miss == null) hands.awaitRest()
+        if (miss == null) touches.awaitRest()
         contentMoved()
         return miss
     }

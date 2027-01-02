@@ -9,8 +9,11 @@ data class Step(val value: Double, val isRelative: Boolean = false) {
 enum class MouseButton { LEFT, RIGHT, MIDDLE }
 
 sealed interface SkydiveCommand {
+    /** What only works with something on the screen. */
+    sealed interface OnScreen : SkydiveCommand
+
     /** What the mouse does. */
-    sealed interface Pointing : SkydiveCommand
+    sealed interface Pointing : OnScreen
 
     data class Move(val x: Step, val y: Step) : Pointing
 
@@ -20,16 +23,16 @@ sealed interface SkydiveCommand {
 
     data class Scroll(val dx: Int, val dy: Int) : Pointing
 
-    data class HoldKey(val key: String) : SkydiveCommand
+    data class HoldKey(val key: String) : OnScreen
 
     data object Release : Pointing
 
-    data class Press(val key: String) : SkydiveCommand
+    data class Press(val key: String) : OnScreen
 
-    data class Type(val text: String) : SkydiveCommand
+    data class Type(val text: String) : OnScreen
 
     /** Something of the system that Skydive only has on a Mac, such as "spotlight". */
-    data class Shortcut(val name: String) : SkydiveCommand
+    data class Shortcut(val name: String) : OnScreen
 
     data class Sleep(val ms: Long) : SkydiveCommand
 
@@ -72,7 +75,9 @@ enum class Miss(val code: String) {
     EARLIER_FAILED("earlier_failed"),
     FAILED("execution_failed"),
     INTERRUPTED("interrupted"),
+    NOT_ALLOWED("not_allowed"),
     OUTDATED("stale_context"),
+    PROTECTED("secure_input"),
     STALE("stale_input"),
     TAKEN_OVER("user_input"),
     UNSUPPORTED("unsupported_command")
