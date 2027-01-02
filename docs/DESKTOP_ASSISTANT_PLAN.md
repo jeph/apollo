@@ -413,7 +413,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   The shortcut, Esc and a click outside, with an empty seat for Pip until Task 65a.
 - [x] **65a. `assistant` — Open and close with Pip** `[M]`
   A click on Pip opens the sheet. He flies to his seat and back without a flicker or a second Pip.
-- [ ] **65b. `assistant` — The shortcut ends a call** `[M]`
+- [x] **65b. `assistant` — The shortcut ends a call** `[M]`
   Pressed while the call's own chat is open, it hangs up, as Android's power button does. Otherwise it goes on closing the sheet.
 - [x] **66. `assistant` — Typing at once** `[M]`
   The text field has the focus when the sheet opens, input methods work, and the app you came from gets the focus back.
@@ -474,13 +474,13 @@ Test with the fake voice as much as you like. It costs nothing.
   With **Hermes can see my screen** on, by the same rules as on Android: only while it works on your question, and never Apollo itself.
 - [x] **91. `plugin` — Tell Hermes it is a computer** `[U]` `[M]`
   The screen tool's name and text fit phones, tablets and computers, and the app says which one it runs on. This is done and proven on Android. Once Tasks 84 and 90 are in, ask about the Mac's screen in a chat and in a Live call.
-- [ ] **91a. `live` — A call in the menu bar** `[M]`
+- [x] **91a. `live` — A call in the menu bar** `[M]`
   The menu bar icon shows a running call or Pilot and can end it, as Android's notification does. Also when Pip isn't there.
-- [ ] **91b. `assistant` — Short messages outside the sheet** `[M]`
+- [x] **91b. `assistant` — Short messages outside the sheet** `[M]`
   What Android shows as a toast, such as the end of a quiet call, in a small window that takes no clicks and no keyboard.
-- [ ] **91c. `assistant` — When Hermes may look** `[M]`
+- [x] **91c. `assistant` — When Hermes may look** `[M]`
   For as long as on Android, also after Pip went onto the X while Hermes works on what the user typed.
-- [ ] **91d. `app` — Notifications on the Mac** `[M]`
+- [x] **91d. `app` — Notifications on the Mac** `[M]`
   While Apollo runs and isn't in front, replies, questions and approvals arrive as macOS notifications, by Android's rules and off at first. Hidden until Task 127. Nothing arrives while Apollo is quit, because that would need Apple's push and a signing profile.
 
 ## Phase 9 — Pilot's logic moves into the shared module
