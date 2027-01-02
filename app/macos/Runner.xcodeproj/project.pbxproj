@@ -22,6 +22,10 @@
 
 /* Begin PBXBuildFile section */
 		A78000000000000000000002 /* MicrophoneMute.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78000000000000000000001 /* MicrophoneMute.swift */; };
+		A79000000000000000000002 /* LoudnessMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79000000000000000000001 /* LoudnessMeter.swift */; };
+		A79000000000000000000003 /* LoudnessMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79000000000000000000001 /* LoudnessMeter.swift */; };
+		A79000000000000000000005 /* CallLoudness.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79000000000000000000004 /* CallLoudness.swift */; };
+		A79000000000000000000007 /* LoudnessMeterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79000000000000000000006 /* LoudnessMeterTests.swift */; };
 		A44000000000000000000002 /* PasteShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000003 /* PasteShortcut.swift */; };
 		DA0500000000000000040002 /* FloatingWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000040003 /* FloatingWindows.swift */; };
 		DA0500000000000000050002 /* Displays.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000050003 /* Displays.swift */; };
@@ -82,6 +86,9 @@
 
 /* Begin PBXFileReference section */
 		A78000000000000000000001 /* MicrophoneMute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneMute.swift; sourceTree = "<group>"; };
+		A79000000000000000000001 /* LoudnessMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoudnessMeter.swift; sourceTree = "<group>"; };
+		A79000000000000000000004 /* CallLoudness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallLoudness.swift; sourceTree = "<group>"; };
+		A79000000000000000000006 /* LoudnessMeterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/LoudnessMeterTests.swift; sourceTree = "<group>"; };
 		A44000000000000000000003 /* PasteShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteShortcut.swift; sourceTree = "<group>"; };
 		DA0500000000000000040003 /* FloatingWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingWindows.swift; sourceTree = "<group>"; };
 		DA0500000000000000050003 /* Displays.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Displays.swift; sourceTree = "<group>"; };
@@ -152,6 +159,7 @@
 			children = (
 				33FAB671232836740065AC1E /* Runner */,
 				A44000000000000000000006 /* PasteShortcutTests.swift */,
+				A79000000000000000000006 /* LoudnessMeterTests.swift */,
 				A60000000000000000000004 /* WindowStatesTests.swift */,
 				A60000000000000000000004 /* WindowPresenceTests.swift */,
 				DA0500000000000000090006 /* DisplayPlaceTests.swift */,
@@ -218,6 +226,8 @@
 				DA1050000000000000000003 /* InstalledApp.swift */,
 				A55000000000000000000004 /* VoiceWaveform.swift */,
 				A78000000000000000000001 /* MicrophoneMute.swift */,
+				A79000000000000000000001 /* LoudnessMeter.swift */,
+				A79000000000000000000004 /* CallLoudness.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -388,6 +398,8 @@
 				DA1050000000000000000004 /* InstalledApp.swift in Sources */,
 				DA0500000000000000010004 /* ClickableShape.swift in Sources */,
 				A44000000000000000000005 /* PasteShortcutTests.swift in Sources */,
+				A79000000000000000000003 /* LoudnessMeter.swift in Sources */,
+				A79000000000000000000007 /* LoudnessMeterTests.swift in Sources */,
 				A60000000000000000000003 /* WindowStates.swift in Sources */,
 				A60000000000000000000005 /* WindowStatesTests.swift in Sources */,
 				A60000000000000000000003 /* WindowPresence.swift in Sources */,
@@ -422,6 +434,8 @@
 				D7C00E3CB0534191A941E81F /* MacUpdates.swift in Sources */,
 				A55000000000000000000014 /* VoiceWaveform.swift in Sources */,
 				A78000000000000000000002 /* MicrophoneMute.swift in Sources */,
+				A79000000000000000000002 /* LoudnessMeter.swift in Sources */,
+				A79000000000000000000005 /* CallLoudness.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

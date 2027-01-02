@@ -49,6 +49,7 @@ class MainFlutterWindow: NSWindow {
   private func connectServices(messenger: FlutterBinaryMessenger, views: AppViews) {
     VoiceWaveform.register(with: messenger)
     MicrophoneMute.register(with: messenger)
+    CallLoudness.register(with: messenger)
     displays = Displays(messenger: messenger)
     floatingWindows = FloatingWindows(messenger: messenger, views: views)
     computerApps = ComputerApps(messenger: messenger)

@@ -418,7 +418,7 @@ Test with the fake voice as much as you like. It costs nothing.
   Asking, refusal and the way to the system's setting, and never together with a voice message. WebRTC records by itself, so this needs no recorder. The text macOS shows when asking also has to name Live.
 - [x] **78. `live/data` — Mute that is silent everywhere** `[M]` `[A]`
   The Mac uses the same call as Android, and the fake voice's recording must be silent while muted. Windows needs its own way later, so the port must leave room for it.
-- [ ] **79. `live/data` — Loudness** `[M]`
+- [x] **79. `live/data` — Loudness** `[M]`
   Of the user and the voice, for Pip's light and mouth, every 30 ms and with the same values as on Android. A little Swift at the same two points, behind the port that Android fills.
 - [x] **80. `live/data` — Language and time zone** `[U]`
   The computer's own, in the format that Android sends.
