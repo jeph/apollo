@@ -3,9 +3,13 @@ import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_setting_row.dart';
 import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef DesktopAssistantPorts = ({AssistantSwitchController assistant});
+typedef DesktopAssistantPorts = ({
+  AssistantSwitchController assistant,
+  ValueListenable<bool> isShortcutRefused,
+});
 
 class const DesktopAssistantSection({
   required final DesktopAssistantPorts ports,
@@ -33,7 +37,10 @@ class _DesktopAssistantSectionState() extends State<DesktopAssistantSection> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.ports.assistant,
+    listenable: Listenable.merge([
+      widget.ports.assistant,
+      widget.ports.isShortcutRefused,
+    ]),
     builder: (context, _) => ApolloGroupedCard(rows: [_assistantRow()]),
   );
 
@@ -41,7 +48,11 @@ class _DesktopAssistantSectionState() extends State<DesktopAssistantSection> {
     icon: Icons.chat_bubble_outline_rounded,
     title: 'Assistant',
     description: '${widget.system.gesture} to ask ${context.agentName}',
-    error: _failedToSwitch ? _saveFailure : null,
+    error: _failedToSwitch
+        ? _saveFailure
+        : widget.ports.isShortcutRefused.value
+        ? '${widget.system.name} or another app already uses this shortcut.'
+        : null,
     onTap: _toggleAssistant,
     trailing: ApolloSwitch(
       value: widget.ports.assistant.isOn,

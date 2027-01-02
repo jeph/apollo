@@ -377,7 +377,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   VoiceOver says only "button" for a button that has an icon and a tooltip, because Flutter doesn't pass tooltips on to the Mac. The theme gives every such button its tooltip as its name. A test finds buttons without a name on the main screens. Android's tree stays the same.
 - [x] **61. `desktop` — Keep running** `[M]`
   With the assistant on, a menu bar icon opens the assistant, opens Apollo or quits. The assistant works with Apollo's window closed and doesn't bring it back. On Windows, closing the window quits Apollo as long as the assistant is off.
-- [ ] **62. `desktop` — Global shortcut** `[M]`
+- [x] **62. `desktop` — Global shortcut** `[M]`
   Opens the assistant from any app, with ⇧⌥Space at first. Says so if macOS refuses the shortcut. Stored as keys, not as Mac key codes.
 - [ ] **63. `desktop` — Open at login** `[M]`
   A setting, off at first. Starts without a window.

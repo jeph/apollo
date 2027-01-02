@@ -9,6 +9,7 @@ class MainFlutterWindow: NSWindow {
   private var floatingWindows: FloatingWindows?
   private var computerApps: ComputerApps?
   private var statusIcon: StatusIcon?
+  private var shortcut: GlobalShortcut?
   private var frameBeforeFullScreen: NSRect?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -57,6 +58,7 @@ class MainFlutterWindow: NSWindow {
     updates = MacUpdates(messenger: messenger, defaults: .standard, bundle: .main)
     answerTimeZone(through: messenger)
     statusIcon = StatusIcon(messenger: messenger)
+    shortcut = GlobalShortcut(messenger: messenger)
   }
 
   private func configureWindow() {

@@ -10,9 +10,12 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   group('DesktopAssistantSection', () {
     late _Switch stored;
+    late ValueNotifier<bool> isShortcutRefused;
 
     setUp(() {
       stored = _Switch();
+      isShortcutRefused = ValueNotifier(false);
+      addTearDown(isShortcutRefused.dispose);
     });
 
     Future<void> pump(WidgetTester tester) async {
@@ -21,7 +24,10 @@ void main() {
           theme: ApolloTheme.light(),
           home: Scaffold(
             body: DesktopAssistantSection(
-              ports: (assistant: await AssistantSwitchController.load(stored)),
+              ports: (
+                assistant: await AssistantSwitchController.load(stored),
+                isShortcutRefused: isShortcutRefused,
+              ),
               system: macSystem,
             ),
           ),
@@ -61,6 +67,18 @@ void main() {
       expect(switches(tester), [false]);
       expect(
         find.text('Couldn’t save this setting. Try again.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('should tell when the shortcut is taken', (tester) async {
+      await pump(tester);
+
+      isShortcutRefused.value = true;
+      await tester.pump();
+
+      expect(
+        find.text('macOS or another app already uses this shortcut.'),
         findsOneWidget,
       );
     });

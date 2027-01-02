@@ -4,7 +4,9 @@ import 'package:apollo/android_control/domain/android_control_ports.dart';
 import 'package:apollo/assistant/data/android_assistant.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/desktop/data/mac_global_shortcut.dart';
 import 'package:apollo/desktop/data/method_channel_status_icon.dart';
+import 'package:apollo/desktop/domain/global_shortcut.dart';
 import 'package:apollo/desktop/domain/status_icon.dart';
 import 'package:apollo/live/data/android_headset_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
@@ -38,7 +40,11 @@ typedef AssistantParts = ({
 });
 
 /// How the user reaches the assistant on a computer.
-typedef DesktopEntrances = ({StatusIcon statusIcon});
+typedef DesktopEntrances = ({
+  StatusIcon statusIcon,
+  GlobalShortcut shortcut,
+  KeyCombination usualShortcut,
+});
 
 /// Null where Apollo has no assistant. On the Mac, only a debug build started
 /// with `--dart-define=APOLLO_DESKTOP_ASSISTANT=true` has one.
@@ -107,6 +113,12 @@ AssistantParts _macParts(
       statusIcon: MethodChannelStatusIcon(
         const MethodChannel('apollo/status-icon'),
         appName: appName,
+      ),
+      shortcut: MacGlobalShortcut(const MethodChannel('apollo/shortcut')),
+      usualShortcut: KeyCombination(
+        key: PhysicalKeyboardKey.space.usbHidUsage,
+        alt: true,
+        shift: true,
       ),
     ),
   );
