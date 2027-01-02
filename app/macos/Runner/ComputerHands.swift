@@ -30,7 +30,10 @@ final class ComputerHands: NSObject {
       default:
         let id = UUID()
         commands[id] = Task {
-          defer { self.commands[id] = nil }
+          defer {
+            self.commands[id] = nil
+            self.prepareForCrash()
+          }
           do throws(HandsProblem) {
             try await self.carryOut(call.method, arguments)
             result(nil)
@@ -42,17 +45,28 @@ final class ComputerHands: NSObject {
     }
     NotificationCenter.default.addObserver(
       self,
-      selector: #selector(releaseAll),
+      selector: #selector(releaseBeforeEnd),
       name: NSApplication.willTerminateNotification,
       object: nil
     )
   }
 
-  @objc private func releaseAll() {
+  private func releaseAll() {
     for command in commands.values { command.cancel() }
     mouse.releaseAll()
     keyboard.releaseAll()
+    prepareForCrash()
   }
+
+  @objc private func releaseBeforeEnd() {
+    let isHolding = !releases.isEmpty
+    releaseAll()
+    if isHolding { Thread.sleep(forTimeInterval: CrashRelease.pauseBeforeEnd) }
+  }
+
+  private var releases: [CGEvent] { mouse.releases + keyboard.releases }
+
+  private func prepareForCrash() { CrashRelease.prepare(releases) }
 
   private func carryOut(_ command: String, _ arguments: Arguments) async throws(HandsProblem) {
     guard !Task.isCancelled else { throw .failed }

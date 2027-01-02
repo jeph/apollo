@@ -63,7 +63,7 @@ class PilotComputerTest {
     private fun TestScope.computer() = PilotComputer(
         PictureFrame(width = 1_000, height = 500),
         hands,
-        display = { ScreenArea(0, 0, 2_000, 1_000) },
+        display = ScreenArea(0, 0, 2_000, 1_000),
         now = { currentTime }
     )
 

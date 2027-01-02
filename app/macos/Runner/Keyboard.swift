@@ -10,11 +10,13 @@ final class Keyboard {
     case character(String)
   }
 
+  private typealias Held = (key: Key, stroke: KeyStroke)
+
   private static let pauseBetweenCharacters = Duration.milliseconds(5)
 
   private let input: OwnInput
   private let limits: PilotLimits
-  private var held: [(key: Key, stroke: KeyStroke)] = []
+  private var held: [Held] = []
 
   init(input: OwnInput, limits: PilotLimits) {
     self.input = input
@@ -22,7 +24,9 @@ final class Keyboard {
   }
 
   /// What the keys that are down add to clicks, scrolling and other keys.
-  var flags: CGEventFlags {
+  var flags: CGEventFlags { Self.flags(of: held) }
+
+  private static func flags(of held: [Held]) -> CGEventFlags {
     held.reduce(into: []) { flags, key in
       if key.stroke.isModifier { flags.formUnion(key.stroke.flags) }
     }
@@ -38,7 +42,14 @@ final class Keyboard {
   func release(_ key: Key) throws(HandsProblem) {
     guard let index = held.firstIndex(where: { $0.key == key }) else { return }
     let stroke = held.remove(at: index).stroke
-    try post(stroke, isDown: false, flags: stroke.isModifier ? flags : flags.union(stroke.flags))
+    guard let event = release(of: stroke, whileHolding: held) else { throw .failed }
+    input.post(event)
+  }
+
+  private func release(of stroke: KeyStroke, whileHolding held: [Held]) -> CGEvent? {
+    let flags = Self.flags(of: held)
+    return input.mark(
+      event(stroke, isDown: false), flags: stroke.isModifier ? flags : flags.union(stroke.flags))
   }
 
   func use(_ shortcut: SystemShortcut) throws(HandsProblem) {
@@ -50,8 +61,15 @@ final class Keyboard {
     try post(stroke, isDown: false, flags: stroke.flags)
   }
 
+  /// What lets go of every key, the last one first.
+  var releases: [CGEvent] {
+    held.indices.reversed().compactMap { index in
+      release(of: held[index].stroke, whileHolding: Array(held[..<index]))
+    }
+  }
+
   func releaseAll() {
-    for key in held.reversed().map(\.key) { try? release(key) }
+    releases.forEach(input.post)
     held = []
   }
 
@@ -79,8 +97,7 @@ final class Keyboard {
       units = Array(String(character).utf16)
     }
     for isDown in [true, false] {
-      let event = CGEvent(
-        keyboardEventSource: input.source, virtualKey: stroke.code, keyDown: isDown)
+      let event = event(stroke, isDown: isDown)
       if !units.isEmpty {
         event?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
       }
@@ -114,8 +131,10 @@ final class Keyboard {
   private func post(
     _ stroke: KeyStroke, isDown: Bool, flags: CGEventFlags
   ) throws(HandsProblem) {
-    let event = CGEvent(
-      keyboardEventSource: input.source, virtualKey: stroke.code, keyDown: isDown)
-    try input.post(event, flags: flags)
+    try input.post(event(stroke, isDown: isDown), flags: flags)
+  }
+
+  private func event(_ stroke: KeyStroke, isDown: Bool) -> CGEvent? {
+    CGEvent(keyboardEventSource: input.source, virtualKey: stroke.code, keyDown: isDown)
   }
 }

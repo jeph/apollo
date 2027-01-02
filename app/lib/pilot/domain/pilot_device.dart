@@ -27,6 +27,12 @@ final class const PilotRefused() extends PilotEvent;
 /// The user stopped sharing the screen in the system's own menu.
 final class const PilotUnshared() extends PilotEvent;
 
+/// Skydive's display is gone or has another size.
+final class const PilotDisplayChanged() extends PilotEvent;
+
+/// The system doesn't let Apollo use the device any more.
+final class const PilotControlLost() extends PilotEvent;
+
 /// Also reported when an interrupted connection is back.
 final class const PilotConnected() extends PilotEvent;
 
@@ -62,7 +68,7 @@ final class const PilotLevel(final double level)
   List<Object?> get fields => [level];
 }
 
-/// The user took the device back, or Skydive hung up.
+/// The user took the device back or left it, or Skydive hung up.
 final class const PilotStopped() extends PilotEvent;
 
 /// Streams the screen and the microphone of this device to Skydive and does

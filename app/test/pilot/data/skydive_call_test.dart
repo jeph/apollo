@@ -157,12 +157,30 @@ void main() {
       expect(device.closings, 1);
     });
 
+    test('should say that the display changed', () async {
+      await start();
+
+      await hear(const PilotDisplayChanged());
+
+      expect(events, const [CallEnded(DisplayChanged())]);
+      expect(device.closings, 1);
+    });
+
     test('should say that the user stopped sharing the screen', () async {
       await start();
 
       await hear(const PilotUnshared());
 
       expect(events, const [CallEnded(ScreenSharingStopped())]);
+      expect(device.closings, 1);
+    });
+
+    test('should say that Apollo may not use the device any more', () async {
+      await startAndGetReady();
+
+      await hear(const PilotControlLost());
+
+      expect(events.last, const CallEnded(DeviceControlOff()));
       expect(device.closings, 1);
     });
 

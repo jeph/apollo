@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:apollo/desktop/domain/display.dart';
+import 'package:apollo/desktop/domain/floating_window.dart';
+import 'package:apollo/pilot/data/ink_window.dart';
 import 'package:apollo/pilot/data/ordered_hands.dart';
 import 'package:apollo/pilot/data/pilot_rules.dart';
 import 'package:apollo/pilot/domain/computer_apps.dart';
@@ -10,6 +12,7 @@ import 'package:apollo/pilot/domain/pilot_limits.dart';
 import 'package:apollo/pilot/domain/pilot_screen.dart';
 import 'package:apollo/pilot/domain/screen_reader.dart';
 import 'package:apollo/pilot/domain/screen_share.dart';
+import 'package:apollo/pilot/domain/user_activity.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:apollo/shared/drawing/kotlin_player.dart';
 import 'package:flutter/foundation.dart';
@@ -20,6 +23,7 @@ typedef PilotParts = ({
   ComputerApps apps,
   ScreenReader reader,
   PilotScreen screen,
+  InkWindow ink,
 });
 
 /// Where a session tells what happened.
@@ -38,7 +42,7 @@ abstract interface class ComputerPilotListener() {
 /// button and key.
 final class ComputerPilot({
   required PictureSize picture,
-  required Display display,
+  required final Display _display,
   required final PilotParts _parts,
   required final ComputerPilotListener _listener,
 
@@ -46,41 +50,49 @@ final class ComputerPilot({
   required final Duration Function() _now,
   required final Timer Function(Duration, void Function()) _startTimer,
 }) {
-  String _display = display.id;
-  final _rules = PilotRules(_sizes(picture, display));
+  final _rules = PilotRules(_sizes(picture, _display));
   final _inkChanges = _InkChanges();
   Map<String, ComputerApp> _apps = const {};
   Duration? _due;
   Timer? _timer;
   bool _isClosed = false;
 
-  /// What came before the banner was there. Null from then on. Without one,
-  /// nobody could stop Skydive, so nothing of this ever happens.
-  List<Map<String, Object?>>? _early = [];
+  /// What came before the banner was there, and when. Null from then on.
+  /// Without one, nobody could stop Skydive, so nothing of this ever happens.
+  List<({Duration at, Map<String, Object?> event})>? _early = [];
 
-  /// Skydive's ink. It can't be shown any more after [close].
+  /// Skydive's ink. There is none any more after [close].
   late final ink = KotlinPlayer(drawing: _rules, shaders: DrawingShaders());
 
   Listenable get inkChanges => _inkChanges;
 
   /// In the display's own pixels. A logical one has [pixelRatio] of them.
   void drawInk(double pixelRatio) {
+    if (_isClosed) return;
     ink.measure();
     _rules.drawInk(pixelRatio);
   }
 
-  /// Skydive may begin, if the user can see that and stop it.
+  /// Skydive may begin, if the user can see what it does and stop it.
   Future<void> start() async {
+    try {
+      await _parts.ink.cover(_display);
+    } on FloatingWindowFailure {
+      return _tell(const PilotClosed());
+    }
+    if (_isClosed) return;
     final isShown = await _parts.screen.showBanner(
-      _display,
-      onStop: () => _listener.tell(const PilotStopped()),
+      _display.id,
+      onStop: () => _tell(const PilotStopped()),
     );
     if (_isClosed) return;
-    if (!isShown) return _listener.tell(const PilotClosed());
+    if (!isShown) return _tell(const PilotClosed());
     final early = _early!;
     _early = null;
-    _take({'event': 'started'});
-    early.forEach(_take);
+    _take({'event': 'started'}, early.firstOrNull?.at);
+    for (final (:at, :event) in early) {
+      _take(event, at);
+    }
   }
 
   void receive(String message) =>
@@ -90,38 +102,35 @@ final class ComputerPilot({
   void clockShowed(Duration time) =>
       _take({'event': 'clockShowed', 'time': time.inMilliseconds});
 
-  void userActed() => _take({'event': 'userActed'});
+  /// The user did something, and not in Apollo's own floating windows.
+  void userActed(UserInput input) =>
+      _take({'event': 'userActed', 'input': input.name});
 
   void allow(PilotFreedom freedom) =>
       _take({'event': 'freedom', 'freedom': freedom.name});
 
-  void displayChanged(Display display) {
-    _display = display.id;
-    _take({
-      'event': 'display',
-      'width': display.width.round(),
-      'height': display.height.round(),
-    });
+  void _tell(PilotEvent event) {
+    if (!_isClosed) _listener.tell(event);
   }
 
   Future<void> close() async {
     if (_isClosed) return;
     _isClosed = true;
+    final releasing = _parts.hands.releaseAll();
     _timer?.cancel();
     ink.dispose();
     _rules.close();
     _inkChanges.dispose();
-    await _parts.hands.releaseAll();
-    await _parts.screen.close();
+    await Future.wait([releasing, _parts.ink.close(), _parts.screen.close()]);
   }
 
-  void _take([Map<String, Object?>? event]) {
+  void _take([Map<String, Object?>? event, Duration? at]) {
     if (_isClosed) return;
     if (_early case final early?) {
-      if (event != null) early.add(event);
+      if (event != null) early.add((at: _now(), event: event));
       return;
     }
-    _due = _rules.advance(_now(), event: event);
+    _due = _rules.advance(at ?? _now(), event: event);
     // A step can end in another event, or close this.
     while (!_isClosed) {
       final step = _rules.takeStep();
@@ -193,7 +202,7 @@ final class ComputerPilot({
   Future<int> _showQuestion(PilotQuestion question) async =>
       (await _parts.screen.showQuestion(question)).index;
 
-  OrderedHands get _hands => OrderedHands(_parts.hands, _display);
+  OrderedHands get _hands => OrderedHands(_parts.hands, _display.id);
 
   Future<Object?> _listApps() async {
     try {
@@ -219,7 +228,7 @@ final class ComputerPilot({
 
   Future<Object> _readScreen() async {
     try {
-      final (:frontApp, :lines) = await _parts.reader.read(_display);
+      final (:frontApp, :lines) = await _parts.reader.read(_display.id);
       return {
         'frontApp': frontApp,
         'lines': [for (final line in lines) line.text],

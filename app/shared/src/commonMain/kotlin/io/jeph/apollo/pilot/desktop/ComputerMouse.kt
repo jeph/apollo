@@ -27,7 +27,7 @@ private const val PICTURE_LAG_MS = 100L
 internal class ComputerMouse(
     private val picture: PictureFrame,
     private val hands: ComputerHands,
-    private val display: () -> ScreenArea,
+    private val display: ScreenArea,
     private val now: () -> Long
 ) {
     private class Click(
@@ -45,7 +45,7 @@ internal class ComputerMouse(
 
     /** Null if the user may have moved the real pointer. */
     private var realPlace: ScreenPoint? = null
-    private val place get() = picture.onDisplay(pointer, display())
+    private val place get() = picture.onDisplay(pointer, display)
     val pointer get() = PicturePoint(x.toInt(), y.toInt())
     var movedAt = 0L
         private set
@@ -81,9 +81,10 @@ internal class ComputerMouse(
         return hands.pressButton(button, count) ?: hands.releaseButton(button, count)
     }
 
-    fun contentMoved() {
+    /** The user did something with the real pointer, and maybe to what is under it. */
+    fun userActed(hasOnlyMoved: Boolean) {
         realPlace = null
-        movedAt = now() + PICTURE_LAG_MS
+        if (!hasOnlyMoved) movedAt = now() + PICTURE_LAG_MS
     }
 
     fun forgetDrag() {
@@ -127,7 +128,7 @@ internal class ComputerMouse(
     }
 
     private suspend fun scroll(command: SkydiveCommand.Scroll): Miss? {
-        val scale = picture.scale(display()).toDouble()
+        val scale = picture.scale(display).toDouble()
         // Skydive's dx says what to show, but its dy says where the content goes.
         val miss = hands.scroll(right = command.dx / scale, down = -command.dy / scale)
         delay(SCROLL_MS)

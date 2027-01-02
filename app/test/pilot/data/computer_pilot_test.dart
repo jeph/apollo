@@ -6,14 +6,17 @@ import 'dart:convert';
 
 import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/pilot/data/computer_pilot.dart';
+import 'package:apollo/pilot/data/ink_window.dart';
 import 'package:apollo/pilot/domain/computer_apps.dart';
 import 'package:apollo/pilot/domain/computer_hands.dart';
 import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/pilot/domain/pilot_screen.dart';
 import 'package:apollo/pilot/domain/screen_reader.dart';
+import 'package:apollo/pilot/domain/user_activity.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_timers.dart';
+import '../../support/desktop_fakes.dart';
 
 const _mail = ComputerApp(id: '/Mail.app', names: ['E-Mail', 'Mail']);
 
@@ -160,11 +163,12 @@ void main() {
         apps: computer,
         reader: computer,
         screen: computer,
+        ink: InkWindow(FakeFloatingWindows()),
       ),
       listener: computer,
       now: () => now,
       startTimer: timers.start,
-    );
+    )..allow(.use);
 
     setUp(() async {
       computer = _Computer();
@@ -279,7 +283,7 @@ void main() {
       expect(computer.question, (title: 'Send', isAtTop: false));
       expect(computer.consequence, 'Pilot goes on in 5 seconds.');
 
-      pilot.userActed();
+      pilot.userActed(.button);
       await pumpEventQueue();
 
       expect(computer.question, isNull);
@@ -291,11 +295,25 @@ void main() {
       await order([
         {'type': 'hold', 'key': 'cmd'},
       ]);
-      pilot.userActed();
+      pilot.userActed(.button);
       await pumpEventQueue();
 
       expect(computer.done, [SpecialKey.meta, 'release all']);
       expect(computer.sent.last['text'], contains('what you held was let go'));
+    });
+
+    test('should know everything that the user can do', () async {
+      for (final input in UserInput.values) {
+        pilot
+          ..userActed(input)
+          ..userActed(.release);
+        computer.done.clear();
+        await order([
+          {'type': 'press', 'key': 'a'},
+        ]);
+
+        expect(computer.done, isNotEmpty, reason: input.name);
+      }
     });
 
     test('should click only once the question is gone', () async {
@@ -356,17 +374,49 @@ void main() {
       expect(computer.done, [_mail]);
     });
 
+    test('should keep the time of what came before the banner', () async {
+      computer.banner = Completer();
+      pilot = make();
+      addTearDown(pilot.close);
+      final starting = pilot.start();
+      pilot.clockShowed(const Duration(seconds: 100));
+      await pass(const Duration(seconds: 1));
+      pilot.userActed(.scroll);
+      await pass(const Duration(seconds: 1));
+      computer.banner!.complete(true);
+      await starting;
+      const unixSince1900 = Duration(days: 25567);
+      const seenAt = Duration(milliseconds: 100500);
+      pilot.receive(
+        jsonEncode({
+          'type': 'computer.commands',
+          'updates': [
+            {
+              'op': 'ready',
+              'command_id': '0',
+              'command': {'type': 'click'},
+              'input_video_capture_ntp_ms':
+                  (unixSince1900 + seenAt).inMilliseconds,
+            },
+          ],
+        }),
+      );
+      await pumpEventQueue();
+
+      expect(statuses(), ['stale_input']);
+    });
+
     test('should never do anything if the user could not stop it', () async {
       computer.banner = Completer()..complete(false);
       pilot = make();
       addTearDown(pilot.close);
       await pilot.start();
       await order([
-        {'type': 'type', 'text': 'Hi'},
+        {'type': 'text', 'text': 'Hi'},
       ]);
-      pilot.userActed();
+      pilot.userActed(.button);
       await order([
-        {'type': 'type', 'text': 'Hi'},
+        {'type': 'text', 'text': 'Hi'},
       ]);
       await pass(const Duration(seconds: 1));
 
@@ -396,7 +446,7 @@ void main() {
       await pilot.close();
       computer.sent.clear();
       pilot
-        ..userActed()
+        ..userActed(.button)
         ..receive('late');
       await pass(const Duration(minutes: 1));
 

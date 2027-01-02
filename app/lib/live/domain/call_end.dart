@@ -36,6 +36,9 @@ final class const ScreenNotShared() extends CallEnd;
 /// The user stopped sharing the screen in the system's own menu.
 final class const ScreenSharingStopped() extends CallEnd;
 
+/// Pilot's display is gone or has another size.
+final class const DisplayChanged() extends CallEnd;
+
 sealed class const CallFailure() extends CallEnd implements Exception;
 
 final class const NotSignedIn() extends CallFailure;

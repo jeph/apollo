@@ -15,10 +15,19 @@ final class OwnInput {
   private(set) var lastKey = ContinuousClock.now
   private var canTypeFrom = ContinuousClock.now
 
+  func mark(_ event: CGEvent?, flags: CGEventFlags) -> CGEvent? {
+    event?.flags = flags
+    event?.setIntegerValueField(.eventSourceUserData, value: Self.mark)
+    return event
+  }
+
   func post(_ event: CGEvent?, flags: CGEventFlags) throws(HandsProblem) {
-    guard let event else { throw .failed }
-    event.flags = flags
-    event.setIntegerValueField(.eventSourceUserData, value: Self.mark)
+    guard let event = mark(event, flags: flags) else { throw .failed }
+    post(event)
+  }
+
+  /// It needs its mark already.
+  func post(_ event: CGEvent) {
     event.post(tap: .cghidEventTap)
     if event.type == .keyDown { lastKey = .now }
     if Self.releases.contains(event.type) { canTypeFrom = .now + Self.pauseAfterClick }

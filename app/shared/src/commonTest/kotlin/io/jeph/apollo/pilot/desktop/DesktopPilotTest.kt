@@ -2,6 +2,7 @@ package io.jeph.apollo.pilot.desktop
 
 import io.jeph.apollo.control.ScreenArea
 import io.jeph.apollo.drawing.Step
+import io.jeph.apollo.pilot.Freedom
 import io.jeph.apollo.pilot.PictureFrame
 import io.jeph.apollo.pilot.QuestionView
 import io.jeph.apollo.pilot.list
@@ -19,6 +20,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 private const val PIXEL_RATIO = 1.5f
+private const val NTP_AHEAD_MS = 2_208_988_800_000L
 private const val MOVE = """{"type":"move","x":100,"y":50}"""
 private const val CLICK = """{"type":"click"}"""
 private const val LINE = """{"type":"ink","gesture":"stroke","points":[[10,10],[20,20]]}"""
@@ -28,7 +30,7 @@ class DesktopPilotTest {
     private val pilot = DesktopPilot(
         PictureFrame(width = 1_000, height = 500),
         ScreenArea(0, 0, 2_000, 1_000)
-    )
+    ).apply { freedom = Freedom.USE }
 
     /** How Dart answers. Steps without an answer stay open. */
     private val answers = mutableMapOf<String, JsonElement>(
@@ -40,6 +42,7 @@ class DesktopPilotTest {
         "type" to JsonNull,
         "removeQuestion" to JsonNull
     )
+    private val open = mutableMapOf<String, Long>()
     private val sent = mutableListOf<JsonObject>()
 
     /** Steps that are about Skydive's own messages are left out. */
@@ -64,7 +67,8 @@ class DesktopPilotTest {
             done += what
         }
         val answer = answers[what]
-        if (answer != null) pilot.answer(step.number("step")!!.toLong(), answer)
+        val number = step.number("step")?.toLong() ?: return
+        if (answer == null) open[what] = number else pilot.answer(number, answer)
     }
 
     private fun order(vararg commands: String, now: Long = 0) = tell(
@@ -106,6 +110,78 @@ class DesktopPilotTest {
         )
     }
 
+    /** Skydive decided on a picture of [time] by WebRTC's clock. */
+    private fun orderClick(time: Long, now: Long) {
+        val update = """"op":"ready","command_id":"0","command":$CLICK"""
+        val seenAt = """"input_video_capture_ntp_ms":${time + NTP_AHEAD_MS}"""
+        tell("""{"type":"computer.commands","updates":[{$update,$seenAt}]}""", now)
+    }
+
+    @Test
+    fun shouldJudgeThePictureOfAnEarlyCommandOnceTheClockIsKnown() {
+        take(event = """{"event":"started"}""")
+        take(now = 600, """{"event":"userActed","input":"scroll"}""")
+        done.clear()
+        orderClick(time = 100_500, now = 1_000)
+        tell("""{"type":"session.created"}""", now = 1_000)
+        assertEquals(emptyList(), done)
+
+        take(now = 1_200, """{"event":"clockShowed","time":101200}""")
+
+        assertEquals(listOf("0 stale_input"), results)
+        assertContains(done, "passOn")
+    }
+
+    @Test
+    fun shouldNotWaitForTheClockForEver() {
+        take(event = """{"event":"started"}""")
+        orderClick(time = 100_500, now = 1_000)
+        take(now = 3_499)
+        assertEquals(emptyList(), results)
+
+        take(now = 3_500)
+
+        assertEquals(listOf("0 succeeded"), results)
+    }
+
+    @Test
+    fun shouldBeginOnceTheSheetHasGone() {
+        val pilot = DesktopPilot(PictureFrame(1_000, 500), ScreenArea(0, 0, 2_000, 1_000))
+
+        fun take(now: Long, event: String) {
+            pilot.advance(now)
+            pilot.take(Json.parseToJsonElement(event).jsonObject)
+            pilot.advance(now)
+        }
+
+        fun receive(now: Long, message: String) =
+            take(now, """{"event":"received","message":${JsonPrimitive(message)}}""")
+        take(now = 0, """{"event":"started"}""")
+        take(now = 0, """{"event":"freedom","freedom":"nothing"}""")
+        receive(
+            now = 100,
+            """{"type":"tool.call","call_id":"7","name":"open_app","arguments":{"name":"Mail"}}"""
+        )
+        take(now = 200, """{"event":"userActed","input":"pointer"}""")
+        assertEquals(null, pilot.firstStep)
+
+        take(now = 900, """{"event":"freedom","freedom":"use"}""")
+
+        assertEquals("acted", pilot.firstStep?.text("do"))
+    }
+
+    @Test
+    fun shouldDropACommandThatStillWaitsWhenTheUserTakesOver() {
+        take(event = """{"event":"started"}""")
+        orderClick(time = 100_500, now = 1_000)
+
+        take(now = 1_100, """{"event":"userActed","input":"button"}""")
+        take(now = 5_000)
+
+        assertEquals(0, done.count { it == "pressButton" })
+        assertContains(sent.last().text("text")!!, "used the mouse or the keyboard")
+    }
+
     @Test
     fun shouldLetGoOfAKeyAfterAMissedClick() {
         take(event = """{"event":"started"}""")
@@ -129,7 +205,7 @@ class DesktopPilotTest {
     fun shouldStopAtOnceWhenTheUserTakesOver() {
         take(event = """{"event":"started"}""")
         order(LINE, """{"type":"sleep","ms":1000}""", CLICK)
-        take(now = 500, """{"event":"userActed"}""")
+        take(now = 500, """{"event":"userActed","input":"button"}""")
         take(now = 2_000)
 
         assertEquals("redrawInk", done.first { "Ink" in it })
@@ -139,19 +215,103 @@ class DesktopPilotTest {
     }
 
     @Test
+    fun shouldOnlyTakeTheMouseBackWhenThePointerMovesWhileSkydiveRests() {
+        take(event = """{"event":"started"}""")
+        order(LINE, MOVE)
+        done.clear()
+        sent.clear()
+
+        take(event = """{"event":"userActed","input":"pointer"}""")
+        assertEquals(emptyList<Any>(), done + sent)
+
+        order(CLICK)
+        assertEquals(listOf("moveTo", "pressButton"), done.filter { it in answers }.take(2))
+    }
+
+    @Test
+    fun shouldStopWhenThePointerMovesWhileSkydiveWorks() {
+        take(event = """{"event":"started"}""")
+        order("""{"type":"sleep","ms":1000}""", CLICK)
+        take(now = 500, """{"event":"userActed","input":"pointer"}""")
+        take(now = 2_000)
+
+        assertEquals(0, done.count { it == "pressButton" })
+    }
+
+    @Test
+    fun shouldDoNothingWhileTheUserHoldsAButton() {
+        take(event = """{"event":"started"}""")
+        take(now = 1_000, """{"event":"userActed","input":"button"}""")
+        take(now = 1_500, """{"event":"userActed","input":"pointer"}""")
+        order("""{"type":"text","text":"Hi"}""", CLICK, now = 2_000)
+        use("open_app", "Mail")
+
+        assertEquals(listOf("0 user_input", "1 user_input"), results)
+        assertContains(toolAnswer, "failed: The user used the mouse")
+        val harmless = setOf("acted", "passOn", "redrawInk", "releaseAll", "sendPicture")
+        assertEquals(emptyList(), done - harmless)
+    }
+
+    @Test
+    fun shouldNotClickByAPictureFromBeforeTheUserLetGo() {
+        take(event = """{"event":"started"}""")
+        take(event = """{"event":"clockShowed","time":100000}""")
+        take(now = 1_000, """{"event":"userActed","input":"button"}""")
+        take(now = 3_000, """{"event":"userActed","input":"release"}""")
+
+        orderClick(time = 102_900, now = 3_200)
+        orderClick(time = 103_200, now = 3_300)
+
+        assertEquals(listOf("0 stale_input", "0 succeeded"), results)
+    }
+
+    @Test
+    fun shouldTakeAQuestionBackWhenTheUserDragsSomething() {
+        take(event = """{"event":"started"}""")
+        answers["showQuestion"] = JsonPrimitive(QuestionView.WHOLE.ordinal)
+        order(CONFIRM)
+
+        take(now = 500, """{"event":"userActed","input":"button"}""")
+        take(now = 600, """{"event":"userActed","input":"pointer"}""")
+        take(now = 9_000)
+
+        assertContains(done, "cancelConfirm")
+        assertEquals(0, done.count { it == "pressButton" })
+    }
+
+    @Test
+    fun shouldNotStartAToolThatStillWaitsWhenTheUserTakesOver() {
+        val waiting = DesktopPilot(PictureFrame(1_000, 500), ScreenArea(0, 0, 2_000, 1_000))
+        waiting.start()
+        waiting.receive(
+            """{"type":"tool.call","call_id":"7","name":"open_app","arguments":{"name":"Mail"}}"""
+        )
+        waiting.userActed(UserInput.BUTTON)
+        waiting.advance(10_000)
+
+        val message = waiting.firstStep!!.text("message")!!
+        assertEquals("send", waiting.firstStep!!.text("do"))
+        assertEquals("failed", Json.parseToJsonElement(message).jsonObject.text("status"))
+        waiting.steps.removeFirst()
+        assertEquals("redrawInk", waiting.firstStep!!.text("do"))
+        waiting.steps.removeFirst()
+        assertEquals(null, waiting.firstStep)
+    }
+
+    @Test
     fun shouldLetGoWhenTheUserTakesOverBetweenTwoOrders() {
         take(event = """{"event":"started"}""")
         listOf("""{"type":"hold","key":"cmd"}""", """{"type":"drag"}""").forEach {
             order(it)
             done.clear()
-            take(event = """{"event":"userActed"}""")
+            take(event = """{"event":"userActed","input":"key"}""")
 
             assertEquals(listOf("releaseAll"), done - "redrawInk", it)
             assertContains(sent.last().text("text")!!, "what you held was let go")
         }
         sent.clear()
 
-        take(event = """{"event":"userActed"}""")
+        take(event = """{"event":"userActed","input":"key"}""")
 
         assertEquals(emptyList(), sent)
     }
@@ -163,7 +323,7 @@ class DesktopPilotTest {
         order(CONFIRM, CLICK)
         assertContains(done, "awaitAnswer")
 
-        take(now = 500, """{"event":"userActed"}""")
+        take(now = 500, """{"event":"userActed","input":"button"}""")
 
         assertContains(done, "cancelConfirm")
         assertEquals(0, done.count { it == "pressButton" })
@@ -180,6 +340,24 @@ class DesktopPilotTest {
         answers["awaitAnswer"] = JsonPrimitive(true)
         order(CONFIRM)
         assertEquals(1, done.count { it == "pressButton" })
+    }
+
+    @Test
+    fun shouldLetTheUserReachForTheCardAndClickOnceTheHandRests() {
+        take(event = """{"event":"started"}""")
+        answers["showQuestion"] = JsonPrimitive(QuestionView.WHOLE.ordinal)
+        order(CONFIRM)
+        take(now = 900, """{"event":"userActed","input":"pointer"}""")
+        pilot.answer(open.getValue("awaitAnswer"), JsonPrimitive(true))
+        take(now = 1_000)
+        take(now = 1_100, """{"event":"userActed","input":"pointer"}""")
+        take(now = 1_399)
+        assertEquals(emptyList(), done.filter { it == "cancelConfirm" || it == "pressButton" })
+        done.clear()
+
+        take(now = 1_400)
+
+        assertEquals(listOf("moveTo", "pressButton"), done.filter { it in answers }.take(2))
     }
 
     @Test
@@ -259,20 +437,5 @@ class DesktopPilotTest {
         pilot.recording.startAgain()
         pilot.drawInk(PIXEL_RATIO)
         return pilot.recording.run { steps.take(size) }
-    }
-
-    @Test
-    fun shouldTakeTheInkAwayWhenTheDisplayChanges() {
-        take(event = """{"event":"started"}""")
-        order(LINE)
-        val inked = frame()
-        take(event = """{"event":"display","width":800,"height":600}""")
-
-        assertEquals(1, inked.count { it == Step.LINE.ordinal.toFloat() })
-        assertEquals(
-            listOf(Step.SAVE, Step.SCALE, Step.RESTORE).map { it.ordinal.toFloat() },
-            frame().filter { it != PIXEL_RATIO }
-        )
-        assertEquals("The display changed, which cleared your ink.", sent.last().text("text"))
     }
 }

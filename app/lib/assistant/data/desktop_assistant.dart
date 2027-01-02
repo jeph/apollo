@@ -43,6 +43,11 @@ final Uri macScreenSettings = Uri.parse(
   'Privacy_ScreenCapture',
 );
 
+final Uri macControlSettings = Uri.parse(
+  'x-apple.systempreferences:com.apple.preference.security?'
+  'Privacy_Accessibility',
+);
+
 final class const DesktopAssistant(
   final AssistantSystem Function() _system, {
   required final DesktopSheet sheet,
@@ -53,6 +58,7 @@ final class const DesktopAssistant(
   required final DesktopScreen _screen,
   required final Uri _microphoneSettings,
   required final Uri _screenSettings,
+  required final Uri _controlSettings,
   required final Future<bool> Function(Uri uri) _launch,
   required final Future<void> Function() _openApp,
 }) implements AssistantPlatform {
@@ -100,7 +106,7 @@ final class const DesktopAssistant(
   Future<void> openScreenSettings() => _openSettings(_screenSettings);
 
   @override
-  Future<void> openControlSettings() => _fail();
+  Future<void> openControlSettings() => _openSettings(_controlSettings);
 
   @override
   Future<void> render(AssistantFrame frame) async {

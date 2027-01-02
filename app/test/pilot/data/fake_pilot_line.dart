@@ -11,6 +11,9 @@ final class FakePilotLine(final List<String> _steps) implements PilotLine {
   final sent = <Object?>[];
   bool isMicrophoneOn = true;
 
+  /// Null if it closes at once.
+  Completer<void>? closing;
+
   @override
   Stream<PilotEvent> get events => reports.stream;
 
@@ -34,7 +37,10 @@ final class FakePilotLine(final List<String> _steps) implements PilotLine {
       isMicrophoneOn = isOn;
 
   @override
-  Future<void> close() async => _steps.add('line closed');
+  Future<void> close() async {
+    await closing?.future;
+    _steps.add('line closed');
+  }
 }
 
 final class FakeScreenShare(final List<String> _steps) implements ScreenShare {

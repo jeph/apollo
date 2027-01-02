@@ -12,6 +12,10 @@ private const val NTP_AHEAD_OF_UNIX_MS = 2_208_988_800_000L
 private const val DEFAULT_SLEEP_MS = 100.0
 private const val SHORTEST_CONFIRM_MS = 3_000L
 
+internal const val PICTURE_TIME = "input_video_capture_ntp_ms"
+internal const val COMMANDS = "computer.commands"
+internal const val TOOL_CALL = "tool.call"
+
 /**
  * Returns null if the [message] isn't an event. [uptimeOf] converts the Unix time by WebRTC's clock
  * at which a picture was taken.
@@ -23,8 +27,8 @@ fun readSkydiveEvent(message: String, uptimeOf: (Long) -> Long): SkydiveEvent? {
         null
     }
     return when (event?.text("type")) {
-        "computer.commands" -> SkydiveEvent.Commands(readyOrders(event, uptimeOf))
-        "tool.call" -> toolCall(event)
+        COMMANDS -> SkydiveEvent.Commands(readyOrders(event, uptimeOf))
+        TOOL_CALL -> toolCall(event)
         else -> event?.let { SkydiveEvent.Other }
     }
 }
@@ -46,7 +50,7 @@ private fun readyOrders(event: JsonObject, uptimeOf: (Long) -> Long): List<Order
         .mapNotNull { update ->
             val id = update.text("command_id") ?: return@mapNotNull null
             val command = update["command"] ?: return@mapNotNull null
-            val seenAt = update.number("input_video_capture_ntp_ms")?.toLong()?.takeIf { it > 0 }
+            val seenAt = update.number(PICTURE_TIME)?.toLong()?.takeIf { it > 0 }
             Order(id, seenAt?.let { uptimeOf(it - NTP_AHEAD_OF_UNIX_MS) }, command(command.fields))
         }
 

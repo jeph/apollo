@@ -70,6 +70,7 @@ void main() {
         openApp: () async {},
         screen: const DesktopScreen(MethodChannel('screen')),
         screenSettings: macScreenSettings,
+        controlSettings: macControlSettings,
         launch: (uri) async {
           opened.add(uri);
           return opens;

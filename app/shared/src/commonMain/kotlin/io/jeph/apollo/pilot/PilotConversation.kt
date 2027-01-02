@@ -4,7 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** What Skydive hears after the user or the display changed something. */
-class PilotNotes(val takenOver: String, val wiped: String, val turned: String)
+class PilotNotes(val takenOver: String, val wiped: String, val turned: String? = null)
 
 class PilotParts(val hands: PilotHands, val canvas: PilotCanvas, val tools: PilotTools<*>)
 
@@ -43,6 +43,9 @@ class PilotConversation(
 ) {
     private val runner = PilotRunner(scope, parts.hands, parts.canvas, Reports(), now)
 
+    /** Whether Skydive is doing something, or holds a key or a button down. */
+    val isActing get() = runner.isBusy || parts.hands.isHolding
+
     fun start() = runner.start()
 
     fun stop() = runner.stop()
@@ -56,8 +59,24 @@ class PilotConversation(
         }
     }
 
+    /**
+     * The user has taken over before Skydive could begin with [message]. Call [userTouched] after it.
+     */
+    fun refuse(message: String) {
+        when (val event = readSkydiveEvent(message, uptimeOf = { it })) {
+            is SkydiveEvent.Commands -> obey(event.orders)
+
+            is SkydiveEvent.ToolCall if event.name in PilotTools.NAMES -> {
+                val answer = ToolAnswer(isDone = false, notes.takenOver)
+                listener.send(toolResultEvent(event.callId, answer))
+            }
+
+            else -> listener.passOn(message)
+        }
+    }
+
     fun userTouched() {
-        val isTakenOver = runner.isBusy || parts.hands.isHolding
+        val isTakenOver = isActing
         if (isTakenOver) runner.interrupt()
         val hadInk = runner.contentMoved()
         when {
@@ -67,7 +86,7 @@ class PilotConversation(
     }
 
     fun displayTurned() {
-        if (runner.contentMoved()) listener.send(noteEvent(notes.turned))
+        if (runner.contentMoved()) notes.turned?.let { listener.send(noteEvent(it)) }
     }
 
     private fun obey(orders: List<Order>) {

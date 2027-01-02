@@ -95,27 +95,38 @@ final class Mouse {
     if isDragging {
       do { try limits.checkPointer(at: pointer) } catch { problem = error }
     }
-    if problem != nil { try cancelDrag() }
+    if problem != nil { cancelDrag() }
     try post(button.released, button, clickCount: clickCount, flags: flags)
     held.removeAll { $0.button == button }
     if let problem { throw problem }
   }
 
-  private func cancelDrag() throws(HandsProblem) {
-    guard isDragging else { return }
+  private func cancelDrag() {
+    escapes.forEach(input.post)
     isDragging = false
-    for isDown in [true, false] {
-      let escape = CGEvent(
-        keyboardEventSource: input.source, virtualKey: CGKeyCode(kVK_Escape), keyDown: isDown)
-      try input.post(escape, flags: [])
+  }
+
+  /// What ends a drag without dropping anything.
+  private var escapes: [CGEvent] {
+    guard isDragging else { return [] }
+    return [true, false].compactMap { isDown in
+      input.mark(
+        CGEvent(
+          keyboardEventSource: input.source, virtualKey: CGKeyCode(kVK_Escape), keyDown: isDown),
+        flags: [])
     }
   }
 
+  /// What lets go of every button, and drops nothing.
+  var releases: [CGEvent] {
+    escapes
+      + held.compactMap { button, clickCount in
+        input.mark(event(button.released, button, clickCount: clickCount), flags: [])
+      }
+  }
+
   func releaseAll() {
-    try? cancelDrag()
-    for (button, clickCount) in held {
-      try? release(button, clickCount: clickCount, flags: [])
-    }
+    releases.forEach(input.post)
     held = []
   }
 
@@ -138,6 +149,10 @@ final class Mouse {
   private func post(
     _ type: CGEventType, _ button: Button, clickCount: Int, flags: CGEventFlags
   ) throws(HandsProblem) {
+    try input.post(event(type, button, clickCount: clickCount), flags: flags)
+  }
+
+  private func event(_ type: CGEventType, _ button: Button, clickCount: Int) -> CGEvent? {
     let event = CGEvent(
       mouseEventSource: input.source,
       mouseType: type,
@@ -145,7 +160,7 @@ final class Mouse {
       mouseButton: button.number
     )
     event?.setIntegerValueField(.mouseEventClickState, value: Int64(clickCount))
-    try input.post(event, flags: flags)
+    return event
   }
 }
 

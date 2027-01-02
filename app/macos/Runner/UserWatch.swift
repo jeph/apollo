@@ -7,7 +7,7 @@ import FlutterMacOS
 @MainActor
 final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
   private enum Input: String {
-    case pointer, button, scroll, key
+    case pointer, button, release, scroll, key
 
     init?(_ type: CGEventType) {
       switch type {
@@ -36,6 +36,7 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
   private var travel = PointerTravel()
   private var check: Timer?
   private var problem: String?
+  private var heldButton: CGMouseButton?
   private var protectedKeys: UInt32?
 
   init(messenger: FlutterBinaryMessenger, input: OwnInput, limits: PilotLimits) {
@@ -77,6 +78,7 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
     if let tap { CFMachPortInvalidate(tap) }
     tap = nil
     protectedKeys = nil
+    heldButton = nil
     travel = PointerTravel()
   }
 
@@ -94,6 +96,7 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
       tap = new
     }
     problem = nil
+    checkHeldButton()
     checkProtectedKeys()
   }
 
@@ -129,6 +132,10 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
       let input = Input(type), !isForFloatingWindow(input, at: event.location)
     else { return }
     let time = Double(event.timestamp) / 1e9
+    if input == .button {
+      heldButton = CGMouseButton(
+        rawValue: UInt32(event.getIntegerValueField(.mouseEventButtonNumber)))
+    }
     if input == .pointer, !travel.isFar(at: event.location, time: time) { return }
     tell(input, time: time)
   }
@@ -136,10 +143,19 @@ final class UserWatch: NSObject, @preconcurrency FlutterStreamHandler {
   /// Whoever answers a question of Pilot or uses the sheet doesn't take over.
   private func isForFloatingWindow(_ input: Input, at point: CGPoint) -> Bool {
     switch input {
-    case .pointer: false
+    case .pointer, .release: false
     case .button, .scroll: limits.isFloatingWindow(at: point)
     case .key: limits.hasFloatingFocus
     }
+  }
+
+  // An event of its own could get lost, and Skydive would then wait for ever.
+  private func checkHeldButton() {
+    guard let heldButton,
+      !CGEventSource.buttonState(.combinedSessionState, button: heldButton)
+    else { return }
+    self.heldButton = nil
+    tell(.release, time: ProcessInfo.processInfo.systemUptime)
   }
 
   // Nobody sees the keys while macOS protects them, but it counts them. Apollo presses none then.

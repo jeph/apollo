@@ -12,7 +12,7 @@ import io.jeph.apollo.pilot.Step
 internal class PilotComputer(
     picture: PictureFrame,
     private val hands: ComputerHands,
-    display: () -> ScreenArea,
+    display: ScreenArea,
     now: () -> Long
 ) : PilotHands {
     private val mouse = ComputerMouse(picture, hands, display, now)
@@ -39,7 +39,10 @@ internal class PilotComputer(
 
     override fun rest(ms: Long) = Unit
 
-    override fun contentMoved() = mouse.contentMoved()
+    override fun contentMoved() = mouse.userActed(hasOnlyMoved = false)
+
+    /** The user moved the real pointer, and nothing else. */
+    fun pointerMoved() = mouse.userActed(hasOnlyMoved = true)
 
     override fun letGo() {
         mouse.forgetDrag()

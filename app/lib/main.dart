@@ -98,6 +98,8 @@ import 'package:apollo/pairing/domain/pairing_service.dart';
 import 'package:apollo/pairing/presentation/pairing_controller.dart';
 import 'package:apollo/pilot/data/rpc_pilot_starter.dart';
 import 'package:apollo/pilot/data/skydive_call.dart';
+import 'package:apollo/pilot/presentation/ink_view.dart';
+import 'package:apollo/pilot/presentation/pilot_windows.dart';
 import 'package:apollo/rpc/data/isolate_gateway_connector.dart';
 import 'package:apollo/rpc/data/json_rpc_client_adapter.dart';
 import 'package:apollo/rpc/data/noise_gateway_connector.dart';
@@ -535,6 +537,19 @@ Future<void> main() async {
         onChosen: callSide.choose,
         onAnswered: callSide.answer,
         onMoved: callSide.showAt,
+      );
+      windowContent[AppWindow.ink] = (_) => KeylessWindow(
+        appearance: appearanceController,
+        child: InkView(pilot: desktop.pilot.pilot),
+      );
+      windowContent[AppWindow.pilotBanner] = (_) => PilotBannerWindow(
+        screen: desktop.pilotScreen,
+        appearance: appearanceController,
+      );
+      windowContent[AppWindow.pilotQuestion] = (_) => PilotQuestionWindow(
+        screen: desktop.pilotScreen,
+        appearance: appearanceController,
+        pause: touchPause,
       );
       agent.addListener(pip.describe);
       windowContent[AppWindow.pip] = (_) => KeylessWindow(

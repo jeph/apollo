@@ -164,6 +164,12 @@ LiveNotice? liveNotice(
     detail: null,
     remedy: LiveRemedy.retry,
   ),
+  DisplayChanged() => (
+    icon: Icons.desktop_windows_outlined,
+    title: '${kind.label} ended because your display changed',
+    detail: null,
+    remedy: LiveRemedy.retry,
+  ),
   MicrophoneRefused(:final reason) => switch (reason) {
     LiveMicrophoneRefusal.permission => (
       icon: Icons.mic_off_outlined,

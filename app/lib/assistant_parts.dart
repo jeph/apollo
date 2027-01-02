@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:apollo/android_control/data/method_channel_android_control.dart';
 import 'package:apollo/android_control/data/shared_preferences_android_control_preferences.dart';
 import 'package:apollo/android_control/domain/android_control_ports.dart';
@@ -33,7 +35,14 @@ import 'package:apollo/live/domain/call_kind.dart';
 import 'package:apollo/live/domain/live_microphone.dart';
 import 'package:apollo/pilot/data/android_pilot_device.dart';
 import 'package:apollo/pilot/data/desktop_pilot_device.dart';
+import 'package:apollo/pilot/data/desktop_pilot_screen.dart';
+import 'package:apollo/pilot/data/ink_window.dart';
+import 'package:apollo/pilot/data/mac_computer_apps.dart';
+import 'package:apollo/pilot/data/mac_computer_hands.dart';
+import 'package:apollo/pilot/data/mac_pilot_limits.dart';
+import 'package:apollo/pilot/data/mac_screen_reader.dart';
 import 'package:apollo/pilot/data/mac_screen_share.dart';
+import 'package:apollo/pilot/data/mac_user_activity.dart';
 import 'package:apollo/pilot/data/web_rtc_pilot_line.dart';
 import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
@@ -65,6 +74,8 @@ typedef DesktopEntrances = ({
   DesktopSheet sheet,
   DesktopPip pip,
   DesktopCallSide callSide,
+  DesktopPilotDevice pilot,
+  DesktopPilotScreen pilotScreen,
   StatusIcon statusIcon,
   AssistantShortcut shortcut,
   LoginItem loginItem,
@@ -167,6 +178,40 @@ AssistantParts _macParts(
     tell: sheet.tell,
   );
   pip.onCallTap = callSide.toggleButtons;
+  final screen = DesktopPilotScreen(
+    windows: windows,
+    displays: displays,
+    computer: computer,
+    castMagic: pip.castMagic,
+  );
+  final clock = Stopwatch()..start();
+  final pilot = DesktopPilotDevice(
+    displays: displays,
+    computer: computer,
+    share: MacScreenShare(
+      const MethodChannel('apollo/screen-share'),
+      prepareWebRtc: prepareWebRtc,
+    ),
+    parts: (
+      hands: const MacComputerHands(MethodChannel('apollo/computer-hands')),
+      apps: const MacComputerApps(MethodChannel('apollo/computer-apps')),
+      reader: const MacScreenReader(MethodChannel('apollo/screen-reader')),
+      screen: screen,
+      ink: InkWindow(windows),
+    ),
+    activity: MacUserActivity(const EventChannel('apollo/user-activity')),
+    limits: const MacPilotLimits(EventChannel('apollo/pilot-freedom')),
+    hideSheet: sheet.hideFromPictures,
+    openLine: (screen, picture) => WebRtcPilotLine.open(
+      screen: screen,
+      picture: picture,
+      muteMicrophone: _muteOnMac,
+      microphoneLoudness: const EventChannel(_microphoneLoudness),
+    ),
+    newId: newId,
+    now: () => clock.elapsed,
+    startTimer: Timer.new,
+  );
   return (
     platform: DesktopAssistant(
       () => macSystem(describeKeys(shortcut.keys)),
@@ -178,6 +223,7 @@ AssistantParts _macParts(
       microphoneSettings: macMicrophoneSettings,
       screen: const DesktopScreen(MethodChannel('apollo/screenshots')),
       screenSettings: macScreenSettings,
+      controlSettings: macControlSettings,
       launch: launchUrl,
       openApp: openWindow,
     ),
@@ -189,25 +235,14 @@ AssistantParts _macParts(
       pausePlayback: pausePlayback,
     ),
     openVoiceLine: () => _openVoiceLine(muteMicrophone: _muteOnMac),
-    pilotDevice: DesktopPilotDevice(
-      displays: displays,
-      share: MacScreenShare(
-        const MethodChannel('apollo/screen-share'),
-        prepareWebRtc: prepareWebRtc,
-      ),
-      openLine: (screen, picture) => WebRtcPilotLine.open(
-        screen: screen,
-        picture: picture,
-        muteMicrophone: _muteOnMac,
-        microphoneLoudness: const EventChannel(_microphoneLoudness),
-      ),
-      newId: newId,
-    ),
-    callKinds: const [CallKind.live],
+    pilotDevice: pilot,
+    callKinds: CallKind.values,
     desktop: (
       sheet: sheet,
       pip: pip,
       callSide: callSide,
+      pilot: pilot,
+      pilotScreen: screen,
       statusIcon: MethodChannelStatusIcon(
         const MethodChannel('apollo/status-icon'),
         appName: appName,

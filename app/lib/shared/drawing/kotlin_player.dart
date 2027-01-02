@@ -17,6 +17,7 @@ final class KotlinPlayer({
   late final _player = DrawingPlayer(shaders: _shader);
   final _picture = ValueNotifier<Picture?>(null);
   List<String> _shaderNames = const [];
+  bool _isDisposed = false;
 
   /// The last frame, so that another window can go on with it at once.
   ValueListenable<Picture?> get picture => _picture;
@@ -24,8 +25,10 @@ final class KotlinPlayer({
   /// Lays out new text, without which Kotlin can't draw it.
   void measure() => _drawing.measure(_player.measure);
 
-  /// Takes the frame that Kotlin has drawn.
+  /// Takes the frame that Kotlin has drawn. Does nothing after [dispose], as a
+  /// window can want one more frame while it closes.
   void play() {
+    if (_isDisposed) return;
     final recorder = PictureRecorder();
     _player.play(_drawing.takeFrame(), Canvas(recorder));
     final last = _picture.value;
@@ -46,7 +49,8 @@ final class KotlinPlayer({
   }
 
   void dispose() {
-    _picture.value?.dispose();
+    _isDisposed = true;
+    clear();
     _picture.dispose();
     _player.dispose();
   }

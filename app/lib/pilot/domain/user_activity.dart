@@ -1,4 +1,5 @@
-enum UserInput { pointer, button, scroll, key }
+/// A button is down from [button] to [release]. Kotlin has the same ones.
+enum UserInput { pointer, button, release, scroll, key }
 
 /// The time counts from the start of the computer, by the clock that also dates
 /// the pictures of the screen.

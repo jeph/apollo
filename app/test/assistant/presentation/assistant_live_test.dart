@@ -389,6 +389,17 @@ void main() {
       );
     });
 
+    test('should say why it ended when the display changed', () async {
+      await tapPilot();
+
+      await hear(const CallEnded(DisplayChanged()));
+
+      expect(
+        assistant.liveNotice?.text,
+        'Pilot ended because your display changed',
+      );
+    });
+
     test('should say its own name when it could not start', () async {
       await tapPilot();
 

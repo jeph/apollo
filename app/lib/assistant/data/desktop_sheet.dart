@@ -133,6 +133,15 @@ final class DesktopSheet({
     }
   }
 
+  /// Until it opens again, pictures and videos of the screen leave it out.
+  Future<void> hideFromPictures() async {
+    try {
+      await (await _window)?.setHiddenFromPictures(hidden: true);
+    } on FloatingWindowFailure {
+      // The window closed meanwhile.
+    }
+  }
+
   /// Like [keepDuring], for a dialog to choose files. Every start needs its
   /// end.
   Future<void> setHasDialog({required bool hasDialog}) async {

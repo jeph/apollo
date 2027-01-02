@@ -30,8 +30,10 @@
 		DA0500000000000000040002 /* FloatingWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000040003 /* FloatingWindows.swift */; };
 		DA1030000000000000000002 /* ComputerHands.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1030000000000000000003 /* ComputerHands.swift */; };
 		DA1130000000000000020002 /* FreedomReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1130000000000000020003 /* FreedomReporter.swift */; };
+		DA1140000000000000010002 /* CrashRelease.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1140000000000000010003 /* CrashRelease.swift */; };
 		DA1130000000000000010002 /* PilotLimits.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1130000000000000010003 /* PilotLimits.swift */; };
 		DA1030000000000000010002 /* HandsProblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1030000000000000010003 /* HandsProblem.swift */; };
+		DA1140000000000000010004 /* CrashRelease.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1140000000000000010003 /* CrashRelease.swift */; };
 		DA1130000000000000010004 /* PilotLimits.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1130000000000000010003 /* PilotLimits.swift */; };
 		DA1030000000000000010004 /* HandsProblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1030000000000000010003 /* HandsProblem.swift */; };
 		DA1030000000000000020002 /* Mouse.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1030000000000000020003 /* Mouse.swift */; };
@@ -156,6 +158,7 @@
 		DA0700000000000000010003 /* ReceivedFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceivedFiles.swift; sourceTree = "<group>"; };
 		DA1030000000000000000003 /* ComputerHands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComputerHands.swift; sourceTree = "<group>"; };
 		DA1130000000000000020003 /* FreedomReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FreedomReporter.swift; sourceTree = "<group>"; };
+		DA1140000000000000010003 /* CrashRelease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashRelease.swift; sourceTree = "<group>"; };
 		DA1130000000000000010003 /* PilotLimits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PilotLimits.swift; sourceTree = "<group>"; };
 		DA1030000000000000010003 /* HandsProblem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandsProblem.swift; sourceTree = "<group>"; };
 		DA1030000000000000020003 /* Mouse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mouse.swift; sourceTree = "<group>"; };
@@ -324,6 +327,7 @@
 				DA0700000000000000010003 /* ReceivedFiles.swift */,
 				DA1030000000000000000003 /* ComputerHands.swift */,
 				DA1130000000000000020003 /* FreedomReporter.swift */,
+				DA1140000000000000010003 /* CrashRelease.swift */,
 				DA1130000000000000010003 /* PilotLimits.swift */,
 				DA1030000000000000010003 /* HandsProblem.swift */,
 				DA1030000000000000020003 /* Mouse.swift */,
@@ -508,6 +512,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A44000000000000000000004 /* PasteShortcut.swift in Sources */,
+				DA1140000000000000010004 /* CrashRelease.swift in Sources */,
 				DA1130000000000000010004 /* PilotLimits.swift in Sources */,
 				DA1030000000000000010004 /* HandsProblem.swift in Sources */,
 				DA1030000000000000020004 /* Mouse.swift in Sources */,
@@ -573,6 +578,7 @@
 				DA0700000000000000010002 /* ReceivedFiles.swift in Sources */,
 				DA1030000000000000000002 /* ComputerHands.swift in Sources */,
 				DA1130000000000000020002 /* FreedomReporter.swift in Sources */,
+				DA1140000000000000010002 /* CrashRelease.swift in Sources */,
 				DA1130000000000000010002 /* PilotLimits.swift in Sources */,
 				DA1030000000000000010002 /* HandsProblem.swift in Sources */,
 				DA1030000000000000020002 /* Mouse.swift in Sources */,
