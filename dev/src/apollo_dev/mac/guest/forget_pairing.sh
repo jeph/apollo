@@ -9,4 +9,4 @@ if [[ ! -d $app ]]; then
 fi
 pkill -x "${1%.app}" || true
 id=$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")
-while security delete-generic-password -s "$id" >/dev/null 2>&1; do :; done
+while security delete-generic-password -s "$id" > /dev/null 2>&1; do :; done
