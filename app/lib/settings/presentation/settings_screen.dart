@@ -12,6 +12,7 @@ import 'package:apollo/appearance/presentation/appearance_mode_selector.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/config/presentation/copy_logs_button.dart';
+import 'package:apollo/notifications/presentation/notification_switch.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
@@ -61,6 +62,7 @@ class const SettingsScreen({
   required final VoidCallback onCheckConnection,
   required final VoidCallback onPairDifferentGateway,
   required final VoidCallback onUnpair,
+  final NotificationSetting? notifications,
   final BubbleController? bubbles,
   final AssistantSettingsPorts? assistant,
   super.key,
@@ -97,6 +99,8 @@ class const SettingsScreen({
         ),
         _AppearanceSection(controller: appearanceController),
         const AgentNameEntry(),
+        if (notifications case final setting?)
+          NotificationSwitch(setting: setting, gateway: gateway),
         if (bubbles case final controller?)
           _BubbleSection(controller: controller),
         if (assistant case final ports?) _AssistantEntry(ports: ports),

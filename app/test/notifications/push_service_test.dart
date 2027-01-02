@@ -249,7 +249,7 @@ void main() {
           appearanceController: appearance,
           pairingController: pairing,
           chatController: stack.controller,
-          push: ready?.future ?? Future.syncValue(push),
+          notifications: ready?.future ?? Future.syncValue(push),
           scannerViewBuilder: (_, _) => const Placeholder(),
         ),
       );

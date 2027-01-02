@@ -11,7 +11,8 @@ import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/chat/presentation/chat_shell.dart';
 import 'package:apollo/config/domain/app_config.dart';
 import 'package:apollo/desktop/presentation/window_state.dart';
-import 'package:apollo/notifications/domain/push_service.dart';
+import 'package:apollo/notifications/domain/local_notifications.dart';
+import 'package:apollo/notifications/domain/notification_service.dart';
 import 'package:apollo/notifications/presentation/notification_permission_screen.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
@@ -36,7 +37,7 @@ class const ApolloApp({
   required final PairingController pairingController,
   required final ChatController chatController,
   final SharedContentReceiver? sharedContentReceiver,
-  final Future<PushService?>? push,
+  final Future<NotificationService?>? notifications,
   final BubbleController? bubbles,
   final AssistantSettingsPorts? assistant,
   final AssistantController? assistantController,
@@ -57,7 +58,7 @@ class _ApolloAppState()
   bool _hasOutdatedPages = false;
   Future<List<void>>? _replacement;
   bool _erasing = false;
-  PushService? _push;
+  NotificationService? _notifications;
   bool _hidden = false;
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -73,39 +74,43 @@ class _ApolloAppState()
     widget.bubbles?.addListener(_onBubbleVisibility);
     _handlePairingStateChanged();
     if (lifecycle == AppLifecycleState.resumed) _requestLocalNetwork();
-    unawaited(_loadPush());
+    unawaited(_loadNotifications());
   }
 
   void _requestLocalNetwork() =>
       unawaited(widget.pairingController.requestLocalNetwork());
 
-  Future<void> _loadPush() async {
-    final push = await widget.push;
-    if (push == null) return;
+  Future<void> _loadNotifications() async {
+    final service = await widget.notifications;
+    if (service == null) return;
     if (!mounted) {
-      push.dispose();
+      service.dispose();
       return;
     }
-    _push = push
-      ..setForeground(active: windowState == AppLifecycleState.resumed);
-    _attachPush();
+    service.setForeground(active: windowState == AppLifecycleState.resumed);
+    if (service is LocalNotifications) {
+      setState(() => _notifications = service);
+    } else {
+      _notifications = service;
+    }
+    _attachNotifications();
   }
 
-  void _attachPush() {
+  void _attachNotifications() {
     if (_erasing) return;
     if (widget.pairingController.state case PairingReady(:final gateway)) {
-      _push?.attach(gateway, _openNotification);
+      _notifications?.attach(gateway, _openNotification);
     }
   }
 
-  Future<void> _forgetPush(PairedGateway gateway) async {
-    final push = await widget.push;
-    await push?.forget(gateway);
+  Future<void> _forgetNotifications(PairedGateway gateway) async {
+    final service = await widget.notifications;
+    await service?.forget(gateway);
   }
 
   @override
   void didChangeWindowState(AppLifecycleState state) {
-    _push?.setForeground(active: state == AppLifecycleState.resumed);
+    _notifications?.setForeground(active: state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) _requestLocalNetwork();
     final hidden =
         state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
@@ -117,7 +122,7 @@ class _ApolloAppState()
   @override
   void dispose() {
     widget.bubbles?.removeListener(_onBubbleVisibility);
-    _push?.dispose();
+    _notifications?.dispose();
     widget.sharedContentReceiver?.dispose();
     widget.pairingController.removeListener(_handlePairingStateChanged);
     widget.chatController.removeListener(_checkPairing);
@@ -152,7 +157,7 @@ class _ApolloAppState()
   void _handlePairingStateChanged() {
     final state = widget.pairingController.state;
     if (state is PairingReady) {
-      _attachPush();
+      _attachNotifications();
       return;
     }
     if (state is PairingRevoked) {
@@ -167,8 +172,8 @@ class _ApolloAppState()
       unawaited(widget.assistant?.bubble.forgetChats());
     }
     _askingPermission = false;
-    _push?.detach();
-    if (state is PairingRevoked) unawaited(_forgetPush(state.gateway));
+    _notifications?.detach();
+    if (state is PairingRevoked) unawaited(_forgetNotifications(state.gateway));
     _closePages();
   }
 
@@ -208,7 +213,7 @@ class _ApolloAppState()
     final paired = await widget.pairingController.submitPairingCode(code);
     if (paired == null || previous == null || !mounted) return;
     _replacement = Future.wait<void>([
-      _forgetPush(previous),
+      _forgetNotifications(previous),
       if (widget.sharedContentReceiver case final receiver?) receiver.clear(),
       if (previous.mailboxId != paired.mailboxId)
         widget.chatController.clearLocalData(),
@@ -224,9 +229,9 @@ class _ApolloAppState()
 
   Future<void> _continue() async {
     await _replacement;
-    final push = await widget.push;
+    final service = await widget.notifications;
     if (!mounted) return;
-    if (push == null) {
+    if (service == null) {
       widget.pairingController.continueAfterPairing();
       return;
     }
@@ -234,7 +239,7 @@ class _ApolloAppState()
   }
 
   Future<void> _allow(PairedGateway gateway) async {
-    final allowed = await _push!.allow(gateway);
+    final allowed = await _notifications!.allow(gateway);
     if (!mounted || gateway != widget.pairingController.currentGateway) return;
     widget.pairingController.continueAfterPairing();
     if (!allowed) {
@@ -257,7 +262,7 @@ class _ApolloAppState()
     try {
       final gateway = widget.pairingController.currentGateway;
       await Future.wait<void>([
-        if (gateway != null) _forgetPush(gateway),
+        if (gateway != null) _forgetNotifications(gateway),
         if (widget.bubbles case final bubbles?) bubbles.disable(),
         if (widget.sharedContentReceiver case final receiver?) receiver.clear(),
       ]);
@@ -407,6 +412,13 @@ class _ApolloAppState()
         ),
 
       PairingReady(:final gateway) => ChatShell(
+        notifications: switch (_notifications) {
+          final LocalNotifications service => (
+            service: service,
+            onAllowed: _attachNotifications,
+          ),
+          _ => null,
+        },
         bubbles: widget.bubbles,
         assistant: widget.assistant,
         assistantController: widget.assistantController,

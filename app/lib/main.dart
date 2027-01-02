@@ -82,8 +82,10 @@ import 'package:apollo/notifications/data/android_notifications.dart';
 import 'package:apollo/notifications/data/android_push_handler.dart';
 import 'package:apollo/notifications/data/approval_response.dart';
 import 'package:apollo/notifications/data/firebase_push_messaging.dart';
+import 'package:apollo/notifications/data/mac_notifications.dart';
 import 'package:apollo/notifications/data/push_consent.dart';
 import 'package:apollo/notifications/data/rpc_push_revocation.dart';
+import 'package:apollo/notifications/domain/local_notifications.dart';
 import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_installation.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
@@ -237,6 +239,31 @@ Future<PushService?> _startPush({
     );
     await push.restore(gateway);
     return push;
+  } on MessagingUnavailable {
+    return null;
+  }
+}
+
+Future<LocalNotifications?> _startLocalNotifications({
+  required PairedGateway? gateway,
+  required ChatService chat,
+  required SharedPreferencesAsync preferences,
+  required Sha256Digest sha256,
+  required bool Function() sheetFocused,
+  required Future<void> Function() openWindow,
+}) async {
+  final center = MacNotifications(preferences);
+  final service = LocalNotifications(
+    center: center,
+    chat: chat,
+    sha256: sha256,
+    sheetFocused: sheetFocused,
+    openWindow: openWindow,
+  );
+  try {
+    await center.initialize();
+    await service.restore(gateway);
+    return service;
   } on MessagingUnavailable {
     return null;
   }
@@ -669,16 +696,27 @@ Future<void> main() async {
     pairingController: pairingController,
     chatController: chatController,
     sharedContentReceiver: sharedContentReceiver,
-    push: isDesktop
-        ? null
-        : _startPush(
-            gateway: pairingController.currentGateway,
-            client: gatewayClient,
-            chat: chatService,
-            connections: gatewayConnectionService,
-            preferences: preferences,
-            sha256: sha256,
-          ),
+    notifications: switch (defaultTargetPlatform) {
+      TargetPlatform.macOS when parts?.desktop != null =>
+        _startLocalNotifications(
+          gateway: pairingController.currentGateway,
+          chat: chatService,
+          preferences: preferences,
+          sha256: sha256,
+          sheetFocused: () =>
+              windows!.states[AppWindow.sheet]!.value?.hasFocus ?? false,
+          openWindow: openWindow,
+        ),
+      _ when isDesktop => null,
+      _ => _startPush(
+        gateway: pairingController.currentGateway,
+        client: gatewayClient,
+        chat: chatService,
+        connections: gatewayConnectionService,
+        preferences: preferences,
+        sha256: sha256,
+      ),
+    },
     bubbles: bubbles,
     assistant: assistant,
     assistantController: assistantController,

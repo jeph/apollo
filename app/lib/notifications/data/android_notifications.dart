@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_validation.dart';
+import 'package:apollo/notifications/data/push_destination.dart';
 import 'package:apollo/notifications/domain/approval_action.dart';
-import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
 import 'package:apollo/notifications/domain/system_notice.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -27,7 +26,7 @@ final class AndroidNotifications(
         android: AndroidInitializationSettings('ic_apollo_notification'),
       ),
       onDidReceiveNotificationResponse: (response) {
-        final destination = _destination(response.payload);
+        final destination = localDestination(response.payload);
         if (destination != null) _opened.add(destination);
       },
       onDidReceiveBackgroundNotificationResponse: _onAction,
@@ -39,7 +38,7 @@ final class AndroidNotifications(
     _launchConsumed = true;
     final launch = await _plugin.getNotificationAppLaunchDetails();
     if (launch == null || !launch.didNotificationLaunchApp) return null;
-    return _destination(launch.notificationResponse?.payload);
+    return localDestination(launch.notificationResponse?.payload);
   }
 
   Future<bool> show(SystemNotice notice, String pairing) async {
@@ -154,18 +153,9 @@ final class AndroidNotifications(
   }
 }
 
-PushTap? _destination(String? payload) {
-  if (payload?.split(':') case [final pairing, final id, ...]
-      when validPushNonce(pairing) &&
-          (id == inboxConversationId || isValidConversationId(id))) {
-    return (pairing: pairing, destination: id);
-  }
-  return null;
-}
-
 ApprovalAction? approvalAction(NotificationResponse response) {
   final decision = ApprovalDecision.values.asNameMap()[response.actionId];
-  final tap = _destination(response.payload);
+  final tap = localDestination(response.payload);
   if (decision == null || tap == null) return null;
   final promptId = response.payload!.split(':').skip(2).join(':');
   if (!isValidPromptId(promptId)) return null;

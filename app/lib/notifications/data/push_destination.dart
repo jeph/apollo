@@ -39,6 +39,15 @@ PushRead? pushRead(Map<String, Object?> data) {
   return (pairing: pairing, conversationId: id, throughId: through);
 }
 
+PushTap? localDestination(String? payload) {
+  if (payload?.split(':') case [final pairing, final id, ...]
+      when validPushNonce(pairing) &&
+          (id == inboxConversationId || isValidConversationId(id))) {
+    return (pairing: pairing, destination: id);
+  }
+  return null;
+}
+
 PushTap? pushTap(Map<String, Object?> data) {
   final pairing = data['pairing'];
   if (pairing is! String || !validPushNonce(pairing)) return null;

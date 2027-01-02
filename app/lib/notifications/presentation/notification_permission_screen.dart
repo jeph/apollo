@@ -2,7 +2,9 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_radii.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/pairing/presentation/desktop_pairing_screen.dart';
 import 'package:apollo/pairing/presentation/pairing_widgets.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
 final class const NotificationPermissionScreen({
@@ -35,6 +37,50 @@ final class _NotificationPermissionScreenState()
 
   @override
   Widget build(BuildContext context) {
+    final choices = Column(
+      children: [
+        Semantics(
+          button: true,
+          enabled: !_requesting,
+          liveRegion: _requesting,
+          child: ApolloButton(
+            label: 'Allow notifications',
+            onPressed: _requesting ? null : _allow,
+            icon: _requesting
+                ? SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                      color: context.apolloColors.accentInk,
+                      strokeWidth: 2,
+                      semanticsLabel: 'Requesting permission',
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Semantics(
+          button: true,
+          enabled: !_requesting,
+          child: ApolloButton(
+            label: 'Not now',
+            variant: ApolloButtonVariant.quiet,
+            onPressed: _requesting ? null : _skip,
+          ),
+        ),
+      ],
+    );
+    if (isDesktop) {
+      return DesktopPairingLayout(
+        child: Column(
+          children: [
+            const _PermissionExplanation(),
+            const SizedBox(height: 28),
+            choices,
+          ],
+        ),
+      );
+    }
     final height = MediaQuery.sizeOf(context).height;
     final top = (height - 752).clamp(24.0, 92.0);
     return Scaffold(
@@ -42,39 +88,7 @@ final class _NotificationPermissionScreenState()
         child: PairingScreenBody(
           padding: EdgeInsets.fromLTRB(20, top, 20, 28),
           top: const _PermissionExplanation(),
-          bottom: Column(
-            children: [
-              Semantics(
-                button: true,
-                enabled: !_requesting,
-                liveRegion: _requesting,
-                child: ApolloButton(
-                  label: 'Allow notifications',
-                  onPressed: _requesting ? null : _allow,
-                  icon: _requesting
-                      ? SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(
-                            color: context.apolloColors.accentInk,
-                            strokeWidth: 2,
-                            semanticsLabel: 'Requesting permission',
-                          ),
-                        )
-                      : null,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Semantics(
-                button: true,
-                enabled: !_requesting,
-                child: ApolloButton(
-                  label: 'Not now',
-                  variant: ApolloButtonVariant.quiet,
-                  onPressed: _requesting ? null : _skip,
-                ),
-              ),
-            ],
-          ),
+          bottom: choices,
         ),
       ),
     );
@@ -105,11 +119,17 @@ final class const _PermissionExplanation() extends StatelessWidget {
             style: ApolloTypography.subtitle(colors),
           ),
           const SizedBox(height: 24),
-          const _Benefit('Arrives even when Apollo is closed.'),
-          const SizedBox(height: 14),
-          const _Benefit(
-            'Previews are encrypted. Only this device can read them.',
-          ),
+          if (isDesktop) ...[
+            const _Benefit("Arrives even with Apollo's window closed."),
+            const SizedBox(height: 14),
+            const _Benefit('Apollo must be running and connected to Hermes.'),
+          ] else ...[
+            const _Benefit('Arrives even when Apollo is closed.'),
+            const SizedBox(height: 14),
+            const _Benefit(
+              'Previews are encrypted. Only this device can read them.',
+            ),
+          ],
         ],
       ),
     );

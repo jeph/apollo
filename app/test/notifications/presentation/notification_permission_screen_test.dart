@@ -47,34 +47,39 @@ void main() {
       expect(choices, ['allow', 'skip']);
     });
 
-    testWidgets('should let users skip without a prompt at large text sizes', (
-      tester,
-    ) async {
-      useWindowSize(const Size(320, 480));
-      final choices = <String>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ApolloTheme.light(),
-          home: MediaQuery(
-            data: const MediaQueryData(
-              size: Size(320, 480),
-              textScaler: TextScaler.linear(2),
-            ),
-            child: NotificationPermissionScreen(
-              onAllow: () async => choices.add('allow'),
-              onSkip: () => choices.add('skip'),
+    testWidgets(
+      'should let users skip without a prompt at large text sizes',
+      (tester) async {
+        useWindowSize(const Size(320, 480));
+        final choices = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ApolloTheme.light(),
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 480),
+                textScaler: TextScaler.linear(2),
+              ),
+              child: NotificationPermissionScreen(
+                onAllow: () async => choices.add('allow'),
+                onSkip: () => choices.add('skip'),
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      final skip = find.text('Not now');
-      await tester.ensureVisible(skip);
-      await tester.pumpAndSettle();
-      expect(find.text('Allow notifications').hitTestable(), findsOneWidget);
-      await tester.tap(skip);
+        final skip = find.text('Not now');
+        await tester.ensureVisible(skip);
+        await tester.pumpAndSettle();
+        expect(find.text('Allow notifications').hitTestable(), findsOneWidget);
+        await tester.tap(skip);
 
-      expect(choices, ['skip']);
-    });
+        expect(choices, ['skip']);
+      },
+      variant: const TargetPlatformVariant(<TargetPlatform>{
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+      }),
+    );
   });
 }

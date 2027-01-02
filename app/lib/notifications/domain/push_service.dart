@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:apollo/chat/domain/chat_constants.dart';
 import 'package:apollo/chat/domain/chat_exceptions.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_service.dart';
+import 'package:apollo/notifications/domain/notification_service.dart';
 import 'package:apollo/notifications/domain/push_binding.dart';
 import 'package:apollo/notifications/domain/push_installation.dart';
 import 'package:apollo/notifications/domain/push_messaging.dart';
@@ -16,7 +16,7 @@ final class PushService({
   required final Future<void> Function(PairedGateway) _unregister,
   required final String Function() _newRequestId,
   required final DateTime Function() _now,
-}) {
+}) implements NotificationService {
   static const _challengeLifetime = Duration(seconds: 60);
   static const _cooldown = Duration(minutes: 20);
   static const _registrationRetry = Duration(seconds: 10);
@@ -59,6 +59,7 @@ final class PushService({
     if (_installation.cleanupPending) await _retire(forget: _approved == null);
   }
 
+  @override
   Future<bool> allow(PairedGateway gateway) async {
     final revision = ++_consentRevision;
     _requesting = gateway;
@@ -77,6 +78,7 @@ final class PushService({
     }
   }
 
+  @override
   void attach(PairedGateway gateway, void Function(String) navigate) {
     if (_attached == gateway) return;
     if (_attached != null) detach();
@@ -125,15 +127,7 @@ final class PushService({
 
   Future<void> _dismissCachedReads(PairedGateway gateway) async {
     if (_installation.enabledPairing == null) return;
-    final (conversations, inboxRead) = await (
-      _chat.watchConversations().first,
-      _chat.inboxReadThrough(),
-    ).wait;
-    await _dismissRead(gateway, {
-      inboxConversationId: ?inboxRead,
-      for (final conversation in conversations)
-        conversation.id: ?conversation.lastReadMessageId,
-    });
+    await _dismissRead(gateway, await cachedNotificationReads(_chat));
   }
 
   Future<void> _dismissRead(
@@ -194,6 +188,7 @@ final class PushService({
     }
   }
 
+  @override
   void setForeground({required bool active}) {
     if (active == _foreground) return;
     _foreground = active;
@@ -378,6 +373,7 @@ final class PushService({
     _fid = null;
   }
 
+  @override
   void detach() {
     _invalidate();
     _consentRevision++;
@@ -390,6 +386,7 @@ final class PushService({
     _subscriptions.clear();
   }
 
+  @override
   void dispose() {
     detach();
     _disposed = true;
@@ -407,6 +404,7 @@ final class PushService({
     }
   }
 
+  @override
   Future<void> forget(PairedGateway gateway) async {
     if (_requesting == gateway && _approved == null) {
       detach();

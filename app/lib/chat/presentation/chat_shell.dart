@@ -23,6 +23,7 @@ import 'package:apollo/chat/presentation/conversations_screen.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
 import 'package:apollo/desktop/presentation/window_state.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
+import 'package:apollo/notifications/presentation/notification_switch.dart';
 import 'package:apollo/overlay/presentation/bubble_controller.dart';
 import 'package:apollo/overlay/presentation/bubble_layer.dart';
 import 'package:apollo/pairing/domain/paired_gateway.dart';
@@ -42,6 +43,7 @@ class const ChatShell({
   required final VoidCallback onPairDifferentGateway,
   required final VoidCallback onUnpair,
   final SharedContentReceiver? sharedContentReceiver,
+  final NotificationSetting? notifications,
   final BubbleController? bubbles,
   final AssistantSettingsPorts? assistant,
   final AssistantController? assistantController,
@@ -534,6 +536,7 @@ class _ChatShellState()
       listenable: widget.chatController,
       select: () => widget.chatController.connectionSnapshot,
       builder: (context) => SettingsScreen(
+        notifications: widget.notifications,
         bubbles: widget.bubbles,
         assistant: widget.assistant,
         appearanceController: widget.appearanceController,
