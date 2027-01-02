@@ -31,7 +31,7 @@ import io.jeph.apollo.overlay.DockedBubble
 import io.jeph.apollo.overlay.afterFrame
 import io.jeph.apollo.overlay.overlayContext
 import io.jeph.apollo.overlay.safeArea
-import java.time.LocalDate
+import kotlin.random.Random
 
 private const val START_POSITION = 0.7f
 
@@ -57,7 +57,7 @@ internal fun AssistantBubble.opensToType(resume: Boolean, startsOver: Boolean) =
     (startsOver || showedNewChat) &&
         if (resume) look?.live == null && chat == null else !opensInLive
 
-private fun SharedPreferences.recall(day: LocalDate) = BubbleMemory(all, day)
+private fun SharedPreferences.recall(day: Day) = BubbleMemory(all, day)
 
 private fun AssistantOrb.reach(hat: PipHat?) = if (needsRoom) HAT_CHANGE_REACH else hat.reach
 
@@ -94,8 +94,8 @@ internal class AssistantBubble(
         app.getSharedPreferences(BubbleMemory.FILE, Context.MODE_PRIVATE)
     private var view: DockedBubble? = null
     val hats = HatChanger(
-        recall = preferences::recall,
-        rotation = { memory.hatRotation },
+        recall = { preferences.recall(it).hats },
+        rotation = { memory.hats.rotation },
         prepare = { app.resources.drawPipUnseen(it) },
         wear = { hat, now ->
             preferences.edit {
@@ -103,7 +103,10 @@ internal class AssistantBubble(
                 putLong(BubbleMemory.HAT_CHANGED, now)
             }
         },
-        onNewDay = { onSharedPreferenceChanged(preferences, null) }
+        onNewDay = { onSharedPreferenceChanged(preferences, null) },
+        random = Random.Default,
+        clock = System::currentTimeMillis,
+        today = Calendar()::today
     )
     private var memory: BubbleMemory = preferences.recall(hats.day)
     private val side by lazy { BubbleSide(context, onApproval, ::act, ::showSide) }
@@ -168,7 +171,7 @@ internal class AssistantBubble(
         }
     val paired get() = memory.paired
     val opensInLive get() = memory.opensInLive
-    val hat get() = memory.hat
+    val hat get() = memory.hats.hat
     val bedtime get() = memory.bedtime
     val showedNewChat get() = memory.showedNewChat
     private val working get() = look?.mood == OrbMood.WORKING
@@ -199,7 +202,7 @@ internal class AssistantBubble(
 
     override fun onSharedPreferenceChanged(stored: SharedPreferences, key: String?) {
         memory = stored.recall(hats.day)
-        app.assistant.orb.hat = memory.hat
+        app.assistant.orb.hat = memory.hats.hat
         app.assistant.orb.bedtime = memory.bedtime
         refresh()
     }
@@ -262,9 +265,9 @@ internal class AssistantBubble(
             override val reach
                 get() = maxOf(
                     if (look?.live == null) super.reach else LIVE_REACH,
-                    orb.reach(memory.hat)
+                    orb.reach(memory.hats.hat)
                 )
-            override val headroom get() = orb.headroom(memory.hat)
+            override val headroom get() = orb.headroom(memory.hats.hat)
 
             override fun onTouched() {
                 orb.touch()

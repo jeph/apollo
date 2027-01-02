@@ -1,23 +1,22 @@
 package io.jeph.apollo.assistant
 
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
-import java.time.LocalDate
 import kotlin.random.Random
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class HatChangerTest {
     private val stored = mutableMapOf<String, Any>("pip.hat" to "fez")
     private val prepared = mutableListOf<PipHat>()
     private var now = 1_700_000_000_000L
-    private var today = LocalDate.of(2026, 12, 23)
+    private var today = Day(2026, 12, 23)
     private var rememberedDay = today
-    private val worn get() = BubbleMemory(stored, rememberedDay).hat
+    private val worn get() = hats(rememberedDay).hat
     private val changer: HatChanger = HatChanger(
-        recall = { BubbleMemory(stored, it) },
-        rotation = { BubbleMemory(stored, rememberedDay).hatRotation },
+        recall = ::hats,
+        rotation = { hats(rememberedDay).rotation },
         prepare = prepared::add,
         wear = { hat, now ->
             stored["pip.hat"] = hat.name.lowercase()
@@ -29,6 +28,15 @@ class HatChangerTest {
         today = { today }
     )
 
+    private fun hats(day: Day) = HatWishes(
+        usual = stored["pip.hat"] as String?,
+        every = (stored["pip.hat.every"] as Long?)?.takeIf { it >= 0 },
+        leftOut = stored["pip.hat.leftOut"] as String?,
+        changed = stored["pip.hat.changed"] as Long?,
+        birthday = stored["pip.hat.birthday"] as String?,
+        holidays = stored["pip.hat.holidays"] == true
+    ).on(day)
+
     @Test
     fun shouldKeepTheChosenHatUnlessPipChangesHatsByItself() {
         listOf(emptyMap(), mapOf("pip.hat.every" to -1L)).forEach { never ->
@@ -38,7 +46,8 @@ class HatChangerTest {
             changer.changeIfDue()
             changer.prepareNext()
 
-            assertEquals(PipHat.FEZ to emptyList<PipHat>(), worn to prepared)
+            assertEquals(PipHat.FEZ, worn)
+            assertEquals(emptyList(), prepared)
         }
     }
 
@@ -88,9 +97,9 @@ class HatChangerTest {
     @Test
     fun shouldKeepTheHatOfAHolidayThatEndsUntilTheAssistantHasClosed() {
         stored["pip.hat.holidays"] = true
-        today = LocalDate.of(2026, 12, 25)
+        today = Day(2026, 12, 25)
         changer.changeIfDue()
-        today = LocalDate.of(2026, 12, 26)
+        today = Day(2026, 12, 26)
 
         changer.assistantOpens(isSeen = true)
         val meanwhile = worn
@@ -212,7 +221,7 @@ class HatChangerTest {
         stored["pip.hat.holidays"] = true
 
         val announced = listOf(22, 24, 25, 26).map { day ->
-            today = LocalDate.of(2026, 12, day)
+            today = Day(2026, 12, day)
             (changer.isDue to changer.prepareAnother()).also { changer.changeIfDue() }
         }
 
@@ -225,7 +234,7 @@ class HatChangerTest {
     @Test
     fun shouldNotAnnounceAHolidayWhoseHatPipWearsAlready() {
         stored += mapOf("pip.hat" to "santa", "pip.hat.holidays" to true)
-        today = LocalDate.of(2026, 12, 24)
+        today = Day(2026, 12, 24)
 
         assertEquals(true to false, changer.isDue to changer.prepareAnother())
     }
@@ -237,9 +246,9 @@ class HatChangerTest {
             "pip.hat.leftOut" to allBut(PipHat.FEZ, PipHat.SANTA),
             "pip.hat.holidays" to true
         )
-        today = LocalDate.of(2026, 12, 25)
+        today = Day(2026, 12, 25)
         changer.changeIfDue()
-        today = LocalDate.of(2026, 12, 26)
+        today = Day(2026, 12, 26)
 
         val announced = changer.isDue to changer.prepareAnother()
         changer.changeIfDue()
@@ -287,7 +296,7 @@ class HatChangerTest {
         stored["pip.hat.holidays"] = true
 
         val hats = listOf(23, 24, 25, 26).map { day ->
-            today = LocalDate.of(2026, 12, day)
+            today = Day(2026, 12, day)
             changer.changeIfDue()
             worn to changer.isDue
         }
@@ -306,7 +315,7 @@ class HatChangerTest {
     @Test
     fun shouldNoticeAHolidayThatStartsWhileNobodyOpensTheAssistant() {
         stored["pip.hat.holidays"] = true
-        today = LocalDate.of(2026, 12, 24)
+        today = Day(2026, 12, 24)
 
         assertTrue(changer.isDue)
         assertEquals(PipHat.FEZ, worn)
@@ -319,7 +328,7 @@ class HatChangerTest {
             "pip.hat.leftOut" to "santa",
             "pip.hat.holidays" to true
         )
-        today = LocalDate.of(2026, 12, 24)
+        today = Day(2026, 12, 24)
 
         repeat(3) {
             changer.assistantOpens(isSeen = false)
@@ -328,7 +337,7 @@ class HatChangerTest {
         }
         assertEquals(emptyList<PipHat>(), prepared)
 
-        today = LocalDate.of(2026, 12, 26)
+        today = Day(2026, 12, 26)
         changer.assistantOpens(isSeen = false)
         assertTrue(worn != PipHat.SANTA && worn != PipHat.FEZ)
     }
@@ -340,7 +349,7 @@ class HatChangerTest {
             "pip.hat.leftOut" to "cake",
             "pip.hat.birthday" to "--03-07"
         )
-        today = LocalDate.of(2027, 3, 7)
+        today = Day(2027, 3, 7)
 
         repeat(3) {
             changer.assistantOpens(isSeen = false)
@@ -349,7 +358,7 @@ class HatChangerTest {
         }
         assertEquals(emptyList<PipHat>(), prepared)
 
-        today = LocalDate.of(2027, 3, 8)
+        today = Day(2027, 3, 8)
         changer.assistantOpens(isSeen = false)
         assertTrue(worn != PipHat.CAKE && worn != PipHat.FEZ)
     }
@@ -359,7 +368,7 @@ class HatChangerTest {
         stored += mapOf("pip.hat.holidays" to true, "pip.hat.birthday" to "--12-25")
 
         val hats = listOf(24, 25, 26).map { day ->
-            today = LocalDate.of(2026, 12, day)
+            today = Day(2026, 12, day)
             val announced = changer.prepareAnother()
             changer.changeIfDue()
             announced to worn
@@ -374,7 +383,7 @@ class HatChangerTest {
     @Test
     fun shouldKeepChangingHatsOnAHolidayWithoutTheOverride() {
         stored["pip.hat.every"] = 0L
-        today = LocalDate.of(2026, 12, 25)
+        today = Day(2026, 12, 25)
 
         val seen = List(50) {
             changer.assistantOpens(isSeen = false)

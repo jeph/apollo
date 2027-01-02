@@ -1,19 +1,18 @@
 package io.jeph.apollo.assistant
 
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
-import java.time.LocalDate
 import kotlin.random.Random
 
 /** Lets Pip change hats by itself. It has no timer, so it never wakes the device. */
-internal class HatChanger(
-    private val recall: (LocalDate) -> BubbleMemory,
+class HatChanger(
+    private val recall: (Day) -> DayHats,
     private val rotation: () -> HatRotation?,
     private val prepare: (PipHat) -> Unit,
     private val wear: (hat: PipHat, now: Long) -> Unit,
     private val onNewDay: () -> Unit,
-    private val random: Random = Random.Default,
-    private val clock: () -> Long = System::currentTimeMillis,
-    private val today: () -> LocalDate = LocalDate::now
+    private val random: Random,
+    private val clock: () -> Long,
+    private val today: () -> Day
 ) {
     private var next: PipHat? = null
     private var wasOpened = false
@@ -49,9 +48,9 @@ internal class HatChanger(
      * that is left can be due without a change that anyone would see.
      */
     fun prepareAnother(): Boolean {
-        val memory = recall(today())
-        val picked = memory.hatRotation?.takeIf { it.isDueNow }?.let(::prepareFrom)
-        return (picked ?: memory.hat) != recall(day).hat
+        val hats = recall(today())
+        val picked = hats.rotation?.takeIf { it.isDueNow }?.let(::prepareFrom)
+        return (picked ?: hats.hat) != recall(day).hat
     }
 
     private fun prepareFrom(rotation: HatRotation) = next?.takeIf(rotation::canPick)

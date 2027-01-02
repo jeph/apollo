@@ -7,7 +7,7 @@ import kotlin.random.Random
  * The [hats] that Pip picks from by itself, and the one it wears. It changes [every] so many
  * minutes, or once for every use of the assistant if that is zero. It [changed] last at that time.
  */
-internal data class HatRotation(
+data class HatRotation(
     private val every: Long,
     private val hats: Set<PipHat>,
     private val worn: PipHat?,
