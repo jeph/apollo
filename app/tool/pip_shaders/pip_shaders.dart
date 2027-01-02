@@ -59,6 +59,7 @@ const _hatPictures = ['hat_draw', 'hat_shade'];
     },
     kotlin:
         '${_notice}package $_kotlinPackage\n'
+        '\nimport io.jeph.apollo.drawing.Uniform\n'
         '\n${_kotlinEnum('PipUniform', pip)}'
         '\n${_kotlinEnum('HatUniform', hatLayout)}',
   );
@@ -157,16 +158,16 @@ String _kotlinEnum(String name, UniformLayout layout) {
       _kotlinEntry(uniform, place),
   ];
   return '''
-/**
- * A value for the shaders, which Android sets by its [key]. Flutter's shaders read all of them from
- * one array. There, it has [count] groups of [size] floats from [offset] on, and each group starts
- * ${UniformLayout.vector} floats after the one before.
- */
-enum class $name(val key: String, val offset: Int, val size: Int, val count: Int) {
+enum class $name(
+    override val key: String,
+    override val offset: Int,
+    override val size: Int,
+    override val count: Int
+) : Uniform {
 ${entries.join(',\n')};
 
     companion object {
-        /** The length of that array. */
+        /** The length of the array that Flutter's shaders read. */
         const val FLOATS = ${layout.vectors * UniformLayout.vector}
     }
 }

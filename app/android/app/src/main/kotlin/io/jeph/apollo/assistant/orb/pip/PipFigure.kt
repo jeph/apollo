@@ -9,6 +9,8 @@ import io.jeph.apollo.assistant.orb.ORB_BODY_RATIO
 import io.jeph.apollo.assistant.orb.OrbPlace
 import io.jeph.apollo.assistant.orb.pip.hat.PipHat
 import io.jeph.apollo.assistant.orb.reach
+import io.jeph.apollo.drawing.CanvasPen
+import io.jeph.apollo.drawing.CanvasStudio
 import io.jeph.apollo.overlay.BUBBLE_DIAMETER
 
 /**
@@ -20,11 +22,12 @@ internal class PipFigure(
     hat: PipHat?,
     private val motion: PipMotion = PipMotion(hat = hat?.fit)
 ) {
-    private val muteBadge = MuteBadge(resources)
+    private val pen = CanvasPen()
+    private val muteBadge by lazy { MuteBadge(CanvasStudio) }
     private var hat = hat
     private var painter = PipPainter(resources, hat)
-    private val stars by lazy(::HatStars)
-    private val wandPainter by lazy(::WandPainter)
+    private val stars by lazy { HatStars(CanvasStudio) }
+    private val wandPainter by lazy { WandPainter(CanvasStudio) }
     val wand by motion::wand
 
     var mood by motion::mood
@@ -93,20 +96,24 @@ internal class PipFigure(
     fun jumpToMood() = motion.jumpToMood()
 
     /** The wand reaches out of the square that the rest of Pip is in. */
-    fun drawWand(canvas: Canvas, place: OrbPlace) = wandPainter.draw(canvas, place, motion)
+    fun drawWand(canvas: Canvas, place: OrbPlace) {
+        pen.canvas = canvas
+        wandPainter.draw(pen, place, motion)
+    }
 
     /** [seat] is where it is at its usual size. */
     fun draw(canvas: Canvas, seat: OrbPlace) {
+        pen.canvas = canvas
         val place =
             if (pop.isPlaying) seat.copy(diameter = seat.diameter * pop.size) else seat
         val side = place.diameter / ORB_BODY_RATIO
-        motion.idle.hatChange.stars?.let { stars.draw(canvas, place, it) }
+        motion.idle.hatChange.stars?.let { stars.draw(pen, place, it) }
         canvas.withTranslation(place.centerX - side / 2, place.centerY - side / 2) {
             painter.draw(this, side, motion, live.reach)
         }
         if (motion.mute > 0f) {
             val sign = place.at(AT_THE_HAND, 2 * motion.handed - 1)
-            muteBadge.draw(canvas, sign, motion.mute)
+            muteBadge.draw(pen, sign, motion.mute)
         }
     }
 }

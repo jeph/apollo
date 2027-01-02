@@ -1,60 +1,55 @@
 package io.jeph.apollo.assistant.orb.pip
 
-import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.Shader
-import androidx.core.graphics.withSave
-import androidx.core.graphics.withTranslation
 import io.jeph.apollo.assistant.orb.OrbPlace
+import io.jeph.apollo.drawing.Pen
+import io.jeph.apollo.drawing.Studio
+import io.jeph.apollo.drawing.degrees
+import io.jeph.apollo.drawing.faded
+import io.jeph.apollo.drawing.saved
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** Draws Pip's wand from the edge of his hand, and the stars that fly off it. */
-internal class WandPainter {
-    private val star = star(tips = 5, size = STAR, dent = STAR_DENT)
-    private val spark = spark()
-    private val stick = fill(STICK_LIGHT, STICK_DARK, from = STICK_WIDTH, to = -STICK_WIDTH)
-    private val stickEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = STICK_EDGE }
-    private val gold = line(STAR_LINE).apply {
-        shader = LinearGradient(STAR, 0f, -STAR, 0f, STAR_LIGHT, STAR_DARK, Shader.TileMode.CLAMP)
-    }
-    private val goldEdge = line(STAR_EDGE_LINE).apply { color = STAR_EDGE }
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(0f, 0f, GLOW, GLOW_COLOR, 0, Shader.TileMode.CLAMP)
-    }
-    private val sparkle = Paint(Paint.ANTI_ALIAS_FLAG)
+class WandPainter(studio: Studio) {
+    private val star = studio.star(tips = 5, size = STAR, dent = STAR_DENT)
+    private val spark = studio.spark()
+    private val stick =
+        studio.linear(0f, STICK_WIDTH, 0f, -STICK_WIDTH, from = STICK_LIGHT, to = STICK_DARK)
+    private val gold = studio.linear(STAR, 0f, -STAR, 0f, from = STAR_LIGHT, to = STAR_DARK)
+    private val glow = studio.radial(GLOW, from = GLOW_COLOR, to = faded(GLOW_COLOR, opacity = 0f))
 
-    fun draw(canvas: Canvas, place: OrbPlace, motion: PipMotion) {
+    fun draw(pen: Pen, place: OrbPlace, motion: PipMotion) {
         val radius = place.diameter / 2
         val wand = motion.wand
-        canvas.withTranslation(place.centerX, place.centerY - motion.rise * radius) {
+        pen.saved {
+            translate(place.centerX, place.centerY - motion.rise * radius)
             scale(motion.inward * radius, -radius)
             if (wand.shown > 0f) {
-                withTranslation(motion.inner.x, motion.inner.y) { drawWand(wand) }
+                saved {
+                    translate(motion.inner.x, motion.inner.y)
+                    drawWand(wand)
+                }
             }
             wand.sparks.forEach { drawSparks(it, wand.age(it)) }
         }
     }
 
-    private fun Canvas.drawWand(wand: PipWand) {
+    private fun Pen.drawWand(wand: PipWand) {
         rotate(degrees(wand.angle))
         translate(HAND, 0f)
         scale(wand.shown, wand.shown)
         val end = WAND_LENGTH - HAND
         val edge = STICK_WIDTH + STICK_LINE
-        drawRect(0f, -edge, end, edge, stickEdge)
-        drawRect(0f, -STICK_WIDTH, end, STICK_WIDTH, stick)
+        rectangle(0f, -edge, end, edge, STICK_EDGE)
+        rectangle(0f, -STICK_WIDTH, end, STICK_WIDTH, stick)
         translate(end, 0f)
-        drawCircle(0f, 0f, GLOW, glow)
-        drawPath(star, goldEdge)
-        drawPath(star, gold)
+        circle(GLOW, glow)
+        shape(star, STAR_EDGE, spread = STAR_EDGE_LINE)
+        shape(star, gold, spread = STAR_LINE)
     }
 
-    private fun Canvas.drawSparks(sparks: Sparks, age: Float) {
+    private fun Pen.drawSparks(sparks: Sparks, age: Float) {
         for (index in 0 until sparks.count) {
             val life = SPARKS_LAST - SHORTER_LIFE * vary(index, LIFE_STEP)
             val way = age / life
@@ -62,9 +57,8 @@ internal class WandPainter {
             val angle = PI.toFloat() * (FIRST + SPREAD * (index + HALF) / sparks.count)
             val flown = (1 - (1 - way) * (1 - way)) * if (index % 2 == 0) NEAR else FAR
             val size = SMALLEST + LARGER * vary(index, SIZE_STEP)
-            sparkle.color = COLORS[index % COLORS.size]
-            sparkle.alpha = (OPAQUE * (FADING * (1 - way)).coerceAtMost(1f)).toInt()
-            withSave {
+            val opacity = (FADING * (1 - way)).coerceAtMost(1f)
+            saved {
                 translate(
                     sparks.from.x + flown * cos(angle),
                     sparks.from.y + flown * sin(angle) - FALL * way * way
@@ -72,29 +66,16 @@ internal class WandPainter {
                 rotate(TURN * (index + way))
                 val grown = size * sin(PI.toFloat() * (GROWN + (1 - GROWN) * way))
                 scale(grown, grown)
-                drawPath(spark, sparkle)
+                shape(spark, faded(COLORS[index % COLORS.size], opacity))
             }
         }
     }
 }
 
-private fun degrees(angle: Float) = Math.toDegrees(angle.toDouble()).toFloat()
-
 /** Looks random, but is always the same for an [index]. */
 private fun vary(index: Int, step: Float) = index * step % 1
 
-private fun fill(light: Int, dark: Int, from: Float, to: Float) =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(0f, from, 0f, to, light, dark, Shader.TileMode.CLAMP)
-    }
-
-private fun line(width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-    style = Paint.Style.FILL_AND_STROKE
-    strokeJoin = Paint.Join.ROUND
-    strokeWidth = width
-}
-
-private fun star(tips: Int, size: Float, dent: Float) = Path().apply {
+private fun Studio.star(tips: Int, size: Float, dent: Float) = path {
     for (corner in 0 until 2 * tips) {
         val angle = corner * PI.toFloat() / tips
         val reach = if (corner % 2 == 0) size else size * dent
@@ -105,7 +86,7 @@ private fun star(tips: Int, size: Float, dent: Float) = Path().apply {
     close()
 }
 
-private fun spark() = Path().apply {
+private fun Studio.spark() = path {
     moveTo(1f, 0f)
     quadTo(SPARK_DENT, SPARK_DENT, 0f, 1f)
     quadTo(-SPARK_DENT, SPARK_DENT, -1f, 0f)
@@ -138,7 +119,6 @@ private const val SPREAD = 1.12f
 private const val TURN = 47f
 
 private const val HALF = 0.5f
-private const val OPAQUE = 255
 private const val FADING = 2.2f
 private const val GROWN = 0.25f
 private const val SHORTER_LIFE = 0.45f

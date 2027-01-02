@@ -406,14 +406,19 @@ void main() {
       final kotlin = generatePipShaders(small, ['cap']).kotlin;
 
       expect(kotlin.substring(kotlin.indexOf('enum class HatUniform')), '''
-enum class HatUniform(val key: String, val offset: Int, val size: Int, val count: Int) {
+enum class HatUniform(
+    override val key: String,
+    override val offset: Int,
+    override val size: Int,
+    override val count: Int
+) : Uniform {
     HAT_TURN("hatTurn", offset = 0, size = 3, count = 3),
     RADIUS("radius", offset = 3, size = 1, count = 1),
     STRETCH("stretch", offset = 12, size = 2, count = 1),
     GLASS("glass", offset = 7, size = 1, count = 1);
 
     companion object {
-        /** The length of that array. */
+        /** The length of the array that Flutter's shaders read. */
         const val FLOATS = 16
     }
 }

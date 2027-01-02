@@ -304,16 +304,10 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Random changes, holidays and the birthday. The caller passes in the date and time.
 - [x] **34. `bubble` — How the bubble flies** `[K]` `[A]`
   Drag, flick, glide, docking at an edge and the side that buttons open on.
-- [ ] **35. `pip/drawing` — Drawing steps** `[K]`
-  The few things a platform has to be able to draw: a shader, a path, a circle, a gradient, text, a kept picture, and moving and scaling. No step knows about Pip.
-- [ ] **36. `pip/drawing` — Drawing steps on Android** `[A]`
-  Android draws each step as it is called, straight onto its canvas. No list and no memory allocated per frame.
-- [ ] **37. `pip/drawing` — Draw Pip's body and hands** `[K]` `[A]`
-  The layers and everything passed to the shaders, in shared code.
-- [ ] **38. `pip/drawing` — Draw the hats** `[K]` `[A]`
-  The hat, its shadow, the gray look and when its kept picture has to be drawn again.
-- [ ] **39. `pip/drawing` — Draw wand, stars and mute badge** `[K]` `[A]`
-  Their paths, colours and timing in shared code.
+- [x] **35. `pip/drawing` — Drawing steps** `[K]` `[A]`
+  The few things a platform has to be able to draw: a path, a circle, a gradient, an icon, and moving and scaling. No step knows about Pip. Android draws each step as it is called, straight onto its canvas and without a list. The first to use them are Pip's wand, his stars and the mute badge, whose paths, colours and timing are now in shared code.
+- [ ] **37. `pip/drawing` — Draw Pip and his hats** `[K]` `[A]`
+  Two more steps, a shader and a kept picture. With them, shared code draws Pip's layers, hands and hats: everything passed to the shaders, the hat's shadow, the gray look and when its kept picture has to be drawn again. Prove that no step allocates memory per frame on Android, those of Task 35 included.
 - [ ] **40. `pip/drawing` — When to draw again** `[K]` `[A]`
   The rules for frame rates and for standing still. Android only reports Battery Saver, the screen and the animation setting.
 - [ ] **41. `pip` — Android is as good as before** `[A]`
