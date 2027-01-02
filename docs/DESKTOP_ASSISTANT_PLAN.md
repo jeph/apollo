@@ -560,7 +560,7 @@ Against the fake Skydive, until Task 115.
 
 The steps show what can run side by side. A task doesn't wait for its step, only for the tasks it needs.
 
-**The longest chain decides how long the plan takes,** so its tasks go first: 40, 53, 54, 56, 74, 85, 86, 89, 121, 122, 125, 126, 127, 128.
+**The longest chain decides how long the plan takes,** so its tasks go first: 53, 54, 56, 74, 85, 86, 89, 121, 122, 125, 126, 127, 128.
 
 | Step | Tasks |
 | --- | --- |
@@ -570,7 +570,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 4 | 12, 20, 21, 23, 24, 43, 49a, 50, 61, 78, 79, 108 |
 | 5 | 20a, 25, 26, 27, 34, 51, 52, 62, 63, 64, 92, 101a, 102 |
 | 6 | 33, 35, 44, 65, 76, 81, 93, 94, 103, 104, 105, 106 |
-| 7 | 37, 45, 66, 95, 97, 107 |
+| 7 | 37, 45, 66, 81a, 95, 97, 107 |
 | 8 | 40, 46, 67, 68, 70, 84, 96 |
 | 9 | 41, 47, 53, 88, 90, 98, 99 |
 | 10 | 48, 49d, 53a, 54, 91, 109, 110, 111, 113 |
@@ -629,7 +629,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 45: 25, 35
 - 46: 43, 45
 - 47: 37, 46
-- 48: 41, 47
+- 48: 44, 47
 - 49: 16, 17
 - 49a: 49, 58
 - 49b: 17, 58, 60
@@ -671,6 +671,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 79: 7a, 77
 - 80: 58
 - 81: 34
+- 81a: 81
 - 82: 55, 81
 - 83: 82
 - 84: 66, 78, 79, 80
