@@ -271,6 +271,16 @@ class PilotRunnerTest {
     }
 
     @Test
+    fun shouldNotAskAboutAPlaceInAnOldPicture() = runnerTest { runner ->
+        val asked = Order("0", seenAt = 0, confirm)
+        val _ = runner.contentMoved()
+        runner.take(listOf(asked))
+        runCurrent()
+
+        assertEquals(listOf("0 Missed(miss=STALE)"), reports.log)
+    }
+
+    @Test
     fun shouldNotPressTheConfirmedPlaceIfTheScreenTurnedMeanwhile() = runnerTest { runner ->
         runner.take(orders(confirm))
         runCurrent()

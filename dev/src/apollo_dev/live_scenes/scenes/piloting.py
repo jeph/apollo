@@ -505,6 +505,37 @@ def _control_taken_away(play: stage.Stage) -> None:
     play.see_microphone_free()
 
 
+@domain.scene(
+    "pilot-confirm-turned-display",
+    "What Skydive wants to ask by a picture from before a turn is refused",
+    "No card appears, and nothing is tapped",
+    "He asks again by a new picture, and Do it now taps the right place",
+    not_on_mac="Nobody turns a computer. mac-pilot-other-display changes its size.",
+)
+def _asking_after_a_turn(play: stage.Stage) -> None:
+    pilot = play.pilot().open_page()
+    question = orders.confirm(pilot.spot("first"), 600, "send message")
+    pilot.start(
+        orders.order(orders.sleep(30_000), question),
+        orders.CUE,
+        orders.PICTURE,
+        orders.order(question),
+    )
+    play.wait_until("the order", lambda: bool(pilot.results()))
+    play.turn_device(is_sideways=True)
+    play.pause(2)
+    play.turn_device(is_sideways=False)
+    refused = (("sleep", cockpit.DONE), ("confirm", "failed stale_input"))
+    pilot.see_results(*refused)
+    pilot.see_no_question()
+    pilot.see_clicks()
+    pilot.cue()
+    pilot.see_question()
+    pilot.answer(may_go_on=True)
+    pilot.see_no_question()
+    pilot.see_clicks("first")
+
+
 @domain.shared_scene(
     "pilot-stop",
     "Stop ends the session at once, and nothing more is tapped",
@@ -659,6 +690,7 @@ CHAPTER = domain.Chapter(
         _asking_hermes,
         _turning,
         _control_taken_away,
+        _asking_after_a_turn,
         _stopping,
         _touching,
         _touching_mid_batch,

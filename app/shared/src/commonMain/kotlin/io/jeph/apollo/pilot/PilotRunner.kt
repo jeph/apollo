@@ -110,7 +110,8 @@ class PilotRunner(
 
     private suspend fun carryOut(order: Order): Verdict {
         val command = order.command
-        val isStale = command.aims && order.wasSeenBefore(hands.movedAt)
+        val isStale = (command.aims || command is SkydiveCommand.Confirm) &&
+            order.wasSeenBefore(hands.movedAt)
         if (!isStale && command.changesScreen) reports.acts()
         return when (val miss = if (isStale) Miss.STALE else act(order)) {
             null -> Verdict.Done
