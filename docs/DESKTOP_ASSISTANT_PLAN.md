@@ -371,7 +371,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Move the shortcuts out of `chat_shell.dart` into `chat_shortcuts.dart`, so that the app and the sheet use the same list.
 - [x] **60. `app/macos` — Closing the window doesn't quit on the Mac** `[M]`
   The red button and ⌘W close only the window, and ⌘W needs its own menu item. Apollo stays in the Dock, connected, with its chat, scroll position and unsent text. A click on the Dock icon, opening Apollo again or **Apollo** in the Window menu brings the window back where it was. A closed window marks nothing as read. ⌘Q quits and installs a waiting update, and logging out isn't held up. Also try it in full screen, minimised, and during a voice message. This doesn't depend on the assistant and can be released before it. Windows quits as today.
-- [ ] **60a. `chat` — Write with accessibility on** `[M]`
+- [x] **60a. `chat` — Write with accessibility on** `[M]`
   Two faults of today's Mac app that the sheet would inherit. VoiceOver can't reach what Flutter merges into a text field, such as the composer's buttons and most of the pairing page. And the composer stops taking letters after ⌘A and Delete until you click it. Fix both for the Mac and check that TalkBack on Android still reads the same.
 - [ ] **61. `desktop` — Keep running** `[M]`
   With the assistant on, a menu bar icon opens the assistant, opens Apollo or quits. The assistant works with Apollo's window closed and doesn't bring it back. On Windows, closing the window quits Apollo as long as the assistant is off.

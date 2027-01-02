@@ -6,6 +6,7 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/presentation/chat_controls.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
+import 'package:apollo/shared/text_field_semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 String formatMultiSelectSubmitLabel(int selectedCount) {
@@ -218,21 +219,23 @@ class const _QuestionFreeTextField({
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: TextField(
-                key: const ValueKey<String>('question-free-text-input'),
-                controller: controller,
-                enabled: enabled,
-                minLines: 1,
-                maxLines: 4,
-                keyboardType: TextInputType.multiline,
-                textCapitalization: TextCapitalization.sentences,
-                style: style,
-                textAlignVertical: TextAlignVertical.center,
-                decoration: borderlessInputDecoration(
-                  context,
-                  hint: placeholder,
+              child: TextFieldSemantics(
+                child: TextField(
+                  key: const ValueKey<String>('question-free-text-input'),
+                  controller: controller,
+                  enabled: enabled,
+                  minLines: 1,
+                  maxLines: 4,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.sentences,
                   style: style,
-                  maintainHintSize: false,
+                  textAlignVertical: TextAlignVertical.center,
+                  decoration: borderlessInputDecoration(
+                    context,
+                    hint: placeholder,
+                    style: style,
+                    maintainHintSize: false,
+                  ),
                 ),
               ),
             ),

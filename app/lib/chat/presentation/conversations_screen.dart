@@ -31,6 +31,7 @@ import 'package:apollo/chat/presentation/search_result_text.dart';
 import 'package:apollo/inbox/domain/inbox_card.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/keyboard.dart';
+import 'package:apollo/shared/text_field_semantics.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -969,42 +970,47 @@ class const _ConversationsSearchBar({
       );
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: TextField(
-          controller: controller,
-          focusNode: focusNode,
-          textInputAction: TextInputAction.search,
-          style: style,
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: colors.bg,
-            hintText: 'Search conversations',
-            hintStyle: style.copyWith(color: colors.ink2),
-            contentPadding: const EdgeInsets.symmetric(vertical: 10),
-            prefixIcon: Icon(
-              Icons.search_rounded,
-              size: 18,
-              color: colors.ink2,
-            ),
-            prefixIconConstraints: const BoxConstraints(minWidth: 38),
-            suffixIconConstraints: const BoxConstraints(maxHeight: 36),
-            suffixIcon: hasQuery
-                ? IconButton(
-                    tooltip: 'Clear search',
-                    onPressed: onClear,
-                    icon: const Icon(Icons.close_rounded, size: 16),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Text(
-                      usesCommandKey ? '⌘L' : 'Ctrl+L',
-                      style: ApolloTypography.mono(colors)
-                          .copyWith(fontSize: 12),
+        child: TextFieldSemantics(
+          action: hasQuery
+              ? IconButton(
+                  tooltip: 'Clear search',
+                  onPressed: onClear,
+                  icon: const Icon(Icons.close_rounded, size: 16),
+                )
+              : null,
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            textInputAction: TextInputAction.search,
+            style: style,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: colors.bg,
+              hintText: 'Search conversations',
+              hintStyle: style.copyWith(color: colors.ink2),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: colors.ink2,
+              ),
+              prefixIconConstraints: const BoxConstraints(minWidth: 38),
+              suffixIconConstraints: const BoxConstraints(maxHeight: 36),
+              suffixIcon: hasQuery
+                  ? const SizedBox(width: 40)
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Text(
+                        usesCommandKey ? '⌘L' : 'Ctrl+L',
+                        style: ApolloTypography.mono(colors)
+                            .copyWith(fontSize: 12),
+                      ),
                     ),
-                  ),
-            enabledBorder: outline,
-            focusedBorder: outline.copyWith(
-              borderSide: BorderSide(color: colors.accent, width: 2),
+              enabledBorder: outline,
+              focusedBorder: outline.copyWith(
+                borderSide: BorderSide(color: colors.accent, width: 2),
+              ),
             ),
           ),
         ),
@@ -1672,29 +1678,31 @@ class _RenameConversationDialogState()
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            enabled: !_isSubmitting,
-            maxLength: maxConversationTitleLength,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => unawaited(_submit()),
-            onChanged: (_) {
-              if (_errorText != null) {
-                setState(() => _errorText = null);
-              }
-            },
-            style: ApolloTypography.body(colors),
-            decoration: InputDecoration(
-              hintText: 'Conversation title',
-              counterStyle: ApolloTypography.caption(colors),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(18),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
+          TextFieldSemantics(
+            child: TextField(
+              controller: _controller,
+              autofocus: true,
+              enabled: !_isSubmitting,
+              maxLength: maxConversationTitleLength,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => unawaited(_submit()),
+              onChanged: (_) {
+                if (_errorText != null) {
+                  setState(() => _errorText = null);
+                }
+              },
+              style: ApolloTypography.body(colors),
+              decoration: InputDecoration(
+                hintText: 'Conversation title',
+                counterStyle: ApolloTypography.caption(colors),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
               ),
             ),
           ),

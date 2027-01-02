@@ -20,6 +20,7 @@ import 'package:apollo/chat/presentation/voice_button.dart';
 import 'package:apollo/shared/collections/list_equality.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/keyboard.dart';
+import 'package:apollo/shared/text_field_semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mime/mime.dart';
@@ -571,38 +572,42 @@ class _ChatComposerState() extends State<ChatComposer> {
       constraints: const BoxConstraints(minHeight: 40),
       child: Center(
         heightFactor: 1,
-        child: TextField(
-          key: const ValueKey<String>('chat-composer-input'),
-          controller: _textController,
-          readOnly: _editing,
-          focusNode: _focusNode,
-          autofocus: isDesktop,
-          selectAllOnFocus: isDesktop ? false : null,
-          textAlignVertical: TextAlignVertical.center,
-          minLines: 1,
-          maxLines: 5,
-          keyboardType: TextInputType.multiline,
-          textInputAction: _sendsFromKeyboardApp ? TextInputAction.send : null,
-          onEditingComplete: _sendsFromKeyboardApp
-              ? _textController.clearComposing
-              : null,
-          onSubmitted: _sendsFromKeyboardApp
-              ? (_) => unawaited(_submit())
-              : null,
-          textCapitalization: TextCapitalization.sentences,
-          contentInsertionConfiguration: ContentInsertionConfiguration(
-            onContentInserted: _attachFromKeyboard,
-          ),
-          style: inputStyle,
-          decoration: borderlessInputDecoration(
-            context,
-            hint: _share != null
-                ? 'Ask about this'
-                : _attachments.isEmpty
-                ? widget.placeholder
-                : 'Add a caption',
-            style: ApolloTypography.message(colors),
-            contentPadding: const EdgeInsets.symmetric(vertical: 6),
+        child: TextFieldSemantics(
+          child: TextField(
+            key: const ValueKey<String>('chat-composer-input'),
+            controller: _textController,
+            readOnly: _editing,
+            focusNode: _focusNode,
+            autofocus: isDesktop,
+            selectAllOnFocus: isDesktop ? false : null,
+            textAlignVertical: TextAlignVertical.center,
+            minLines: 1,
+            maxLines: 5,
+            keyboardType: TextInputType.multiline,
+            textInputAction: _sendsFromKeyboardApp
+                ? TextInputAction.send
+                : null,
+            onEditingComplete: _sendsFromKeyboardApp
+                ? _textController.clearComposing
+                : null,
+            onSubmitted: _sendsFromKeyboardApp
+                ? (_) => unawaited(_submit())
+                : null,
+            textCapitalization: TextCapitalization.sentences,
+            contentInsertionConfiguration: ContentInsertionConfiguration(
+              onContentInserted: _attachFromKeyboard,
+            ),
+            style: inputStyle,
+            decoration: borderlessInputDecoration(
+              context,
+              hint: _share != null
+                  ? 'Ask about this'
+                  : _attachments.isEmpty
+                  ? widget.placeholder
+                  : 'Add a caption',
+              style: ApolloTypography.message(colors),
+              contentPadding: const EdgeInsets.symmetric(vertical: 6),
+            ),
           ),
         ),
       ),

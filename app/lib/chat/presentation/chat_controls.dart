@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/shared/desktop.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// An icon in a circle beside a title, with a [subtitle] in monospace.
@@ -139,22 +140,25 @@ class const FilledCircleButton({
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final enabled = onPressed != null;
-    return Tooltip(
-      message: label,
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: label,
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Material(
-            color: enabled ? background : colors.line2,
-            shape: const CircleBorder(),
-            child: ApolloInkWell(
-              onTap: onPressed,
-              customBorder: const CircleBorder(),
-              child: Center(child: icon(enabled ? foreground : colors.ink3)),
+    return Semantics(
+      container: isDesktop,
+      child: Tooltip(
+        message: label,
+        child: Semantics(
+          button: true,
+          enabled: enabled,
+          label: label,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Material(
+              color: enabled ? background : colors.line2,
+              shape: const CircleBorder(),
+              child: ApolloInkWell(
+                onTap: onPressed,
+                customBorder: const CircleBorder(),
+                child: Center(child: icon(enabled ? foreground : colors.ink3)),
+              ),
             ),
           ),
         ),

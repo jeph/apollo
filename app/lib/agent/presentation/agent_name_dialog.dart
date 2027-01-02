@@ -3,6 +3,7 @@ import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_logo.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/shared/text_field_semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _charactersLeftWhenCounted = 8;
@@ -106,27 +107,29 @@ class const _NameField({
   Widget build(BuildContext context) {
     final colors = context.apolloColors;
     final style = ApolloTypography.title(colors);
-    return TextField(
-      controller: controller,
-      autofocus: true,
-      maxLength: maxAgentNameLength,
-      buildCounter:
-          (_, {required currentLength, required isFocused, maxLength}) =>
-              currentLength < maxAgentNameLength - _charactersLeftWhenCounted
-              ? null
-              : Text(
-                  '$currentLength/$maxAgentNameLength',
-                  style: ApolloTypography.caption(colors),
-                ),
-      textAlign: TextAlign.center,
-      textCapitalization: TextCapitalization.words,
-      textInputAction: TextInputAction.done,
-      onSubmitted: (_) => onSubmitted(),
-      style: style,
-      cursorColor: colors.accent,
-      decoration: InputDecoration(
-        hintText: defaultAgentName,
-        hintStyle: style.copyWith(color: colors.ink3),
+    return TextFieldSemantics(
+      child: TextField(
+        controller: controller,
+        autofocus: true,
+        maxLength: maxAgentNameLength,
+        buildCounter:
+            (_, {required currentLength, required isFocused, maxLength}) =>
+                currentLength < maxAgentNameLength - _charactersLeftWhenCounted
+                ? null
+                : Text(
+                    '$currentLength/$maxAgentNameLength',
+                    style: ApolloTypography.caption(colors),
+                  ),
+        textAlign: TextAlign.center,
+        textCapitalization: TextCapitalization.words,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => onSubmitted(),
+        style: style,
+        cursorColor: colors.accent,
+        decoration: InputDecoration(
+          hintText: defaultAgentName,
+          hintStyle: style.copyWith(color: colors.ink3),
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:apollo/appearance/presentation/apollo_colors.dart';
 import 'package:apollo/appearance/presentation/apollo_controls.dart';
 import 'package:apollo/appearance/presentation/apollo_typography.dart';
+import 'package:apollo/shared/text_field_semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const ApolloSearchField({
@@ -25,15 +26,17 @@ class const ApolloSearchField({
           Icon(Icons.search_rounded, size: 20, color: colors.ink3),
           const SizedBox(width: 10),
           Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              textInputAction: TextInputAction.search,
-              style: style,
-              decoration: borderlessInputDecoration(
-                context,
-                hint: hint,
+            child: TextFieldSemantics(
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                textInputAction: TextInputAction.search,
                 style: style,
+                decoration: borderlessInputDecoration(
+                  context,
+                  hint: hint,
+                  style: style,
+                ),
               ),
             ),
           ),

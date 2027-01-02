@@ -9,6 +9,7 @@ import 'package:apollo/pairing/presentation/pairing_widgets.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
 import 'package:apollo/shared/keyboard.dart';
+import 'package:apollo/shared/text_field_semantics.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
@@ -385,49 +386,52 @@ class _DesktopPairingScreenState() extends State<DesktopPairingScreen> {
         if (event is KeyDownEvent) unawaited(_submit());
         return KeyEventResult.handled;
       },
-      child: TextField(
-        key: _fieldKey,
-        controller: _code,
-        focusNode: _focus,
-        autofocus: true,
-        readOnly: _busy,
-        obscureText: true,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableInlinePrediction: false,
-        enableIMEPersonalizedLearning: false,
-        autofillHints: null,
-        textInputAction: TextInputAction.done,
-        style: body.copyWith(color: colors.ink),
-        decoration: InputDecoration(
-          hintText: 'Type or paste pairing code',
-          hintStyle: body,
-          fillColor: colors.raise,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 18,
-            vertical: 14,
-          ),
-          suffixIcon: IconButton(
-            tooltip: defaultTargetPlatform == TargetPlatform.macOS
-                ? 'Paste pairing code (⌘V)'
-                : 'Paste pairing code (Ctrl+V)',
-            onPressed: _busy ? null : _paste,
-            icon: const Icon(Icons.content_paste_rounded, size: 18),
-          ),
-          enabledBorder: border.copyWith(
-            borderSide: BorderSide(
-              color: error == null ? colors.line2 : colors.alert,
-            ),
-          ),
-          focusedBorder: border.copyWith(
-            borderSide: BorderSide(
-              color: error == null ? colors.accent : colors.alert,
-              width: 1.5,
-            ),
-          ),
+      child: TextFieldSemantics(
+        action: IconButton(
+          tooltip: defaultTargetPlatform == TargetPlatform.macOS
+              ? 'Paste pairing code (⌘V)'
+              : 'Paste pairing code (Ctrl+V)',
+          onPressed: _busy ? null : _paste,
+          icon: const Icon(Icons.content_paste_rounded, size: 18),
         ),
-        onSubmitted: (_) => unawaited(_submit()),
-        onChanged: (_) => _clearError(),
+        child: TextField(
+          key: _fieldKey,
+          controller: _code,
+          focusNode: _focus,
+          autofocus: true,
+          readOnly: _busy,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableInlinePrediction: false,
+          enableIMEPersonalizedLearning: false,
+          autofillHints: null,
+          textInputAction: TextInputAction.done,
+          style: body.copyWith(color: colors.ink),
+          decoration: InputDecoration(
+            hintText: 'Type or paste pairing code',
+            hintStyle: body,
+            fillColor: colors.raise,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 14,
+            ),
+            suffixIcon: const SizedBox.shrink(),
+            enabledBorder: border.copyWith(
+              borderSide: BorderSide(
+                color: error == null ? colors.line2 : colors.alert,
+              ),
+            ),
+            focusedBorder: border.copyWith(
+              borderSide: BorderSide(
+                color: error == null ? colors.accent : colors.alert,
+                width: 1.5,
+              ),
+            ),
+          ),
+          onSubmitted: (_) => unawaited(_submit()),
+          onChanged: (_) => _clearError(),
+        ),
       ),
     );
   }

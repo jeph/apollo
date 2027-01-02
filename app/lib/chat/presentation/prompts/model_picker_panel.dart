@@ -6,6 +6,8 @@ import 'package:apollo/appearance/presentation/apollo_typography.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
 import 'package:apollo/chat/domain/model_picker_filter.dart';
 import 'package:apollo/chat/presentation/prompts/prompt_panel.dart';
+import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/text_field_semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const ModelPickerPanel({
@@ -234,22 +236,24 @@ class _ModelPickerPanelState() extends State<ModelPickerPanel> {
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           alignment: Alignment.centerLeft,
-          child: TextField(
-            key: const ValueKey<String>('model-picker-custom-input'),
-            controller: _customModelController,
-            enabled: !widget.isSubmitting,
-            style: style,
-            textAlignVertical: TextAlignVertical.center,
-            decoration: borderlessInputDecoration(
-              context,
-              hint: 'Enter model name',
+          child: TextFieldSemantics(
+            child: TextField(
+              key: const ValueKey<String>('model-picker-custom-input'),
+              controller: _customModelController,
+              enabled: !widget.isSubmitting,
               style: style,
-              maintainHintSize: false,
-            ),
-            onSubmitted: (_) => unawaited(
-              _selectModel(
-                providerSlug: provider.slug,
-                modelId: _customModelController.text,
+              textAlignVertical: TextAlignVertical.center,
+              decoration: borderlessInputDecoration(
+                context,
+                hint: 'Enter model name',
+                style: style,
+                maintainHintSize: false,
+              ),
+              onSubmitted: (_) => unawaited(
+                _selectModel(
+                  providerSlug: provider.slug,
+                  modelId: _customModelController.text,
+                ),
               ),
             ),
           ),
@@ -408,21 +412,24 @@ class const _MenuSearchField({
           Icon(Icons.search_rounded, size: 18, color: colors.ink3),
           const SizedBox(width: 10),
           Expanded(
-            child: TextField(
-              controller: controller,
-              enabled: enabled,
-              style: style,
-              textAlignVertical: TextAlignVertical.center,
-              decoration: borderlessInputDecoration(
-                context,
-                hint: placeholder,
+            child: TextFieldSemantics(
+              child: TextField(
+                controller: controller,
+                enabled: enabled,
                 style: style,
-                maintainHintSize: false,
+                textAlignVertical: TextAlignVertical.center,
+                decoration: borderlessInputDecoration(
+                  context,
+                  hint: placeholder,
+                  style: style,
+                  maintainHintSize: false,
+                ),
               ),
             ),
           ),
           if (hasText)
             Semantics(
+              container: isDesktop,
               button: true,
               label: 'Clear search',
               child: ApolloInkWell(
