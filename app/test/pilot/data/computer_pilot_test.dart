@@ -3,7 +3,6 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui';
 
 import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/pilot/data/computer_pilot.dart';
@@ -12,7 +11,6 @@ import 'package:apollo/pilot/domain/computer_hands.dart';
 import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/pilot/domain/pilot_screen.dart';
 import 'package:apollo/pilot/domain/screen_reader.dart';
-import 'package:apollo/shared/drawing/drawing_player.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../live/domain/fake_timers.dart';
@@ -328,14 +326,9 @@ void main() {
           ],
         },
       ]);
-      final player = DrawingPlayer(shaders: (_) => throw UnimplementedError());
-      addTearDown(player.dispose);
-      pilot.ink
-        ..measure(player.measure)
-        ..drawInk(2);
-      final recorder = PictureRecorder();
-      player.play(pilot.ink.takeFrame(), Canvas(recorder));
-      final image = await recorder.endRecording().toImage(200, 300);
+      pilot.drawInk(2);
+      pilot.ink.play();
+      final image = await pilot.ink.picture.value!.toImage(200, 300);
       final pixels = (await image.toByteData())!;
       image.dispose();
       int rgba(int x, int y) => pixels.getUint32((y * 200 + x) * 4);

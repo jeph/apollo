@@ -10,6 +10,8 @@ import 'package:apollo/pilot/domain/pilot_limits.dart';
 import 'package:apollo/pilot/domain/pilot_screen.dart';
 import 'package:apollo/pilot/domain/screen_reader.dart';
 import 'package:apollo/pilot/domain/screen_share.dart';
+import 'package:apollo/shared/drawing/drawing_shaders.dart';
+import 'package:apollo/shared/drawing/kotlin_player.dart';
 import 'package:flutter/foundation.dart';
 
 /// The computer that Skydive works on.
@@ -52,10 +54,16 @@ final class ComputerPilot({
   Timer? _timer;
   bool _isClosed = false;
 
-  /// Skydive's ink. Measure its new texts before each drawing.
-  PilotRules get ink => _rules;
+  /// Skydive's ink. It can't be shown any more after [close].
+  late final ink = KotlinPlayer(drawing: _rules, shaders: DrawingShaders());
 
   Listenable get inkChanges => _inkChanges;
+
+  /// In the display's own pixels. A logical one has [pixelRatio] of them.
+  void drawInk(double pixelRatio) {
+    ink.measure();
+    _rules.drawInk(pixelRatio);
+  }
 
   /// Skydive may begin.
   void start() => _take({'event': 'started'});
@@ -86,6 +94,7 @@ final class ComputerPilot({
     _isClosed = true;
     _timer?.cancel();
     _parts.screen.cancelConfirm();
+    ink.dispose();
     _rules.close();
     _inkChanges.dispose();
     await _parts.hands.releaseAll();

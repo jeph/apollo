@@ -21,6 +21,9 @@ final class KotlinPlayer({
   /// The last frame, so that another window can go on with it at once.
   ValueListenable<Picture?> get picture => _picture;
 
+  /// Lays out new text, without which Kotlin can't draw it.
+  void measure() => _drawing.measure(_player.measure);
+
   /// Takes the frame that Kotlin has drawn.
   void play() {
     final recorder = PictureRecorder();
