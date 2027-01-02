@@ -1919,6 +1919,25 @@ void main() {
       expect((assistant.isLive, voice.hangUps), (false, 1));
     });
 
+    test('should end when the microphone or speaker changes and offer '
+        'another call', () async {
+      await talk();
+
+      microphone.emit(
+        const LiveMicrophoneRefused(LiveMicrophoneRefusal.changed),
+      );
+      await pumpEventQueue();
+      await open(resume: true);
+
+      expect(platform.sheetOpenings, 1);
+      expect((assistant.isLive, voice.hangUps), (false, 1));
+      expect(
+        assistant.liveNotice?.title,
+        'Live ended because your microphone or speaker changed',
+      );
+      expect(assistant.liveNotice?.remedy, LiveRemedy.retry);
+    });
+
     test('should start another call after the first one', () async {
       await talk();
       await android(const BubbleTouched(BubbleGesture.drop));

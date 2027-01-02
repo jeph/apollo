@@ -77,6 +77,7 @@ typedef DesktopEntrances = ({
   DesktopPip pip,
   DesktopCallSide callSide,
   DesktopMessages messages,
+  void Function(void Function() hangUp) onDeparture,
   DesktopPilotDevice pilot,
   DesktopPilotScreen pilotScreen,
   StatusIcon statusIcon,
@@ -249,6 +250,7 @@ AssistantParts _macParts(
     microphone: DesktopLiveMicrophone(
       device,
       microphone,
+      const EventChannel('apollo/live-microphone-watch'),
       pausePlayback: pausePlayback,
     ),
     openVoiceLine: () => _openVoiceLine(muteMicrophone: _muteOnMac),
@@ -259,6 +261,12 @@ AssistantParts _macParts(
       pip: pip,
       callSide: callSide,
       messages: messages,
+      onDeparture: (hangUp) {
+        const MethodChannel('apollo/live-departure')
+            .setMethodCallHandler((call) async {
+              if (call.method == 'left') hangUp();
+            });
+      },
       pilot: pilot,
       pilotScreen: screen,
       statusIcon: MethodChannelStatusIcon(

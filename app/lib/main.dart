@@ -609,6 +609,7 @@ Future<void> main() async {
       followSwitch();
       await desktop.shortcut.load();
       final controller = assistantController;
+      desktop.onDeparture(controller.hangUpLive);
       final call = ValueNotifier<CallKind?>(null);
       controller.addListener(
         () => call.value = controller.isLive ? controller.callKind : null,

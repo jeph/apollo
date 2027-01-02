@@ -457,15 +457,15 @@ Test with the fake voice as much as you like. It costs nothing.
   Chat, mute and hang up.
 - [x] **83. `live` — Approval beside Pip** `[M]`
   The whole command and its buttons, also a long one. Only a click approves.
-- [ ] **84. `live` — Start a call** `[M]`
+- [x] **84. `live` — Start a call** `[M]`
   Until Task 114, the desktop's sheet offers Live but not Pilot. From the sheet and with **Open in Live**, with the introduction and every notice, in words that fit a computer.
 - [x] **85. `live` — Pip during a call** `[M]`
   Listening, talking, thinking and muted. Nothing puts a call on hold on a computer.
 - [x] **86. `live` — Chat during a call** `[M]`
   Typing, reading along and turning the chat off.
-- [ ] **87. `live` — Ending and interruptions** `[M]`
-  Hang up, the X, a quiet call, sleep, a locked screen, a lost connection, and headphones that come and go. In Task 18 the microphone stayed silent after such a change, once for more than 12 seconds, so notice when nothing is sent and start it again.
-- [ ] **88. `live` — Live settings** `[M]`
+- [x] **87. `live` — Ending and interruptions** `[M]`
+  Hang up, the X, a quiet call, a lost connection, and headphones that come and go. Locking the screen leaves the call on. Sleep and switching users end it. Changing the microphone or speaker, or a microphone that stops sending sound, ends it with a notice and **Try again**.
+- [x] **88. `live` — Live settings** `[M]`
   Sign-in status, voice, quiet time and **Open in Live**. No headset button.
 - [ ] **89. `dev` — Live scenes on the Mac** `[T]` `[M]`
   `apollo-dev live run` plays the scenes that apply in the VM too, from the same list. It adds three for the Mac, in which the fake voice's recording must be silent: a call that starts muted, a mute right after the start, and another microphone while muted.
@@ -578,6 +578,7 @@ Against the fake Skydive, until Task 115.
   The assistant appears in the Mac's settings, off until the user turns it on.
 - [ ] **128. `app` — On Jeph's own Mac and phone** `[H]`
   Only with Jeph: echo over speakers, headphones, a real microphone, several displays, how smooth it feels, and battery use on both. Before a release.
+  Put the Mac to sleep during a Live call and check that the call ends. The VM refuses sleep.
   With the signed release and the macOS firewall on: does the first Live call ask about incoming connections or the local network? Live needs `com.apple.security.network.server`, and the VM can't answer this, because its app isn't signed with a Developer ID.
 
 ---
@@ -778,3 +779,4 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-02.** Jeph wants Skydive to type into password fields on the Mac as well, as it does on Android (Task 113a). Its limits on Android stay as they are.
 - **2027-01-02.** Jeph: the Mac's features and defaults match Android's. A comparison found Tasks 65b and 91a to 91d. These differences stay: Skydive gets bigger pictures from a Mac, because small text on a large display can't be read at 1568 pixels. Pip remembers his place over a restart, because there are several displays. He doesn't make way for Apollo's own text field, because Apollo is one window among many there. **Take photo** isn't in Apollo's Mac app at all.
 - **2027-01-02.** The final audit waits for Task 123 as well as Task 124, so turning on the Mac assistant requires the finished Pilot to have worked with real Skydive on both platforms.
+- **2027-01-02.** Task 87: on the Mac, changing a microphone or speaker can leave the call silent or crash the app. Even calling back automatically can leave the microphone silent. Live and Pilot end the call and offer **Try again** instead.

@@ -195,6 +195,12 @@ LiveNotice? liveNotice(
       detail: 'Connect one to your ${system.device}.',
       remedy: LiveRemedy.retry,
     ),
+    LiveMicrophoneRefusal.changed => (
+      icon: Icons.mic_off_outlined,
+      title: '${kind.label} ended because your microphone or speaker changed',
+      detail: null,
+      remedy: LiveRemedy.retry,
+    ),
     LiveMicrophoneRefusal.unavailable => (
       icon: Icons.mic_off_outlined,
       title: '${kind.label} couldn’t use the microphone',

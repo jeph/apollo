@@ -8,6 +8,9 @@ enum LiveMicrophoneRefusal {
 
   /// No microphone is connected.
   missing,
+
+  /// The system uses another microphone or speaker now.
+  changed,
   unavailable,
 }
 

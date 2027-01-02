@@ -81,8 +81,10 @@ class MainFlutterWindow: NSWindow {
 
   private func connectServices(messenger: FlutterBinaryMessenger, views: AppViews) {
     VoiceWaveform.register(with: messenger)
+    SoundEngines.keep()
     MicrophoneMute.register(with: messenger)
     CallLoudness.register(with: messenger)
+    MicrophoneWatch.register(with: messenger)
     displays = Displays(messenger: messenger)
     let input = OwnInput()
     let limits = PilotLimits()

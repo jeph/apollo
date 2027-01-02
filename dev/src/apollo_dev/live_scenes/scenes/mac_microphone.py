@@ -51,8 +51,8 @@ def _muting_at_once(play: mac_stage.MacStage) -> None:
 
 @domain.mac_scene(
     "mac-other-microphone-muted",
-    "A muted call stays silent when the Mac gets another microphone",
-    "Unmute sends what the new one hears",
+    "Changing microphones ends a muted call without sending sound",
+    "The card offers another call",
 )
 def _muted_with_another_microphone(play: mac_stage.MacStage) -> None:
     play.script_voice(lines.CUE)
@@ -62,14 +62,18 @@ def _muted_with_another_microphone(play: mac_stage.MacStage) -> None:
     _be_heard(play)
     play.tap_beside_bubble("Mute")
     play.see_bubble("muted")
-    muted_at = play.recorded_seconds() + _SETTLES_SECONDS
-    play.pause(_SETTLES_SECONDS)
+    since = play.recorded_seconds() + _SETTLES_SECONDS
+    _stay_silent(play, since=since)
+    calls = play.calls()
     # From here on, only the other microphone hears anything.
     play.hum(mac_stage.OTHER_MICROPHONE)
     play.choose_microphone(mac_stage.OTHER_MICROPHONE)
-    _stay_silent(play, since=muted_at)
-    play.shoot("muted")
-    _unmute(play)
+    play.see_call("ended")
+    play.see("Live ended because your microphone or speaker changed")
+    play.see("Try again")
+    play.check("no new call", passed=play.calls() == calls)
+    play.check("still silent", passed=play.loudest_since(since) < _SILENT)
+    play.shoot("microphone-changed")
 
 
 @domain.mac_scene(

@@ -10,19 +10,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fake_audio_recorder.dart';
 
 void main() {
+  final messenger =
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+  const watch = EventChannel('apollo/live-microphone-watch');
+
   group('DesktopLiveMicrophone', () {
     late FakeRecorderSystem system;
     late Microphone microphone;
     late Future<void> Function() pausePlayback;
     late DesktopLiveMicrophone live;
+    MockStreamHandlerEventSink? watching;
+    late bool isFree;
 
     setUp(() {
       system = FakeRecorderSystem()..isAllowed = true;
       microphone = Microphone();
       pausePlayback = () async {};
+      isFree = true;
+      messenger.setMockStreamHandler(
+        watch,
+        MockStreamHandler.inline(
+          onListen: (_, events) {
+            watching = events;
+            if (isFree) events.success('ready');
+          },
+          onCancel: (_) => watching = null,
+        ),
+      );
       live = DesktopLiveMicrophone(
         DesktopMicrophone(system.createRecorder),
         microphone,
+        watch,
         pausePlayback: () => pausePlayback(),
       );
     });
@@ -44,6 +62,20 @@ void main() {
 
       expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
       expect(system.openRecorders, 0);
+    });
+
+    test('should wait until the previous call has let go', () async {
+      isFree = false;
+      final events = <LiveMicrophoneEvent>[];
+      final subscription = hold().listen(events.add);
+      await pumpEventQueue();
+      expect(events, isEmpty);
+
+      watching!.success('ready');
+      await pumpEventQueue();
+      await subscription.cancel();
+
+      expect(events, const [LiveMicrophoneStarted()]);
     });
 
     test('should refuse while a voice message is recording', () async {
@@ -77,6 +109,54 @@ void main() {
 
         expect(system.questions, 0);
         expect(microphone.claim(MicrophoneUse.voiceMessage), isNotNull);
+      });
+    }
+
+    for (final (name, event, change, reason) in [
+      (
+        'the computer uses another device',
+        'changed',
+        (FakeRecorderSystem system) {},
+        LiveMicrophoneRefusal.changed,
+      ),
+      (
+        'the last microphone was unplugged',
+        'changed',
+        (FakeRecorderSystem system) => system.devices = const [],
+        LiveMicrophoneRefusal.missing,
+      ),
+      (
+        'nothing is heard and the last one is gone',
+        'lost',
+        (FakeRecorderSystem system) => system.devices = const [],
+        LiveMicrophoneRefusal.missing,
+      ),
+      (
+        'nothing is heard and there is still one',
+        'lost',
+        (FakeRecorderSystem system) {},
+        LiveMicrophoneRefusal.unavailable,
+      ),
+      (
+        'nothing is heard and the system fails too',
+        'lost',
+        (FakeRecorderSystem system) =>
+            system.failure = PlatformException(code: 'record'),
+        LiveMicrophoneRefusal.unavailable,
+      ),
+    ]) {
+      test('should refuse during a call when $name', () async {
+        final events = <LiveMicrophoneEvent>[];
+        final subscription = hold().listen(events.add);
+        await pumpEventQueue();
+
+        change(system);
+        watching!.success(event);
+        await pumpEventQueue();
+        await subscription.cancel();
+
+        expect(events.last, LiveMicrophoneRefused(reason));
+        expect(watching, isNull);
       });
     }
 
