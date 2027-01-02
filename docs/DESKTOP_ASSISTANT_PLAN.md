@@ -85,7 +85,7 @@ Pip and Pilot's logic exist once, in Kotlin that Android uses directly and that 
 
 - **Moving isn't copying.** The commit that adds shared code removes the old code.
 - **Only the platform's own part differs:** windows, permissions, capturing the screen, mouse and keyboard or touch, and carrying out a drawing step.
-- **One exception:** the buttons beside Pip, the approval card, and Pilot's banner and confirmation card. Their rules, wording and order are shared. The controls themselves are Android views on Android and one set of Flutter widgets on Mac and Windows, because they need the system's text, keyboard and screen reader.
+- **One exception:** the X that puts Pip away, the buttons beside him, the approval card, and Pilot's banner and confirmation card. Their rules, wording and order are shared. The controls themselves are Android views on Android and one set of Flutter widgets on Mac and Windows, because they need the system's text, keyboard and screen reader.
 
 ### No one-way doors
 
