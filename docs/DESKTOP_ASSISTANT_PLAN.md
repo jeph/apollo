@@ -280,7 +280,7 @@ Small experiments. Their code is thrown away, and what they find goes into [Deci
 - [x] **22. `build` — Module for Android, Mac and Windows** `[K]` `[A]`
   A Kotlin Multiplatform module that the Android app uses like any other, and that builds alone for the desktop. One place states the Kotlin version. Its tests run on the JVM and the Mac. The Android release build still installs and starts, and builds nothing for Mac or Windows. Start from Task 14's code.
 - [x] **23. `build` — Nothing platform-specific inside** `[T]`
-  `androidQuality` also formats, lints and tests the module, compiles its Windows library, checks that Mac's and Windows's really export their functions, and fails when shared code imports Android, Apple or Windows. Document the command in `AGENTS.md`.
+  `androidQuality` also formats, lints and tests the module on the JVM, and fails when shared code imports Android, Apple or Windows. A command of its own, `./gradlew allTests checkExports`, runs the tests on the Mac, compiles the Windows library and checks that both libraries really export their functions. Android's builds don't need it. Both are in `AGENTS.md`.
 - [ ] **24. `build` — The library in the Mac app** `[M]`
   Building the Mac app builds and bundles the library through the build hook, in debug and release. The Windows build uses the same hook. The release jobs for both get Java and keep Gradle's and Kotlin's downloads. Android builds and `flutter test` don't get slower.
 - [ ] **25. `shared/native` — How Dart calls it** `[K]` `[M]`
