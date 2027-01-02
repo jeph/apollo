@@ -29,7 +29,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Apollo connects to your relay if it is on your own network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record voice messages to send to Hermes.</string>
+	<string>Talk to Hermes with Live and record voice messages.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

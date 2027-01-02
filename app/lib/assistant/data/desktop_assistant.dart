@@ -1,12 +1,16 @@
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_system.dart';
+import 'package:apollo/live/data/desktop_microphone.dart';
+import 'package:flutter/services.dart';
 
 const AssistantSystem macSystem = (
   name: 'macOS',
   gesture: 'Press ⇧⌥Space',
   hasDefaultAssistant: false,
   pointing: 'clicks',
-  microphoneHelp: 'Allow it under Privacy & Security in System Settings.',
+  microphoneHelp:
+      'Allow it under Privacy & Security in System Settings, then restart '
+      'Apollo.',
   bubbleHelp: null,
   deviceControl: (
     name: 'control of your Mac',
@@ -14,9 +18,18 @@ const AssistantSystem macSystem = (
   ),
 );
 
+/// Windows has `ms-settings:privacy-microphone`.
+final Uri macMicrophoneSettings = Uri.parse(
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+);
+
 /// Without a window for the sheet, so it never opens and nothing is shown.
-final class const DesktopAssistant(@override final AssistantSystem system)
-    implements AssistantPlatform {
+final class const DesktopAssistant(
+  @override final AssistantSystem system, {
+  required final DesktopMicrophone _microphone,
+  required final Uri _microphoneSettings,
+  required final Future<bool> Function(Uri uri) _launch,
+}) implements AssistantPlatform {
   @override
   BubbleHandover? get handover => null;
 
@@ -24,8 +37,11 @@ final class const DesktopAssistant(@override final AssistantSystem system)
   Stream<AssistantEvent> get events => const Stream.empty();
 
   @override
-  Future<AssistantState> state() async =>
-      (selected: true, screenAccess: false, microphone: false);
+  Future<AssistantState> state() async => (
+    selected: true,
+    screenAccess: false,
+    microphone: await _attempt(_microphone.isAllowed),
+  );
 
   @override
   Future<AssistantState> openAssistantSettings() => _fail();
@@ -34,7 +50,10 @@ final class const DesktopAssistant(@override final AssistantSystem system)
   Future<AssistantState> requestScreenAccess() => _fail();
 
   @override
-  Future<MicrophonePermission> requestMicrophone() => _fail();
+  Future<MicrophonePermission> requestMicrophone() async =>
+      await _attempt(_microphone.request)
+      ? MicrophonePermission.granted
+      : MicrophonePermission.blocked;
 
   @override
   Future<bool> canShowBubble() async => true;
@@ -43,7 +62,10 @@ final class const DesktopAssistant(@override final AssistantSystem system)
   Future<bool> requestBubble() async => true;
 
   @override
-  Future<void> openMicrophoneSettings() => _fail();
+  Future<void> openMicrophoneSettings() async {
+    final isOpen = await _attempt(() => _launch(_microphoneSettings));
+    if (!isOpen) throw AssistantFailure.failed;
+  }
 
   @override
   Future<void> openControlSettings() => _fail();
@@ -77,6 +99,14 @@ final class const DesktopAssistant(@override final AssistantSystem system)
 
   @override
   Future<ScreenCapture> capture() async => throw ScreenCaptureFailure.failed;
+
+  Future<T> _attempt<T>(Future<T> Function() action) async {
+    try {
+      return await action();
+    } on PlatformException {
+      throw AssistantFailure.failed;
+    }
+  }
 
   Future<Never> _fail() async => throw AssistantFailure.failed;
 }

@@ -1,0 +1,72 @@
+import 'package:apollo/assistant/data/desktop_assistant.dart';
+import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/live/data/desktop_microphone.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../live/data/fake_audio_recorder.dart';
+
+void main() {
+  group('DesktopAssistant', () {
+    late FakeRecorderSystem system;
+    late List<Uri> opened;
+    late bool opens;
+    late DesktopAssistant assistant;
+
+    setUp(() {
+      system = FakeRecorderSystem();
+      opened = [];
+      opens = true;
+      assistant = DesktopAssistant(
+        macSystem,
+        microphone: DesktopMicrophone(system.createRecorder),
+        microphoneSettings: macMicrophoneSettings,
+        launch: (uri) async {
+          opened.add(uri);
+          return opens;
+        },
+      );
+    });
+
+    test('should not ask for the microphone to tell its state', () async {
+      expect((await assistant.state()).microphone, isFalse);
+      expect(system.questions, 0);
+    });
+
+    for (final (answer, permission) in [
+      (true, MicrophonePermission.granted),
+      (false, MicrophonePermission.blocked),
+    ]) {
+      test('should be $permission after the answer $answer', () async {
+        system.answer = answer;
+
+        expect(await assistant.requestMicrophone(), permission);
+        expect((await assistant.state()).microphone, answer);
+      });
+    }
+
+    test('should tell that the microphone could not be asked for', () async {
+      system.failure = PlatformException(code: 'record');
+
+      await expectLater(
+        assistant.requestMicrophone(),
+        throwsA(AssistantFailure.failed),
+      );
+    });
+
+    test("should open the system's page for the microphone", () async {
+      await assistant.openMicrophoneSettings();
+
+      expect(opened, [macMicrophoneSettings]);
+    });
+
+    test('should tell that the settings did not open', () async {
+      opens = false;
+
+      await expectLater(
+        assistant.openMicrophoneSettings(),
+        throwsA(AssistantFailure.failed),
+      );
+    });
+  });
+}

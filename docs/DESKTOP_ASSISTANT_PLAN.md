@@ -412,7 +412,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 
 Test with the fake voice as much as you like. It costs nothing.
 
-- [ ] **77. `live/data` — Microphone** `[M]`
+- [x] **77. `live/data` — Microphone** `[M]`
   Asking, refusal and the way to the system's setting, and never together with a voice message. WebRTC records by itself, so this needs no recorder. The text macOS shows when asking also has to name Live.
 - [ ] **78. `live/data` — Mute that is silent everywhere** `[M]` `[A]`
   The Mac uses the same call as Android, and the fake voice's recording must be silent while muted. Windows needs its own way later, so the port must leave room for it.

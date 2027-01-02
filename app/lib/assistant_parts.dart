@@ -7,6 +7,7 @@ import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/live/data/android_headset_button.dart';
 import 'package:apollo/live/data/android_live_microphone.dart';
 import 'package:apollo/live/data/desktop_live_microphone.dart';
+import 'package:apollo/live/data/desktop_microphone.dart';
 import 'package:apollo/live/data/desktop_voice_line.dart';
 import 'package:apollo/live/data/voice_line.dart';
 import 'package:apollo/live/data/web_rtc_library.dart';
@@ -18,7 +19,9 @@ import 'package:apollo/pilot/domain/pilot_device.dart';
 import 'package:apollo/shared/microphone.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// What the platform brings to the assistant, Live and Pilot. Null is what it
 /// can't do.
@@ -47,16 +50,36 @@ AssistantParts? assistantParts({
     microphone,
     pausePlayback: pausePlayback,
   ),
-  TargetPlatform.macOS when isDebugBuild && isDesktopAskedFor => const (
-    platform: DesktopAssistant(macSystem),
-    androidControl: null,
-    headset: null,
-    microphone: DesktopLiveMicrophone(),
-    openVoiceLine: openDesktopVoiceLine,
-    pilotDevice: DesktopPilotDevice(),
+  TargetPlatform.macOS when isDebugBuild && isDesktopAskedFor => _macParts(
+    microphone,
+    pausePlayback: pausePlayback,
   ),
   _ => null,
 };
+
+AssistantParts _macParts(
+  Microphone microphone, {
+  required Future<void> Function() pausePlayback,
+}) {
+  const device = DesktopMicrophone(AudioRecorder.new);
+  return (
+    platform: DesktopAssistant(
+      macSystem,
+      microphone: device,
+      microphoneSettings: macMicrophoneSettings,
+      launch: launchUrl,
+    ),
+    androidControl: null,
+    headset: null,
+    microphone: DesktopLiveMicrophone(
+      device,
+      microphone,
+      pausePlayback: pausePlayback,
+    ),
+    openVoiceLine: openDesktopVoiceLine,
+    pilotDevice: const DesktopPilotDevice(),
+  );
+}
 
 AssistantParts _androidParts(
   SharedPreferencesAsync preferences,
