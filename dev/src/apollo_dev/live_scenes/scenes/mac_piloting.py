@@ -267,7 +267,7 @@ def _dragging(play: mac_stage.MacStage) -> None:
     )
     drag = pilot.wait_for_drag(pilot.on_page(*left), pilot.on_page(*right))
     play.check(f"a rest first, not {drag['ms']} ms", passed=drag["ms"] >= _RESTED_MS)
-    steps = pilot.wait_for_report("moved")["steps"]
+    steps = len(pilot.wait_for_report("moved")["path"])
     play.check(f"a drag in steps, not {steps}", passed=steps >= _DRAG_STEPS)
     play.see_nothing_held()
 
@@ -290,9 +290,22 @@ def _stroking(play: mac_stage.MacStage) -> None:
     pilot.see_results(
         cockpit.MOVED, ("drag", cockpit.DONE), *moves, ("release", cockpit.DONE)
     )
-    pilot.wait_for_drag(pilot.on_page(*places[0]), pilot.on_page(*places[-1]))
-    strokes = len(pilot.reports("pressed"))
-    play.check(f"one stroke, not {strokes}", passed=strokes == 1)
+    start, *turns, end = [pilot.on_page(*place) for place in places]
+    pilot.wait_for_drag(start, end)
+    path = pilot.wait_for_report("moved")["path"]
+    play.check(
+        f"a zigzag through {turns}, not {path}",
+        passed=cockpit.follows_zigzag(path, turns),
+    )
+    buttons = [
+        (event["what"], event["button"])
+        for event in play.page.reports()
+        if event["what"] in {"pressed", "let go"}
+    ]
+    play.check(
+        f"one left-button stroke, not {buttons}",
+        passed=buttons == [("pressed", 0), ("let go", 0)],
+    )
     keys = [report["key"] for report in pilot.reports("key")]
     play.check(f"no key, not {keys}", passed=not keys)
     play.see_nothing_held()

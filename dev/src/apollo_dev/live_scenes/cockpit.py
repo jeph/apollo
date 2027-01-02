@@ -9,7 +9,7 @@ from apollo_dev.live_scenes import domain, orders, shared_stage
 from apollo_dev.skydive import domain as skydive_domain
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from apollo_dev.live_scenes import practice_page
 
@@ -26,6 +26,22 @@ _NEAR = 4.0
 
 def is_near(one: float, other: float) -> bool:
     return abs(one - other) <= _NEAR
+
+
+def follows_zigzag(path: Sequence[Spot], turns: Sequence[Spot]) -> bool:
+    """Safari may coalesce moves. Require three quarters of the turns in order."""
+    next_turn = 0
+    seen = 0
+    for x, y in path:
+        while next_turn < len(turns) and x > turns[next_turn][0] + _NEAR:
+            next_turn += 1
+        if next_turn == len(turns):
+            break
+        across, down = turns[next_turn]
+        if is_near(x, across) and is_near(y, down):
+            seen += 1
+            next_turn += 1
+    return seen * 4 >= len(turns) * 3
 
 
 class Cockpit(abc.ABC):

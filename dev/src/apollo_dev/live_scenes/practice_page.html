@@ -126,11 +126,11 @@
           ["Alt", "Control", "Meta", "Shift"].filter((key) =>
             event.getModifierState(key),
           );
-        let steps = 0;
+        const path = [];
         document.body.className = "computer";
         secret.hidden = false;
         addEventListener("pointerdown", (event) => {
-          steps = 0;
+          path.length = 0;
           report("pressed", {
             on: event.target.id,
             button: event.button,
@@ -142,9 +142,13 @@
           report("let go", { on: event.target.id, button: event.button }),
         );
         field.addEventListener("pointermove", (event) => {
-          steps += event.buttons;
+          if (event.buttons !== 1) return;
+          const samples = event.getCoalescedEvents?.();
+          for (const sample of samples?.length ? samples : [event]) {
+            path.push([sample.clientX, sample.clientY]);
+          }
         });
-        field.addEventListener("pointerup", () => report("moved", { steps }));
+        field.addEventListener("pointerup", () => report("moved", { path }));
         addEventListener("dblclick", (event) =>
           report("double click", { on: event.target.id }),
         );
