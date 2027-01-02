@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Literal
 
 from apollo_dev.device import domain as device_domain
 from apollo_dev.live_scenes import domain as live_scenes_domain
+from apollo_dev.mac import cost as mac_cost
 from apollo_dev.mac import domain as mac_domain
 from apollo_dev.pip import cost_domain as pip_cost_domain
 from apollo_dev.real_voice import domain as real_voice_domain
@@ -367,6 +368,15 @@ class MacSoundCommand:
 
 
 @dataclasses.dataclass(frozen=True)
+class MacCostCommand:
+    compose_file: pathlib.Path | None
+    task_id: str
+    folder: pathlib.Path
+    app: str
+    options: mac_cost.Options
+
+
+@dataclasses.dataclass(frozen=True)
 class MacPressCommand:
     compose_file: pathlib.Path | None
     task_id: str
@@ -506,6 +516,7 @@ MacCommand = (
     | MacSoundCommand
     | MacShotCommand
     | MacRecordCommand
+    | MacCostCommand
     | MacDownCommand
     | MacScreenCommand
 )
@@ -767,6 +778,27 @@ def _build_mac_subcommands(
         type=_positive_int,
         default=mac_domain.DEFAULT_RECORD_SECONDS,
         help=f"How long to record, up to {mac_domain.MAX_RECORD_SECONDS}.",
+    )
+
+    cost_parser = add_action("cost", "Measure what the assistant costs in the VM.")
+    add_app_option(cost_parser)
+    cost_parser.add_argument(
+        "folder",
+        type=pathlib.Path,
+        help="Folder for a picture and a recording of each.",
+    )
+    cost_parser.add_argument(
+        "--situation",
+        dest="situations",
+        action="append",
+        choices=[str(situation) for situation in mac_cost.Situation],
+        help="What to measure. Repeat it for more (default: all).",
+    )
+    cost_parser.add_argument(
+        "--seconds",
+        type=_positive_int,
+        default=mac_cost.DEFAULT_SECONDS,
+        help="How long to measure and then record each (default: %(default)s).",
     )
 
     press_parser = add_action("press", "Press a key or a shortcut.")
@@ -1445,6 +1477,14 @@ def _parse_mac_command(namespace: argparse.Namespace) -> MacCommand:
         case "record":
             command = MacRecordCommand(
                 compose_file, task_id, namespace.output, namespace.seconds
+            )
+        case "cost":
+            situations = namespace.situations or mac_cost.Situation
+            options = mac_cost.Options(
+                namespace.seconds, tuple(map(mac_cost.Situation, situations))
+            )
+            command = MacCostCommand(
+                compose_file, task_id, namespace.folder, namespace.app, options
             )
         case "down":
             command = MacDownCommand(compose_file, task_id)

@@ -2,16 +2,17 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import struct
 from typing import TYPE_CHECKING
 
 import pytest
 
-from apollo_dev.mac import domain, keys
+from apollo_dev.mac import cost, domain, keys
 from apollo_dev.stack import domain as stack_domain
 
 if TYPE_CHECKING:
     import pathlib
-    from collections.abc import Generator
+    from collections.abc import Generator, Mapping
 
 
 class FakeClock:
@@ -75,6 +76,23 @@ def _window(pid: int) -> domain.Window:
     return domain.Window(7, "Apollo Dev", pid, "", 0, 1.0, 0, 34, 1024, 662)
 
 
+_PIP = domain.Window(8, "Apollo Dev", 321, "", 25, 1.0, 800, 300, 200, 200)
+_STATUS_ICON = domain.Window(9, "Apollo Dev", 321, "", 25, 1.0, 700, 0, 30, 30)
+
+
+def _video(pictures: int) -> bytes:
+    """Lay boxes out as macOS does, with the sound's track after the picture's."""
+    box = struct.pack(">3I", 0, 0, pictures)
+    for name in (b"stsz", b"stbl", b"minf", b"mdia", b"trak"):
+        box = struct.pack(">I4s", len(box) + 8, name) + box
+    sound = struct.pack(">I4s", 8, b"trak")
+    film = struct.pack(">I4s", len(box) + 16, b"moov") + box + sound
+    return struct.pack(">I4sQ4s", 1, b"mdat", 20, b"stsz") + film
+
+
+_USAGE = cost.Usage(900.0, 400.0, 1200.0, 180.5, (), uses_sound=False)
+
+
 class FakeBridges:
     def __init__(self) -> None:
         self.connected: dict[tuple[str, str], domain.StackPorts] = {}
@@ -113,6 +131,9 @@ class FakeGuest:
         self.heard: list[str] = []
         self.is_paired = False
         self.windows = (_window(pid=321),)
+        self.settings: dict[str, cost.Setting] = {}
+        self.started_with: list[dict[str, cost.Setting]] = []
+        self.video: bytes | None = None
 
     def has_desktop(self, vm: str) -> bool:
         is_running = self._machines.state(vm) is domain.VmState.RUNNING
@@ -131,6 +152,7 @@ class FakeGuest:
 
     def open_app(self, vm: str, start: domain.AppStart) -> domain.StartedApp:
         del vm, start
+        self.started_with.append(dict(self.settings))
         return domain.StartedApp(321, "/tmp/app.log")  # noqa: S108 -- never opened
 
     def take_picture(self, vm: str, output: pathlib.Path) -> None:
@@ -139,12 +161,23 @@ class FakeGuest:
 
     def record_video(self, vm: str, output: pathlib.Path, seconds: int) -> None:
         del vm
-        output.write_bytes(b"video" * seconds)
+        output.write_bytes(b"video" * seconds if self.video is None else self.video)
 
     def press(self, vm: str, chord: keys.Chord) -> None:
         del vm
         if chord == keys.parse_chord("return"):
             (self.chat if self.is_paired else self.entered).append(self.clipboard)
+
+    def write_settings(
+        self, vm: str, app: str, settings: Mapping[str, cost.Setting]
+    ) -> None:
+        del vm, app
+        self.settings.update(settings)
+
+    def measure_usage(self, vm: str, pid: int, seconds: int) -> cost.Usage:
+        del vm, seconds
+        assert pid == 321
+        return _USAGE
 
     def set_up_sound(self, vm: str) -> None:
         del vm
@@ -170,7 +203,10 @@ class FakeGuest:
 
     def read_screen(self, vm: str) -> domain.Screen:
         del vm
-        return domain.Screen("Finder", self.windows)
+        is_on = self.settings.get("apollo.assistant.on") is True
+        pip = (_PIP,) if is_on and self.is_paired else ()
+        icon = (_STATUS_ICON,) if is_on else ()
+        return domain.Screen("Finder", (*self.windows, *pip, *icon))
 
 
 class Setup:
@@ -395,6 +431,73 @@ class TestSound:
             setup.macs.sound("demo", tmp_path / "talk.aiff")
 
         assert setup.guest.heard == []
+
+
+class TestCost:
+    def test_should_measure_each_situation_with_its_own_settings(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        setup = Setup()
+        setup.guest.video = _video(pictures=75)
+        setup.guest.is_paired = True
+        setup.macs.up("demo")
+        situations = (cost.Situation.ASLEEP, cost.Situation.REST, cost.Situation.OFF)
+
+        measured = setup.macs.measure_cost(
+            "demo", "Apollo Dev.app", cost.Options(30, situations), tmp_path
+        )
+
+        assert measured.costs == dict.fromkeys(situations, cost.Cost(_USAGE, 150.0))
+        asleep, rest, off = setup.guest.started_with
+        assert (asleep["pip.awake"], rest["pip.awake"]) == (0, -1)
+        assert (rest["apollo.assistant.on"], off["apollo.assistant.on"]) == (
+            True,
+            False,
+        )
+        assert {file.name for file in tmp_path.iterdir()} == {
+            f"{situation}.{kind}" for situation in situations for kind in ("png", "mp4")
+        }
+
+    @pytest.mark.parametrize("situation", [cost.Situation.REST, cost.Situation.CALL])
+    def test_should_not_measure_without_pip(
+        self, tmp_path: pathlib.Path, situation: cost.Situation
+    ) -> None:
+        setup = Setup()
+        setup.guest.video = _video(pictures=75)
+        setup.macs.up("demo")
+
+        with pytest.raises(domain.MacError, match="Pip wasn't on the screen"):
+            setup.macs.measure_cost(
+                "demo", "Apollo Dev.app", cost.Options(30, (situation,)), tmp_path
+            )
+
+    def test_should_not_measure_a_call_that_never_started(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        setup = Setup()
+        setup.guest.video = _video(pictures=75)
+        setup.guest.is_paired = True
+        setup.macs.up("demo")
+        call = cost.Options(30, (cost.Situation.CALL,))
+
+        with pytest.raises(domain.MacError, match="No call was on"):
+            setup.macs.measure_cost("demo", "Apollo Dev.app", call, tmp_path)
+
+    def test_should_report_a_recording_that_it_cannot_read(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        setup = Setup()
+        setup.macs.up("demo")
+
+        with pytest.raises(domain.MacError, match="The recording has no 'moov'"):
+            setup.macs.measure_cost("demo", "Apollo Dev.app", cost.Options(), tmp_path)
+
+    @pytest.mark.parametrize("seconds", [9, 61])
+    def test_should_refuse_an_unusable_time(
+        self, tmp_path: pathlib.Path, seconds: int
+    ) -> None:
+        with pytest.raises(stack_domain.InvalidArgumentError, match="Measure for 10"):
+            Setup().macs.measure_cost("demo", "A.app", cost.Options(seconds), tmp_path)
 
 
 class TestDown:

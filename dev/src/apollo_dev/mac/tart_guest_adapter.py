@@ -10,10 +10,10 @@ from typing import IO, TYPE_CHECKING
 import pydantic
 
 from apollo_dev import commands, output_files
-from apollo_dev.mac import domain, vm_files
+from apollo_dev.mac import cost, domain, vm_files
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
 
     from apollo_dev.mac import keys
 
@@ -24,6 +24,7 @@ _PROBE_SECONDS = 30.0
 _QUICK_SECONDS = 120.0
 _LONG_SECONDS = 600.0
 _SCREEN = pydantic.TypeAdapter(domain.Screen)
+_USAGE = pydantic.TypeAdapter(cost.Usage)
 
 
 def _open_arguments(start: domain.AppStart) -> Iterator[str]:
@@ -31,6 +32,17 @@ def _open_arguments(start: domain.AppStart) -> Iterator[str]:
         yield from ("--env", f"{name}={value}")
     if start.arguments:
         yield from ("--args", *start.arguments)
+
+
+def _setting_arguments(settings: Mapping[str, cost.Setting]) -> Iterator[str]:
+    for key, value in settings.items():
+        match value:
+            case bool():
+                yield from (key, "-bool", str(value).lower())
+            case int():
+                yield from (key, "-int", str(value))
+            case str():
+                yield from (key, "-string", value)
 
 
 def _interpret(script: str) -> tuple[str, ...]:
@@ -155,6 +167,21 @@ class TartGuest:
             raise domain.MacError(msg) from error
         finally:
             shared.unlink(missing_ok=True)
+
+    def write_settings(
+        self, vm: str, app: str, settings: Mapping[str, cost.Setting]
+    ) -> None:
+        self._scripts.run(vm, "write_settings.sh", app, *_setting_arguments(settings))
+
+    def measure_usage(self, vm: str, pid: int, seconds: int) -> cost.Usage:
+        completed = self._scripts.run(
+            vm,
+            "measure_cost.py",
+            str(pid),
+            str(seconds),
+            timeout_seconds=seconds + _QUICK_SECONDS,
+        )
+        return _USAGE.validate_json(completed.stdout)
 
     def click(self, vm: str, click: domain.Click) -> None:
         self._scripts.run(

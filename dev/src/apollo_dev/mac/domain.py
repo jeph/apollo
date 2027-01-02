@@ -4,7 +4,7 @@ import dataclasses
 import enum
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from apollo_dev.mac import keys
+from apollo_dev.mac import cost, keys
 from apollo_dev.stack import domain as stack_domain
 
 if TYPE_CHECKING:
@@ -27,6 +27,7 @@ _PAIRING_RETRY_SECONDS = 30.0
 _PAIRING_KEYS = ("cmd+a", "cmd+v", "return")
 _SLOT_POLL_SECONDS = 3.0
 _BOOT_POLL_SECONDS = 1.0
+_MENU_BAR_HEIGHT = 60
 
 
 MouseButton = Literal["left", "right"]
@@ -180,6 +181,18 @@ class MacSound:
 
 
 @dataclasses.dataclass(frozen=True)
+class MeasuredApp:
+    """Each situation has a picture and a recording of the screen in the folder."""
+
+    task_id: str
+    vm: str
+    app: str
+    seconds: int
+    folder: str
+    costs: Mapping[cost.Situation, cost.Cost]
+
+
+@dataclasses.dataclass(frozen=True)
 class MacRemoved:
     task_id: str
     status: str
@@ -231,6 +244,12 @@ class Guest(Protocol):
     def set_up_sound(self, vm: str) -> None: ...
 
     def play_into_microphone(self, vm: str, file: pathlib.Path) -> None: ...
+
+    def write_settings(
+        self, vm: str, app: str, settings: Mapping[str, cost.Setting]
+    ) -> None: ...
+
+    def measure_usage(self, vm: str, pid: int, seconds: int) -> cost.Usage: ...
 
     def click(self, vm: str, click: Click) -> None: ...
 
@@ -374,6 +393,29 @@ class MacController:
         screen = self._guest.read_screen(vm)
         return ListedWindows(task_id, vm, screen.front_app, screen.windows)
 
+    def measure_cost(
+        self, task_id: str, app: str, options: cost.Options, folder: pathlib.Path
+    ) -> MeasuredApp:
+        seconds = options.seconds
+        if not cost.MIN_SECONDS <= seconds <= cost.MAX_SECONDS:
+            msg = (
+                f"Measure for {cost.MIN_SECONDS} to {cost.MAX_SECONDS} seconds, "
+                f"not {seconds}."
+            )
+            raise stack_domain.InvalidArgumentError(msg)
+        if not folder.is_dir():
+            msg = f"No folder at {str(folder)!r} to save into."
+            raise stack_domain.InvalidArgumentError(msg)
+        vm = self.find(task_id)
+        try:
+            costs = {
+                situation: self._measure(vm, app, situation, seconds, folder)
+                for situation in options.situations
+            }
+        finally:
+            self._guest.write_settings(vm, app, {})
+        return MeasuredApp(task_id, vm, app, seconds, str(folder), costs)
+
     def find(self, task_id: str) -> str:
         vm = vm_name(task_id)
         state = self._machines.state(vm)
@@ -391,6 +433,51 @@ class MacController:
     def down(self, task_id: str) -> MacRemoved:
         self._machines.remove_and_end_launch(vm_name(task_id))
         return MacRemoved(task_id, "down")
+
+    def _measure(
+        self,
+        vm: str,
+        app: str,
+        situation: cost.Situation,
+        seconds: int,
+        folder: pathlib.Path,
+    ) -> cost.Cost:
+        """Record apart from the rest, because recording costs time itself."""
+        self._report(f"Measuring {situation} ...")
+        self._guest.write_settings(vm, app, cost.SETTINGS[situation])
+        started = self._guest.open_app(vm, AppStart(app, {}, ()))
+        self._clock.sleep(cost.STARTING_SECONDS)
+        if situation is cost.Situation.CALL:
+            self._guest.press(vm, keys.parse_chord(cost.START_CALL))
+        self._clock.sleep(cost.SETTLING_SECONDS)
+        self._guest.take_picture(vm, folder / f"{situation}.png")
+        self._check_pip(vm, started.pid, situation)
+        usage = self._guest.measure_usage(vm, started.pid, seconds)
+        if usage.uses_sound is not (situation is cost.Situation.CALL):
+            msg = (
+                "A call was still on."
+                if usage.uses_sound
+                else "No call was on throughout. Give the VM its sound first."
+            )
+            raise MacError(msg)
+        video = folder / f"{situation}.mp4"
+        self._guest.record_video(vm, video, seconds)
+        try:
+            changes = cost.screen_changes_per_minute(video.read_bytes(), seconds)
+        except cost.VideoError as error:
+            raise MacError(str(error)) from error
+        self._check_pip(vm, started.pid, situation)
+        return cost.Cost(usage, changes)
+
+    def _check_pip(self, vm: str, pid: int, situation: cost.Situation) -> None:
+        is_shown = any(
+            window.pid == pid and window.layer > 0 and window.height > _MENU_BAR_HEIGHT
+            for window in self._guest.read_screen(vm).windows
+        )
+        if is_shown is (situation is cost.Situation.OFF):
+            seen = "was still" if is_shown else "wasn't"
+            msg = f"Pip {seen} on the screen. Pair the app first."
+            raise MacError(msg)
 
     def _wait_for_window(self, vm: str, started: StartedApp) -> None:
         deadline = self._clock.now() + WINDOW_TIMEOUT_SECONDS

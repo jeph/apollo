@@ -712,6 +712,7 @@ uv run --project dev apollo-dev mac record my-task /tmp/apollo.mp4 --seconds 5
 uv run --project dev apollo-dev mac press my-task cmd+v
 uv run --project dev apollo-dev mac click my-task 740 480
 uv run --project dev apollo-dev mac windows my-task
+uv run --project dev apollo-dev mac cost my-task /tmp/costs
 uv run --project dev apollo-dev mac down my-task
 ```
 
@@ -727,6 +728,7 @@ uv run --project dev apollo-dev mac down my-task
 | `click` | Clicks at a point. Add `--right` or `--double` |
 | `drag` | Drags with the left button from one point to another, as in `drag my-task 100 200 300 400`. Add `--seconds 2` to go slower than half a second |
 | `windows` | Lists the windows on the screen, the one in front first, with their app, title, layer, place and size. Ordinary windows are on layer 0 and what floats over other apps is higher. `front_app` is the app whose menu bar shows. A floating window can take the keyboard without becoming it, so press a key to see who gets the typing |
+| `cost` | Measures the app with the assistant off, with Pip at rest and asleep, and in a silent call: processor time, memory, wake-ups, how often the screen changes, and what keeps the Mac awake. Pair the app before (`pair`), and give the VM a microphone for the call (`sound`). It fails if Pip or the call isn't there. It changes the app's settings, leaves them changed and quits the app at the end. In the folder, which must exist, you find a picture and a recording of each, to see whether Pip was as he should be. Name one with `--situation rest`. The clock in the menu bar alone changes the screen 60 times a minute |
 | `down` | Stops the VM and deletes it, even if `up` is still starting it. You can repeat it |
 
 The VM keeps running in the background after `up` returns, and takes one of the two places until you run `down`. All commands print JSON. For anything else, run `tart exec apollo-my-task <command>`. The app's output is in `/tmp/apollo-dev-app.log` in the VM. `click`, `drag` and `windows` count in points from the top left corner of the display, which has 1024 × 768. A screenshot has two pixels per point, so halve what you measure in it. After `pair`, the VM reaches the stack's relay, fake LLM and fake voice at `192.168.64.1`, on the same ports as on your computer, until you run `down` or the stack ends. Only one VM at a time can use a stack. To make macOS forget an app's permissions, run `tart exec apollo-my-task tccutil reset All io.jeph.apollo.dev`. `run` returns when the app has started, so give its window a moment before `shot`. The VM has no microphone or speakers, because they would be your own. It also has no notifications, widgets or Spotlight search, because they would cover or slow down the app.

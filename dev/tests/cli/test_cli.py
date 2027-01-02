@@ -10,6 +10,7 @@ import pytest
 from apollo_dev.cli import app, parser
 from apollo_dev.fakes import domain as fakes_domain
 from apollo_dev.llm import domain as llm_domain
+from apollo_dev.mac import cost as mac_cost
 from apollo_dev.mac import domain as mac_domain
 from apollo_dev.pip import cost_domain as pip_cost_domain
 from apollo_dev.real_voice import domain as real_voice_domain
@@ -960,6 +961,16 @@ class TestMacArguments:
             (
                 ["sound", "demo", "talk.aiff"],
                 parser.MacSoundCommand(None, "demo", pathlib.Path("talk.aiff")),
+            ),
+            (
+                ["cost", "demo", "out", "--situation", "asleep", "--seconds", "20"],
+                parser.MacCostCommand(
+                    None,
+                    "demo",
+                    pathlib.Path("out"),
+                    "Apollo Dev.app",
+                    mac_cost.Options(20, (mac_cost.Situation.ASLEEP,)),
+                ),
             ),
             (["windows", "demo"], parser.MacWindowsCommand(None, "demo")),
             (["down", "demo"], parser.MacDownCommand(None, "demo")),

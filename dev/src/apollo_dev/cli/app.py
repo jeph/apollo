@@ -435,6 +435,8 @@ class CliApp:
                 result = macs.shot(task_id, output)
             case parser.MacRecordCommand(output=output, seconds=seconds):
                 result = macs.record(task_id, output, seconds)
+            case parser.MacCostCommand(folder=folder, app=app, options=options):
+                result = macs.measure_cost(task_id, app, options, folder)
             case parser.MacDownCommand():
                 result = macs.down(task_id)
             case _:
