@@ -89,6 +89,7 @@
 		DA0500000000000000000004 /* DisplayPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000000003 /* DisplayPlace.swift */; };
 		DA1050000000000000000004 /* InstalledApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1050000000000000000003 /* InstalledApp.swift */; };
 		DA0500000000000000010004 /* ClickableShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000010003 /* ClickableShape.swift */; };
+		DA0500000000000000020004 /* ClickCatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0500000000000000020003 /* ClickCatcher.swift */; };
 		DA0700000000000000010004 /* ReceivedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0700000000000000010003 /* ReceivedFiles.swift */; };
 		F69AC3D4ECB89D56CDCAF677 /* PostedEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A4D64AE54F0D36329C0B842 /* PostedEvent.swift */; };
 		A44000000000000000000005 /* PasteShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44000000000000000000006 /* PasteShortcutTests.swift */; };
@@ -554,6 +555,7 @@
 				DA0500000000000000000004 /* DisplayPlace.swift in Sources */,
 				DA1050000000000000000004 /* InstalledApp.swift in Sources */,
 				DA0500000000000000010004 /* ClickableShape.swift in Sources */,
+				DA0500000000000000020004 /* ClickCatcher.swift in Sources */,
 				DA0700000000000000010004 /* ReceivedFiles.swift in Sources */,
 				F69AC3D4ECB89D56CDCAF677 /* PostedEvent.swift in Sources */,
 				A44000000000000000000005 /* PasteShortcutTests.swift in Sources */,

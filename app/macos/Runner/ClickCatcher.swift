@@ -11,23 +11,27 @@ final class ClickCatcher: NSPanel {
 
   private let catcher: ClickCatcherView
 
-  init(shape: ClickableShape, order: Int) {
+  init(shape: ClickableShape) {
     catcher = ClickCatcherView(shape: shape)
     super.init(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
     contentView = catcher
-    floatTransparently(order: order)
+    acceptsMouseMovedEvents = true
   }
 
   override var canBecomeKey: Bool { false }
 
   /// Pilot clicks for Hermes, who must not answer his own questions.
   override func sendEvent(_ event: NSEvent) {
-    if !event.isFromApollo { super.sendEvent(event) }
+    guard !event.isFromApollo else { return }
+    // AppKit can skip the tracking area's mouseMoved on re-entry, even though the
+    // panel still receives the move. Forward it here only, never through both paths.
+    guard event.type == .mouseMoved else { return super.sendEvent(event) }
+    catcher.mouseMoved(with: event)
   }
 
-  func serve(_ panel: FloatingPanel) {
+  func serve(_ panel: NSPanel) {
     catcher.panel = panel
   }
 
@@ -62,7 +66,7 @@ private final class ClickCatcherView: NSView {
   var shape: ClickableShape {
     didSet { needsDisplay = true }
   }
-  weak var panel: FloatingPanel?
+  weak var panel: NSPanel?
   var dragged: (FileDrag) -> Void = { _ in }
   private var press: (event: NSEvent, mouse: CGPoint)? {
     didSet { ClickCatcher.isPressed = press != nil }
@@ -94,7 +98,7 @@ private final class ClickCatcherView: NSView {
     addTrackingArea(
       NSTrackingArea(
         rect: .zero,
-        options: [.activeAlways, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited],
+        options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited],
         owner: self
       ))
   }
@@ -158,13 +162,13 @@ private final class ClickCatcherView: NSView {
   override func rightMouseDragged(with event: NSEvent) { target?.rightMouseDragged(with: event) }
   override func rightMouseUp(with event: NSEvent) { target?.rightMouseUp(with: event) }
 
+  override func mouseMoved(with event: NSEvent) {
+    if !ClickCatcher.isPressed { target?.mouseMoved(with: event) }
+  }
+
   override func mouseEntered(with event: NSEvent) {
     exit = nil
     if !ClickCatcher.isPressed { target?.mouseEntered(with: event) }
-  }
-
-  override func mouseMoved(with event: NSEvent) {
-    if !ClickCatcher.isPressed { target?.mouseMoved(with: event) }
   }
 
   override func mouseExited(with event: NSEvent) {
@@ -193,6 +197,12 @@ private final class ClickCatcherView: NSView {
     dragged(.dropped(place, ReceivedFiles(sender.draggingPasteboard)))
     panel?.becomeKeyIfAllowed()
     return true
+  }
+}
+
+extension NSPanel {
+  func becomeKeyIfAllowed() {
+    if canBecomeKey { makeKey() }
   }
 }
 

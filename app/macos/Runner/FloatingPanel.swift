@@ -28,10 +28,11 @@ final class FloatingPanel: NSPanel {
 
   init(size: CGSize, order: Int, shape: ClickableShape, mayTakeFocus: Bool) {
     self.mayTakeFocus = mayTakeFocus
-    catcher = ClickCatcher(shape: shape, order: order)
+    catcher = ClickCatcher(shape: shape)
     super.init(
       contentRect: CGRect(origin: .zero, size: size),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    catcher.floatTransparently(order: order)
     catcher.serve(self)
     floatTransparently(order: order)
     ignoresMouseEvents = true
@@ -139,10 +140,6 @@ final class FloatingPanel: NSPanel {
     contentViewController = nil
     close()
     catcher.close()
-  }
-
-  func becomeKeyIfAllowed() {
-    if mayTakeFocus { makeKey() }
   }
 }
 
