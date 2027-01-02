@@ -58,6 +58,7 @@
 		DA1030000000000000200005 /* KeyboardLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1030000000000000200006 /* KeyboardLayoutTests.swift */; };
 		DA1030000000000000210005 /* SystemShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1030000000000000210006 /* SystemShortcutTests.swift */; };
 		DA1030000000000000220005 /* MouseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1030000000000000220006 /* MouseTests.swift */; };
+		DA1150000000000000010005 /* OwnInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1150000000000000010006 /* OwnInputTests.swift */; };
 		DA1070000000000000000002 /* UserWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1070000000000000000003 /* UserWatch.swift */; };
 		DA1070000000000000010002 /* PointerTravel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1070000000000000010003 /* PointerTravel.swift */; };
 		DA113A000000000000010002 /* UserKeyCount.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA113A000000000000010003 /* UserKeyCount.swift */; };
@@ -186,6 +187,7 @@
 		DA1030000000000000200006 /* KeyboardLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/KeyboardLayoutTests.swift; sourceTree = "<group>"; };
 		DA1030000000000000210006 /* SystemShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/SystemShortcutTests.swift; sourceTree = "<group>"; };
 		DA1030000000000000220006 /* MouseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/MouseTests.swift; sourceTree = "<group>"; };
+		DA1150000000000000010006 /* OwnInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests/OwnInputTests.swift; sourceTree = "<group>"; };
 		DA1070000000000000000003 /* UserWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserWatch.swift; sourceTree = "<group>"; };
 		DA1070000000000000010003 /* PointerTravel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointerTravel.swift; sourceTree = "<group>"; };
 		DA113A000000000000010003 /* UserKeyCount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserKeyCount.swift; sourceTree = "<group>"; };
@@ -266,6 +268,7 @@
 				DA1030000000000000200006 /* KeyboardLayoutTests.swift */,
 				DA1030000000000000210006 /* SystemShortcutTests.swift */,
 				DA1030000000000000220006 /* MouseTests.swift */,
+				DA1150000000000000010006 /* OwnInputTests.swift */,
 				DA1070000000000000200006 /* PointerTravelTests.swift */,
 				DA113A000000000000200006 /* UserKeyCountTests.swift */,
 				DA0500000000000000090006 /* DisplayPlaceTests.swift */,
@@ -548,6 +551,7 @@
 				DA1030000000000000200005 /* KeyboardLayoutTests.swift in Sources */,
 				DA1030000000000000210005 /* SystemShortcutTests.swift in Sources */,
 				DA1030000000000000220005 /* MouseTests.swift in Sources */,
+				DA1150000000000000010005 /* OwnInputTests.swift in Sources */,
 				DA1070000000000000010004 /* PointerTravel.swift in Sources */,
 				DA113A000000000000010004 /* UserKeyCount.swift in Sources */,
 				DA1070000000000000200005 /* PointerTravelTests.swift in Sources */,

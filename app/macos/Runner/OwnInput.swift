@@ -1,20 +1,48 @@
-import CoreGraphics
+import AppKit
 
 /// The mouse and keyboard events that Apollo makes. They carry a mark, which tells them apart from
 /// the user's.
 @MainActor
 final class OwnInput {
-  private static let releases: Set<CGEventType> = [.leftMouseUp, .rightMouseUp, .otherMouseUp]
-
   nonisolated static let mark: Int64 = 0x41_70_6F_6C_6C_6F
 
-  /// The app under the pointer only gets the keyboard a moment after the click.
-  private static let pauseAfterClick = Duration.milliseconds(300)
+  struct Focus {
+    private(set) var canTypeFrom = ContinuousClock.now
+    private var keepTarget = false
+
+    mutating func posted(
+      _ type: CGEventType, flags: CGEventFlags, at time: ContinuousClock.Instant
+    ) {
+      switch type {
+      case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+        canTypeFrom = time + .milliseconds(300)
+        keepTarget = false
+      case .keyDown where flags.contains(.maskCommand):
+        // Safari can deliver the next character before it applies a menu command like Select All.
+        canTypeFrom = max(canTypeFrom, time + .milliseconds(100))
+        keepTarget = true
+      default: break
+      }
+    }
+
+    @MainActor
+    func wait(
+      from now: ContinuousClock.Instant = .now, frontmost: () -> pid_t?
+    ) async throws(HandsProblem) {
+      guard !Task.isCancelled else { throw .failed }
+      guard now < canTypeFrom else { return }
+      let target = keepTarget ? frontmost() : nil
+      try? await Task.sleep(until: canTypeFrom)
+      guard !Task.isCancelled else { throw .failed }
+      guard keepTarget else { return }
+      guard let target, target == frontmost() else { throw .failed }
+    }
+  }
 
   let source = CGEventSource(stateID: .privateState)
   private(set) var keyCount = 0
   private(set) var lastKey = ContinuousClock.now
-  private var canTypeFrom = ContinuousClock.now
+  private var focus = Focus()
 
   func mark(_ event: CGEvent?, flags: CGEventFlags) -> CGEvent? {
     event?.flags = flags
@@ -34,11 +62,10 @@ final class OwnInput {
       keyCount += 1
       lastKey = .now
     }
-    if Self.releases.contains(event.type) { canTypeFrom = .now + Self.pauseAfterClick }
+    focus.posted(event.type, flags: event.flags, at: .now)
   }
 
   func waitForFocus() async throws(HandsProblem) {
-    try? await Task.sleep(until: canTypeFrom)
-    guard !Task.isCancelled else { throw .failed }
+    try await focus.wait { NSWorkspace.shared.frontmostApplication?.processIdentifier }
   }
 }
