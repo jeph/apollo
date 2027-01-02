@@ -1,3 +1,7 @@
+@TestOn('mac-os || windows')
+library;
+
+import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/data/desktop_call_side.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
@@ -17,6 +21,18 @@ import '../../live/data/fake_audio_recorder.dart';
 import '../../support/assistant_fakes.dart';
 import '../../support/desktop_fakes.dart';
 
+const AssistantFrame _working = (
+  mood: AssistantMood.working,
+  appearance: AppearanceMode.auto,
+  reachesBottomEdge: false,
+  title: 'Dinner',
+  keepsBubble: true,
+  seat: null,
+  live: null,
+  isChatOn: false,
+  approval: null,
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -26,6 +42,8 @@ void main() {
     late bool opens;
     late FakeFloatingWindows windows;
     late FakeComputer computer;
+    late FakeDisplays displays;
+    late DesktopPip pip;
     late DesktopAssistant assistant;
 
     void answerScreen(Future<Object?> Function(MethodCall call) answer) =>
@@ -41,9 +59,9 @@ void main() {
       opens = true;
       windows = FakeFloatingWindows();
       computer = FakeComputer();
-      final displays = FakeDisplays();
+      displays = FakeDisplays();
       final sheet = DesktopSheet(windows: windows, displays: displays);
-      final pip = DesktopPip(
+      pip = DesktopPip(
         windows: windows,
         displays: displays,
         bubble: MemoryAssistantBubbleRepository(),
@@ -64,6 +82,7 @@ void main() {
           seat: pip.seat,
           tell: sheet.tell,
         ),
+        displays: displays,
         computer: computer,
         microphone: DesktopMicrophone(system.createRecorder),
         microphoneSettings: macMicrophoneSettings,
@@ -114,6 +133,42 @@ void main() {
       await assistant.openSheet();
       await assistant.close();
 
+      await expectLater(
+        assistant.capture(),
+        throwsA(ScreenCaptureFailure.closed),
+      );
+    });
+
+    test('should go on taking pictures after Pip was dismissed, until Hermes '
+        'is done', () async {
+      final pictured = <Object?>[];
+      answerScreen((call) async {
+        pictured.add((call.arguments as Map)['display']);
+        return {
+          'image': Uint8List.fromList([1]),
+          'frontApp': null,
+        };
+      });
+      displays.mouse = (display: 'monitor', point: (x: 9, y: 9));
+      pip.turn(on: true);
+      await assistant.render(_working);
+      await assistant.dismiss();
+
+      await assistant.capture();
+
+      expect(pictured, ['monitor']);
+
+      await assistant.render((
+        mood: AssistantMood.resting,
+        appearance: AppearanceMode.auto,
+        reachesBottomEdge: false,
+        title: null,
+        keepsBubble: true,
+        seat: null,
+        live: null,
+        isChatOn: false,
+        approval: null,
+      ));
       await expectLater(
         assistant.capture(),
         throwsA(ScreenCaptureFailure.closed),

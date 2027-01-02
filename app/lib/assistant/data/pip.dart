@@ -71,6 +71,18 @@ external int _recall(Pointer<Void> pip, Pointer<Uint16> stored, int length);
 )
 external bool _belongs(Pointer<Void> pip, bool isLive, bool keepsChat);
 
+@Native<Bool Function(Pointer<Void>, Bool, Bool, Bool)>(
+  symbol: 'apollo_pip_holds_chat',
+  assetId: apolloShared,
+  isLeaf: true,
+)
+external bool _holdsChat(
+  Pointer<Void> pip,
+  bool isLive,
+  bool keepsChat,
+  bool isWorking,
+);
+
 @Native<Int32 Function(Pointer<Void>, Pointer<Uint16>, Int32)>(
   symbol: 'apollo_pip_chat',
   assetId: apolloShared,
@@ -295,6 +307,14 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
   /// Whether he waits at the edge of the screen.
   bool belongs({required bool isLive, required bool keepsChat}) =>
       callKotlin(() => _belongs(handle, isLive, keepsChat));
+
+  /// Whether a chat or a Live call still needs Apollo, also after he was
+  /// dismissed.
+  bool holdsChat({
+    required bool isLive,
+    required bool keepsChat,
+    required bool isWorking,
+  }) => callKotlin(() => _holdsChat(handle, isLive, keepsChat, isWorking));
 
   /// What a click on him opens, or null for what the sheet showed last.
   String? get chat {

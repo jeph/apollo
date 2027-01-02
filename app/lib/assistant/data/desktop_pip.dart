@@ -87,6 +87,19 @@ final class DesktopPip({
   /// The one he is on, or null while he isn't out.
   String? get display => _isOut ? window.display : null;
 
+  /// Whether Hermes may still look at the screen without the sheet, which is
+  /// until it is done if the user dismissed him meanwhile.
+  bool get holdsChat {
+    final frame = _frame;
+    return _isOn &&
+        frame != null &&
+        figure.holdsChat(
+          isLive: frame.live != null,
+          keepsChat: _keepsChat,
+          isWorking: _isWorking && frame.title != null,
+        );
+  }
+
   /// Nothing of him is there before he is first turned on.
   void turn({required bool on}) {
     if (on && !_isOn && _hasStarted) _setDismissed(isDismissed: false);
@@ -329,12 +342,13 @@ final class DesktopPip({
   /// A call never goes without him.
   bool get _belongsHere {
     if (!_isOn || _isHangingUp) return false;
-    final frame = _frame;
-    return figure.belongs(
-      isLive: frame?.live != null,
-      keepsChat: frame != null && frame.keepsBubble && frame.title != null,
-    );
+    return figure.belongs(isLive: _frame?.live != null, keepsChat: _keepsChat);
   }
+
+  bool get _keepsChat => switch (_frame) {
+    final frame? => frame.keepsBubble && frame.title != null,
+    null => false,
+  };
 
   Future<void> _show() async {
     await _dressed.future;

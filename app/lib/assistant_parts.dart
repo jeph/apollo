@@ -218,6 +218,7 @@ AssistantParts _macParts(
       sheet: sheet,
       pip: pip,
       callSide: callSide,
+      displays: displays,
       computer: computer,
       microphone: device,
       microphoneSettings: macMicrophoneSettings,

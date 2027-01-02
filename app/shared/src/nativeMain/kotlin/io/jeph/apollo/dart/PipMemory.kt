@@ -35,6 +35,17 @@ fun recall(pip: COpaquePointer, stored: CPointer<UShortVar>, length: Int): Int =
 fun belongs(pip: COpaquePointer, isLive: Boolean, keepsChat: Boolean): Boolean =
     forDart(otherwise = false) { pip.hats().memory.showsBubble(isLive, keepsChat) }
 
+/** Whether a chat or a Live call still needs Apollo, also without him. */
+@CName("apollo_pip_holds_chat")
+fun holdsChat(
+    pip: COpaquePointer,
+    isLive: Boolean,
+    keepsChat: Boolean,
+    isWorking: Boolean
+): Boolean = forDart(otherwise = false) {
+    pip.hats().memory.holdsChat(isLive, keepsChat, isWorking)
+}
+
 /** What a click on him opens, or nothing for what the sheet showed last. */
 @CName("apollo_pip_chat")
 fun chat(pip: COpaquePointer, into: CPointer<UShortVar>, room: Int): Int =

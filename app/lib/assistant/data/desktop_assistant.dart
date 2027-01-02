@@ -5,6 +5,7 @@ import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/assistant_system.dart';
 import 'package:apollo/desktop/domain/computer_state.dart';
+import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
 import 'package:flutter/services.dart';
 
@@ -53,6 +54,7 @@ final class const DesktopAssistant(
   required final DesktopSheet sheet,
   required final DesktopPip pip,
   required final DesktopCallSide callSide,
+  required final Displays _displays,
   required final ComputerStateSource _computer,
   required final DesktopMicrophone _microphone,
   required final DesktopScreen _screen,
@@ -158,19 +160,18 @@ final class const DesktopAssistant(
     return picture;
   }
 
-  /// The one with the assistant, as long as the user can see it.
+  /// The one with the assistant, as long as Hermes may look and the user can
+  /// see it. Without the sheet and Pip, that is the one with the pointer.
   Future<String> _seenDisplay() async {
     final (:isLocked, :isScreenOff, reducesMotion: _, savesPower: _) =
         await _computer.state();
-    final display = _display;
-    if (isLocked || isScreenOff || display == null) {
-      throw ScreenCaptureFailure.closed;
-    }
-    return display;
+    final mayLook = sheet.isOpen || pip.holdsChat;
+    if (isLocked || isScreenOff || !mayLook) throw ScreenCaptureFailure.closed;
+    final shown = sheet.isOpen
+        ? sheet.place.value?.center.display
+        : pip.display;
+    return shown ?? (await _displays.pointer()).display;
   }
-
-  String? get _display =>
-      sheet.isOpen ? sheet.place.value?.center.display : pip.display;
 
   Future<void> _openSettings(Uri page) async {
     final isOpen = await _attempt(() => _launch(page));
