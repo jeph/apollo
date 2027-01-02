@@ -125,7 +125,7 @@ private fun ApolloApplication.askForScreen(onAnswer: (Intent?) -> Unit): Boolean
 private fun ApolloApplication.surroundings(presence: DevicePresence) = Surroundings(
     freedom = {
         when {
-            assistant.openSheet != null -> Freedom.NOTHING
+            assistant.shownSheet != null -> Freedom.NOTHING
             presence.isAway -> Freedom.USE
             presence.isInApollo -> Freedom.LEAVE
             else -> Freedom.NOTHING

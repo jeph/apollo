@@ -424,7 +424,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Choose, drop and paste files. They land in the window they were dropped on, and dialogs open at the sheet. **Screenshot** takes a picture without Apollo in it. Videos also play while Apollo's own window is closed. In Task 17, all of this went to Apollo's window.
 - [x] **71. `assistant` — When Apollo itself is in front** `[M]`
   The shortcut and Pip open the sheet over Apollo too, instead of a new chat in Apollo. The button with two arrows opens the same chat in Apollo and closes the sheet. **Open in Live** starts a call without leaving Apollo.
-- [ ] **72. `assistant` — The sheet over Apollo on Android** `[A]`
+- [x] **72. `assistant` — The sheet over Apollo on Android** `[A]`
   The power button opens the sheet over the page that is open in Apollo, as on the desktop. Android's Flutter can show its view in only one window, so here the sheet is drawn inside Apollo's own view. Try it with the keyboard, Back, rotation, split screen, a foldable, a locked device, and a call that starts there. Over other apps, nothing changes.
 - [ ] **73. `assistant` — Pip stays over Apollo on Android** `[A]`
   If he was on the screen, he stays when Apollo opens, and a tap opens the sheet there. He never covers what you type or **Send**. The setting to keep him and the X work as before. Hermes and Pilot still may not use Apollo. Measure what he costs while Apollo is open.

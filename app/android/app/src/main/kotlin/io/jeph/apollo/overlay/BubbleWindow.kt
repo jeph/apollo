@@ -140,4 +140,4 @@ internal class BubbleWindow(private val app: ApolloApplication, private val cont
 }
 
 // Android restricts sending this broadcast. Overlays still receive it for Home and Recents.
-private const val SYSTEM_DIALOGS_CLOSED = "android.intent.action.CLOSE_SYSTEM_DIALOGS"
+internal const val SYSTEM_DIALOGS_CLOSED = "android.intent.action.CLOSE_SYSTEM_DIALOGS"

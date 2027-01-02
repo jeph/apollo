@@ -30,6 +30,7 @@ final class AssistantSurface({
           ? chat?.activeConversationId
           : null,
       open: _assistant.isOpen,
+      isInApp: _assistant.isInApp,
       screen: _assistant.screenConversationId,
       canControlAndroid: _assistant.canControlAndroid,
       isScreenInUse: _assistant.isScreenInUse,

@@ -1,18 +1,15 @@
-import 'dart:async';
-
 import 'package:apollo/appearance/presentation/ambient_animation.dart';
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
 import 'package:apollo/appearance/presentation/appearance_controller.dart';
 import 'package:apollo/assistant/domain/sheet_place.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
-import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/assistant/presentation/assistant_sheet_with_notices.dart';
 import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/assistant/presentation/living_bubble.dart';
 import 'package:apollo/chat/presentation/attachments/attachment_drop_target.dart';
 import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
 import 'package:apollo/desktop/presentation/window_state.dart';
-import 'package:apollo/notifications/presentation/notice_host.dart';
 import 'package:apollo/shared/window_cover.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -154,27 +151,14 @@ class _AssistantWindowState()
     final chat = widget.surface.chat;
     _wasOpen = _wasOpen || chat != null;
     if (!_wasOpen) return const SizedBox.shrink();
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (chat != null)
-          NoticeHost(
-            key: ObjectKey(chat),
-            controller: chat,
-            showBanners: false,
-            child: const SizedBox.shrink(),
-          ),
-        AssistantSheet(
-          key: ValueKey(controller.openings),
-          controller: controller,
-          onOpenApp: widget.surface.openApp,
-          onMoved: _follow,
-          isLeaving: chat == null,
-          onLeft: widget.onLeft,
-          bubble: widget.bubble,
-          fillsScreen: false,
-        ),
-      ],
+    return AssistantSheetWithNotices(
+      controller: controller,
+      chat: chat,
+      onOpenApp: widget.surface.openApp,
+      onMoved: _follow,
+      onLeft: widget.onLeft,
+      bubble: widget.bubble,
+      fillsScreen: false,
     );
   }
 }

@@ -2,7 +2,7 @@
 
 The [README](../README.md#use-apollo-as-the-android-assistant) explains how to set it up.
 
-Hold the power button over any app. A small Apollo sheet opens in a new chat with the keyboard up. If the assistant's bubble is still on the screen, the sheet opens with what it showed last instead. Type and read the answer in place, or tap **Live** and talk. Live needs no sheet: the app underneath stays in view, and Apollo's bubble floats over it.
+Hold the power button over any app, also over Apollo itself. A small Apollo sheet opens in a new chat with the keyboard up. If the assistant's bubble is still on the screen, the sheet opens with what it showed last instead. Type and read the answer in place, or tap **Live** and talk. Live needs no sheet: the app underneath stays in view, and Apollo's bubble floats over it.
 
 ![The sheet with its Live button at the top, the bubble in a Live call, and an approval beside it](mockups/renders/assistant-live.png)
 
@@ -82,7 +82,7 @@ Tap the bubble and then the speech bubble. The sheet opens with the chat of the 
 - **The row above** has the bubble and the buttons of the call instead of your chats. The bubble stays on its side of the screen.
 - **To see the app underneath**, tap the bubble or beside the sheet. The next tap on the bubble opens the chat again.
 - **To turn the chat off**, tap the filled speech bubble. A tap on the bubble then brings up the buttons again.
-- The button with two arrows opens the same chat in Apollo itself, and so does the speech bubble while Apollo is on the screen. The call goes on, and what both of you say appears there too.
+- The button with two arrows opens the same chat in Apollo itself. The call goes on, and what both of you say appears there too.
 
 ### While Hermes works
 
@@ -298,12 +298,12 @@ Apollo refuses these. Hermes has to leave them to you.
 - If the connection takes longer than a second, the sheet says "Connecting…" in place of the chat's title. It tells you at once when Hermes or the relay can't be reached.
 - To take a chat out of the row, drag it down onto the X. It stays in All chats and comes back when you open it there, or when it has something new and you tap the bubble. News in a chat outside the row shows as a dot on the last button.
 - To close the sheet without leaving the bubble on the screen, drag Apollo's bubble or the last button onto the X. That does the same as [dropping the bubble](#bubble) there while the sheet is closed. With TalkBack, use the action **Dismiss the assistant** of either one.
-- To add a picture of the app below, tap **+** and choose **Screenshot**. Apollo isn't in the picture. This also works with **Hermes can see my screen** turned off.
+- To add a picture of the app below, tap **+** and choose **Screenshot**. Apollo isn't in the picture. This also works with **Hermes can see my screen** turned off. Over Apollo itself the sheet doesn't offer it, because no other app is in sight.
 - Images, GIFs and stickers from your keyboard are attached like files.
 - If Hermes is still working, a new message follows Hermes's `/busy` mode, as in Apollo itself. With `steer` it joins the work, with `queue` it waits for its turn, and with `interrupt` Hermes turns to it at once. To end the work, tap **Stop**. If Hermes asked a question that takes text, the message answers it. Approvals and choices need a tap, and until then a message stays in the text field.
 - The button with two arrows opens the same chat, or the list of chats, in Apollo itself.
 - Closing the sheet doesn't stop Hermes. If the bubble is still there, it changes when the reply arrives.
-- With Apollo itself on screen, the power button starts a new chat in the app, or a Live call if **Open in Live** is on.
+- Over Apollo itself, the sheet opens above the page that is open there, which stays as it is. Leaving Apollo closes the sheet.
 - On a locked device, Apollo asks you to unlock before showing chats or taking a question. A swipe-only lock screen counts as locked.
 - Turning the screen off closes the sheet. A Live call goes on.
 
@@ -469,6 +469,7 @@ Run from 2026-12-23 to 2026-12-26 on Android 17 emulators, with a real Hermes an
 | Zooming and rotating | On Android 16 and 17, Google Maps zoomed in and out and rotated both ways around the chosen place. On Android 14 and 17, a test page measured exactly the size and angle that Hermes had asked for |
 | Mobile control under the sheet | A first tap by place worked. A dialog, a menu and a drop-down list that were open in Chrome when the assistant came up were in the first list |
 | Mobile control in a release build | On Android 17, looking, tapping by number and by place, typing, pausing and stopping worked in a production build with shrunk code. It was changed only to accept the local test relay without TLS |
+| The sheet over Apollo | On Android 17, the power button opened it over the new chat, a chat and Settings, with the keyboard up, on a phone on its side and at the size of an unfolded phone. The two arrows, All chats, Back, attaching a file, turning the device and unlocking it worked. Home closed it, also from Android's file picker. Calls that started there ended there, and their chat opened |
 | Animation | Openings, closings and switching chats ran at 60 frames per second. The first opening after Apollo has started dropped a few frames. |
 
 ## How Android behaves

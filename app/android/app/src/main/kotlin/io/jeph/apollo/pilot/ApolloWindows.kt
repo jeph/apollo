@@ -21,7 +21,7 @@ internal interface ApolloWindows {
 internal class FloatingWindows(private val assistant: AssistantHost) : ApolloWindows {
     private val windows get() = assistant.floatingBubbles
     override val magic: Magic = BubbleMagic(assistant.bubble) { assistant.orb }
-    override val isSheetOpen get() = assistant.openSheet != null
+    override val isSheetOpen get() = assistant.shownSheet != null
     override val bubbles get() = windows.map { it.boundsOnScreen }
 
     override suspend fun during(at: ScreenPoint, touch: suspend () -> Miss?): Miss? {

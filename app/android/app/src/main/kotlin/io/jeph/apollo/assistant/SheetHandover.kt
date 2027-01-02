@@ -22,7 +22,7 @@ internal class SheetHandover(
 ) {
     /** Each handover replaces it, so that one which was overtaken leaves the bubble alone. */
     private var turn = Any()
-    var card: SheetCard? = null
+    var card: SheetPicture? = null
 
     /** Where the bubble belongs in the sheet. */
     var seat: OrbPlace? = null
@@ -66,7 +66,7 @@ internal class SheetHandover(
         }
     }
 
-    private fun enter(card: SheetCard, reply: MethodChannel.Result) {
+    private fun enter(card: SheetPicture, reply: MethodChannel.Result) {
         orb.freeze()
         card.bubble.live = true
         val from = orb.place
@@ -74,7 +74,7 @@ internal class SheetHandover(
         reply.success(mapOf("bubble" to card.bubble.id, "from" to from?.toMap()))
     }
 
-    private fun takeOver(card: SheetCard, reply: MethodChannel.Result) {
+    private fun takeOver(card: SheetPicture, reply: MethodChannel.Result) {
         val turn = nextTurn()
         card.reveal {
             container.afterFrames(TAKEOVER_FRAMES) {
@@ -84,7 +84,7 @@ internal class SheetHandover(
         }
     }
 
-    fun giveBack(card: SheetCard, place: OrbPlace, onGiven: () -> Unit) {
+    fun giveBack(card: SheetPicture, place: OrbPlace, onGiven: () -> Unit) {
         card.bubble.endFlight()
         orb.hold(place)
         nextTurn()

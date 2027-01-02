@@ -12,15 +12,23 @@ private const val DROP = 0.4f
 private const val DROP_MS = 260L
 private const val FADE_MS = 180L
 
-// As large as Dart shows it, so that the picture stays sharp.
-private const val BUBBLE = 52f
+/** What Flutter draws of the sheet, and the bubble in it. */
+internal interface SheetPicture {
+    val bubble: OrbTile
+
+    /** Whether Flutter's pictures are on the screen. */
+    val shown: Boolean
+
+    /** Until Dart asks for this, it may still draw the app. */
+    fun reveal(onShown: () -> Unit)
+}
 
 internal class SheetCard(
     app: ApolloApplication,
     context: Context,
     picker: SheetPicker,
     dismiss: () -> Unit
-) {
+) : SheetPicture {
     private val flutter =
         FlutterPanel(
             app,
@@ -37,17 +45,11 @@ internal class SheetCard(
             onAction = { call, reply -> picker.handle(flutter.engine, call, reply) }
         )
     val surface = flutter.surface
-    val bubble = OrbTile(
-        context,
-        flutter.engine.renderer,
-        app.assistant.orb,
-        diameter = BUBBLE * context.resources.displayMetrics.density
-    )
+    override val bubble = OrbTile(context, flutter.engine.renderer, app.assistant.orb)
     private var onReady: (() -> Unit)? = null
     private var drawn = false
 
-    /** Whether Flutter's pictures are on the screen. */
-    var shown = false
+    override var shown = false
         private set
 
     init {
@@ -78,8 +80,7 @@ internal class SheetCard(
         flutter.resume()
     }
 
-    // Until Dart asks for this, it may still draw the app.
-    fun reveal(onShown: () -> Unit) {
+    override fun reveal(onShown: () -> Unit) {
         onReady = onShown
         show()
     }

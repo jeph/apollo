@@ -111,8 +111,6 @@ final class AssistantLive({
   bool _isChatOn = false;
   bool _isSheetOpen = false;
 
-  /// Apollo itself is open, which can say why no call starts as the card does.
-  bool _isInApp = false;
   bool _hasClosedSheet = false;
   bool _isDisposed = false;
 
@@ -178,12 +176,6 @@ final class AssistantLive({
 
   /// Why the last call ended, until the user has seen it.
   LiveNotice? get notice => _notice;
-
-  LiveNotice? takeNotice() {
-    final notice = _notice;
-    _notice = null;
-    return notice;
-  }
 
   /// The card explains Live and waits for [acceptIntroduction] or
   /// [declineIntroduction].
@@ -323,7 +315,7 @@ final class AssistantLive({
     return false;
   }
 
-  bool get _canAsk => !_isFromHeadset && (_isSheetOpen || _isInApp);
+  bool get _canAsk => !_isFromHeadset && _isSheetOpen;
 
   void _show(LiveNotice? notice) {
     if (_canAsk) _notice = notice;
@@ -388,7 +380,6 @@ final class AssistantLive({
     switch (event) {
       case AssistantOpened(:final resume):
         _isSheetOpen = true;
-        _isInApp = false;
         _sheetArrived();
         if (resume && _isChatOn) {
           noteActivity();
@@ -404,10 +395,6 @@ final class AssistantLive({
         noteActivity();
         _isIntroducing = false;
         _notice = null;
-      case AssistantRequestedInApp():
-        _isInApp = true;
-        _sheetArrived();
-        leaveChat();
       case AssistantDismissed():
         _isDismissed = true;
         hangUp();

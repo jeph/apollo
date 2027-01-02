@@ -35,6 +35,8 @@ import '../../support/live_fakes.dart';
 
 const _table = RequestHandedOver(id: 'table', text: 'Find a table for two.');
 
+const inApollo = AssistantOpened(resume: false, isInApp: true);
+
 void main() {
   late TestChatStack stack;
   late FakeAssistantPlatform platform;
@@ -979,19 +981,16 @@ void main() {
     });
 
     test('should talk in Apollo as well', () async {
-      final requests = <AssistantAppRequest>[];
-      assistant.appRequests.listen(requests.add);
-
-      await android(const AssistantRequestedInApp());
+      await android(inApollo);
 
       expect(microphone.holds, 1);
-      expect(requests, isEmpty);
+      expect(assistant.isInApp, isTrue);
     });
 
     test('should show its bubble although the card was never open', () async {
       expect(platform.renders, isEmpty);
 
-      await android(const AssistantRequestedInApp());
+      await android(inApollo);
       await hear(const CallReady());
 
       expect(bubble()?.look, LiveLook.listening);
@@ -1000,62 +999,22 @@ void main() {
     });
 
     test('should let Hermes see the screen in a call from Apollo', () async {
-      await android(const AssistantRequestedInApp());
+      await android(inApollo);
       await hear(const CallReady());
       await say(_table);
 
       expect(stack.gatewayClient.sentMessages.last.canShowScreen, isTrue);
     });
 
-    for (final (missing, forbid) in [
-      ('the introduction', () => introduction.isAccepted = false),
-      ('its bubble', () => platform.showsBubble = false),
-    ]) {
-      test('should ask about $missing in Apollo, over a new chat', () async {
-        final requests = <AssistantAppRequest>[];
-        assistant.appRequests.listen(requests.add);
-        forbid();
-
-        await android(const AssistantRequestedInApp());
-        final asked = (assistant.asksInApp, assistant.isLive);
-        await android(const AssistantRequestedInApp());
-
-        expect(asked, (true, false));
-        expect(requests, [
-          (conversationId: null, newConversationId: null, notice: null),
-        ]);
-        assistant.dismissLiveQuestion();
-        expect(
-          (assistant.asksInApp, assistant.isIntroducingLive),
-          (false, false),
-        );
-      });
-    }
-
     test('should start in Apollo once the bubble is allowed', () async {
       platform.showsBubble = false;
-      await android(const AssistantRequestedInApp());
+      await android(inApollo);
       platform.onBubbleRequest = () => platform.showsBubble = true;
 
       await assistant.remedyLive(LiveRemedy.allowBubble);
       await pumpEventQueue();
 
-      expect((assistant.asksInApp, assistant.isLive), (false, true));
-    });
-
-    test('should go on with a call while Apollo starts a new chat', () async {
-      await open();
-      await hear(const CallReady());
-      await android(const AssistantClosed());
-      final requests = <AssistantAppRequest>[];
-      assistant.appRequests.listen(requests.add);
-
-      await android(const AssistantRequestedInApp());
-
-      expect(assistant.isLive, isTrue);
-      expect(requests, [
-        (conversationId: null, newConversationId: null, notice: null),
-      ]);
+      expect((assistant.liveNotice, assistant.isLive), (null, true));
     });
   });
 
@@ -1559,36 +1518,15 @@ void main() {
       expect((assistant.isLive, isChatOn()), (true, false));
     });
 
-    test('should show its chat in Apollo when that is in front', () async {
-      final requests = <AssistantAppRequest>[];
-      assistant.appRequests.listen(requests.add);
+    test('should show its chat when Apollo is in front', () async {
       await talk();
       final chat = await askForTable();
 
       await android(toggleChat);
-      await android(const AssistantRequestedInApp());
+      await android(const AssistantOpened(resume: true, isInApp: true));
 
-      expect(requests, [
-        (conversationId: chat, newConversationId: null, notice: null),
-      ]);
-      expect((assistant.isLive, isChatOn()), (true, false));
-    });
-
-    test('should start the chat of the call in Apollo too', () async {
-      final requests = <AssistantAppRequest>[];
-      assistant.appRequests.listen(requests.add);
-      await talk();
-
-      await android(toggleChat);
-      await android(const AssistantRequestedInApp());
-
-      expect(requests, [
-        (
-          conversationId: null,
-          newConversationId: assistant.liveConversationId,
-          notice: null,
-        ),
-      ]);
+      expect(assistant.chat.activeConversationId, chat);
+      expect((assistant.isLive, isChatOn()), (true, true));
     });
 
     test('should start the chat of the call with a typed message', () async {
@@ -1970,14 +1908,6 @@ void main() {
       expect((assistant.isLive, voice.hangUps), (false, 1));
       expect(chat, isNotNull);
       expect(assistant.chat.activeConversationId, chat);
-    });
-
-    test('should go on when Apollo is opened', () async {
-      await talk();
-
-      await android(const AssistantRequestedInApp());
-
-      expect(assistant.isLive, isTrue);
     });
 
     test('should end it when the device is unpaired', () async {

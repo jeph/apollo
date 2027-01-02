@@ -16,14 +16,13 @@ import kotlin.math.ceil
 /** With room for a hat. Dart's `LivingBubble` has the same. */
 private const val TILE_SHARE = 2f * HAT_REACH / BUBBLE_DIAMETER
 
+// As large as Dart shows it, so that the picture stays sharp.
+private const val DIAMETER = 52f
+
 /** Draws a bubble for Flutter, which can then move it in the same frame as what is around it. */
-internal class OrbTile(
-    context: Context,
-    textures: TextureRegistry,
-    private val orb: AssistantOrb,
-    diameter: Float
-) {
+internal class OrbTile(context: Context, textures: TextureRegistry, private val orb: AssistantOrb) {
     private val texture = textures.createSurfaceProducer()
+    private val diameter = DIAMETER * context.resources.displayMetrics.density
     private val side = ceil(diameter * TILE_SHARE).toInt()
     private val seat = OrbPlace(side / 2f, side / 2f, diameter)
 

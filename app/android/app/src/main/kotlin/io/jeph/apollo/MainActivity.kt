@@ -14,7 +14,9 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.systemchannels.PlatformChannel
 import io.flutter.plugin.platform.PlatformPlugin
 import io.jeph.apollo.assistant.AssistantPrompts
+import io.jeph.apollo.assistant.InAppSheet
 import io.jeph.apollo.overlay.ApolloApplication
+import io.jeph.apollo.overlay.FILE_PICKER
 import io.jeph.apollo.overlay.OverlayHost
 import io.jeph.apollo.overlay.hideFocusHighlight
 import io.jeph.apollo.updates.UpdateHost
@@ -80,13 +82,20 @@ class MainActivity :
         app.detachChat = { fragment?.detachFromFlutterEngine() }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         app.assistant.prompts = assistantPrompts
+        val sheet = InAppSheet(app, this, flutterEngine.renderer, assistantPrompts)
+        app.assistant.inAppSheet = sheet
         updates = (app as? UpdateHost.Factory)?.attachUpdates(this, messenger)
-        overlay = OverlayHost(this, app.overlayPreferences, messenger)
+        overlay = OverlayHost(this, app.overlayPreferences, messenger) { call, reply ->
+            if (call.method == FILE_PICKER) sheet.picking = call.arguments == true
+            reply.success(null)
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         app.detachChat = null
         app.assistant.prompts = null
+        app.assistant.inAppSheet?.dispose()
+        app.assistant.inAppSheet = null
         assistantPrompts.cancel()
         overlay?.dispose()
         overlay = null
@@ -134,6 +143,7 @@ class MainActivity :
     }
 
     override fun onStop() {
+        app.assistant.inAppSheet?.leaveApp()
         overlay?.stop()
         super.onStop()
     }

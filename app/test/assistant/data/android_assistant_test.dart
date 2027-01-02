@@ -45,12 +45,12 @@ void main() {
     Map<String, Object?> opening({
       required bool resume,
       bool startsOver = false,
-      bool open = true,
+      bool isInApp = false,
       String? chat,
     }) => {
       'resume': resume,
       'startsOver': startsOver,
-      'open': open,
+      'isInApp': isInApp,
       'chat': chat,
     };
 
@@ -538,13 +538,13 @@ void main() {
         'once', () async {
       unawaited(send('opened', opening(resume: false)));
       unawaited(send('closed'));
-      unawaited(send('opened', opening(resume: false, open: false)));
+      unawaited(send('opened', opening(resume: false, isInApp: true)));
 
       expect(calls, isEmpty);
       expect(events, [
         const AssistantOpened(resume: false),
         isA<AssistantClosed>(),
-        isA<AssistantRequestedInApp>(),
+        const AssistantOpened(resume: false, isInApp: true),
       ]);
     });
 

@@ -323,23 +323,141 @@ void main() {
       expect(sheet, findsOne);
       await tester.pumpAndSettle();
     });
+  });
 
-    testWidgets('should start a new chat in the app when used there', (
-      tester,
-    ) async {
-      stack.controller.openConversation('trip');
+  group('The assistant in the app', () {
+    Future<MaterialPageRoute<void>> openOverPage(WidgetTester tester) async {
+      stack.controller.openConversation('ferry');
       await launch(tester);
       final page = MaterialPageRoute<void>(builder: (_) => const Placeholder());
       tester.state<NavigatorState>(find.byType(Navigator)).push(page);
       await tester.pumpAndSettle();
-      expect(page.isCurrent, isTrue);
+      await emit(tester, const AssistantOpened(resume: false, isInApp: true));
+      return page;
+    }
 
-      await emit(tester, const AssistantRequestedInApp());
-      await tester.pumpAndSettle();
+    testWidgets('should open over the page that stays in sight', (
+      tester,
+    ) async {
+      final page = await openOverPage(tester);
+      expect(sheet, findsOne);
+      expect(find.byType(Placeholder), findsOne);
 
-      expect(page.isActive, isFalse);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(platform.closes, 1);
+      await closeSheet(tester);
+
       expect(sheet, findsNothing);
-      expect(stack.controller.activeConversationId, isNull);
+      expect(page.isCurrent, isTrue);
+      expect(stack.controller.activeConversationId, 'ferry');
+    });
+
+    testWidgets('should continue on the first page, without those above', (
+      tester,
+    ) async {
+      final page = await openOverPage(tester);
+      await tester.runAsync(() async => assistant.openConversation('trip'));
+      await settle(tester);
+
+      await tester.tap(find.byTooltip('Open in Apollo'));
+      await settle(tester);
+      await closeSheet(tester);
+
+      expect(sheet, findsNothing);
+      expect(page.isActive, isFalse);
+      expect(stack.controller.activeConversationId, 'trip');
+    });
+
+    testWidgets('should close when Apollo goes to another page itself', (
+      tester,
+    ) async {
+      await openOverPage(tester);
+
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .popUntil((route) => route.isFirst);
+      await settle(tester);
+      await emit(
+        tester,
+        const AssistantLeaving((centerX: 300, centerY: 400, diameter: 50)),
+      );
+
+      expect(sheet, findsNothing);
+      expect(platform.closes, 1);
+    });
+
+    testWidgets('should move over another app with the gesture there', (
+      tester,
+    ) async {
+      final page = await openOverPage(tester);
+
+      await openSheet(tester);
+
+      expect(sheet, findsOne);
+      expect(find.byType(Placeholder), findsNothing);
+      expect(page.isActive, isFalse);
+      expect(platform.closes, 0);
+    });
+
+    testWidgets('should open again while it still leaves', (tester) async {
+      await openOverPage(tester);
+      platform.emit(const AssistantClosed());
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await emit(tester, const AssistantOpened(resume: true, isInApp: true));
+
+      expect(sheet, findsOne);
+      expect(assistant.isInApp, isTrue);
+    });
+
+    testWidgets('should be gone at once when it closes while Apollo leaves '
+        'the screen', (tester) async {
+      await openOverPage(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+
+      platform.emit(const AssistantClosed());
+      moveToBackground(tester);
+      await tester.pump();
+
+      expect(sheet, findsNothing);
+    });
+
+    testWidgets('should offer a screenshot only over other apps', (
+      tester,
+    ) async {
+      Future<void> openMenu() async {
+        await tester.tap(
+          find.descendant(
+            of: sheet,
+            matching: find.byTooltip('Attach photos or files'),
+          ),
+        );
+        await settle(tester);
+      }
+
+      await launch(tester);
+      await emit(tester, const AssistantOpened(resume: false, isInApp: true));
+      await openMenu();
+      expect(find.text('Files'), findsOne);
+      expect(find.text('Screenshot'), findsNothing);
+
+      await openSheet(tester);
+      await openMenu();
+      expect(find.text('Screenshot'), findsOne);
+    });
+
+    testWidgets('should not show Apollo itself to Hermes', (tester) async {
+      await launch(tester);
+      await emit(tester, const AssistantOpened(resume: false, isInApp: true));
+      await tester.runAsync(() async => assistant.openConversation('trip'));
+      await settle(tester);
+      await tester.runAsync(() => assistant.submit('Which stop?'));
+      await settle(tester);
+
+      expect(stack.gatewayClient.visibleConversations, {'trip'});
+      expect(stack.gatewayClient.screenConversation, isNull);
+      await disconnect(tester);
     });
   });
 

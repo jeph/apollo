@@ -29,14 +29,6 @@ import 'package:apollo/live/domain/live_chat.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:flutter/foundation.dart';
 
-/// A chat to open in Apollo, or a new one, and what to tell the user there.
-/// Its first message then gets `newConversationId`, if there is one.
-typedef AssistantAppRequest = ({
-  String? conversationId,
-  String? newConversationId,
-  String? notice,
-});
-
 typedef _Draft = ({String text, List<OutgoingAttachment> attachments});
 
 typedef _Look = ({bool reachesBottomEdge, OrbPlace? seat});
@@ -113,10 +105,6 @@ final class AssistantController({
   }
 
   bool _wantsSettings = false;
-  final _appRequests = StreamController<AssistantAppRequest>.broadcast(
-    sync: true,
-  );
-
   StreamSubscription<AssistantEvent>? _events;
   StreamSubscription<HeadsetEvent>? _headsetEvents;
   late final DeviceBridge _bridge;
@@ -143,13 +131,13 @@ final class AssistantController({
   bool _isDisposed = false;
 
   bool _isOpen = false;
+  bool _isInApp = false;
   OrbPlace? _heldBubble;
 
   /// False once the gesture opened the assistant, until something is asked or
   /// answered, or another chat joins the row.
   bool _keepsBubble = true;
   bool _isOpeningLive = false;
-  bool _asksInApp = false;
   int _openings = 0;
   int _asked = 0;
   AssistantPlace _place = AssistantPlace.chat;
@@ -202,11 +190,10 @@ final class AssistantController({
   /// Replaced for every new chat. The old one is disposed.
   ChatController get chat => _chat;
 
-  /// The assistant gesture was used in Apollo, which should start a new chat.
-  /// Or a Live call ended there, which should show its chat.
-  Stream<AssistantAppRequest> get appRequests => _appRequests.stream;
-
   bool get isOpen => _isOpen;
+
+  /// The sheet is open in Apollo's own view, over the page that is there.
+  bool get isInApp => _isOpen && _isInApp;
 
   /// Where the bubble waits for the platform while the sheet closes, or null.
   OrbPlace? get heldBubble => _heldBubble;
@@ -219,9 +206,6 @@ final class AssistantController({
 
   /// The card was opened to talk rather than to type.
   bool get opensInLive => _isOpeningLive || isLive || _live.isPreparing;
-
-  /// Apollo has to show [liveNotice] or the introduction, as no card is open.
-  bool get asksInApp => _asksInApp && (isIntroducingLive || liveNotice != null);
 
   bool get isLiveStarting => _live.isStarting;
 
@@ -442,16 +426,14 @@ final class AssistantController({
 
   /// Starts a call in the open chat, or in a new one. False when none
   /// starts: the open card then says why, or first explains Live and asks for
-  /// the microphone. After [AssistantRequestedInApp], Apollo does so.
+  /// the microphone.
   Future<bool> startLive({
     CallKind kind = CallKind.live,
     bool allowsBubble = false,
   }) async {
     _isOpeningLive = true;
     try {
-      final starts = await _startLive(kind, allowsBubble: allowsBubble);
-      if (starts) _asksInApp = false;
-      return starts;
+      return await _startLive(kind, allowsBubble: allowsBubble);
     } finally {
       _isOpeningLive = false;
       _changed();
@@ -503,14 +485,6 @@ final class AssistantController({
   }
 
   void declineLiveIntroduction() => _live.declineIntroduction();
-
-  /// Closes what [asksInApp] is about.
-  void dismissLiveQuestion() {
-    if (!_asksInApp) return;
-    _asksInApp = false;
-    _live.dismissNotice();
-    declineLiveIntroduction();
-  }
 
   Future<void> remedyLive(LiveRemedy remedy) async {
     switch (remedy) {
@@ -866,7 +840,10 @@ final class AssistantController({
         :final resume,
         :final startsOver,
         :final conversationId,
+        :final isInApp,
       ):
+        if (_isInApp != isInApp) _isOpen = false;
+        _isInApp = isInApp;
         _heldBubble = null;
         _wantsSettings = false;
         final keepsCall = isChatOn && resume;
@@ -892,36 +869,9 @@ final class AssistantController({
       case AssistantDismissed():
         _putChatAway();
         _emptyRow();
-      case AssistantRequestedInApp() when opensLiveChat || isChatOn:
-        if (isChatOn) _showLiveChat();
-        _appRequests.add((
-          conversationId: _chat.activeConversationId,
-          newConversationId: _chat.page.newConversationId,
-          notice: _live.takeNotice()?.text,
-        ));
-      case AssistantRequestedInApp():
-        unawaited(_startInApp());
       case BubbleTouched() || ApprovalAnswered():
         break;
     }
-  }
-
-  /// If no call starts, a new chat opens there, with the reason above it.
-  Future<void> _startInApp() async {
-    if (asksInApp) return;
-    if (_live.startsWithGesture && !isLive) {
-      unawaited(_prepareScreenAccess());
-      startNewChat();
-      if (await startLive()) return;
-      _asksInApp = true;
-    }
-    if (_isDisposed) return;
-    _appRequests.add((
-      conversationId: null,
-      newConversationId: null,
-      notice: null,
-    ));
-    _changed();
   }
 
   /// Takes the device back from what was said in a call. Hermes may finish what
@@ -979,7 +929,6 @@ final class AssistantController({
       _keepsBubble = resume;
     }
     _isOpen = true;
-    _asksInApp = false;
     _rendered = null;
     _mayOfferScreenAccess = false;
     unawaited(_prepareScreenAccess());
@@ -1454,7 +1403,6 @@ final class AssistantController({
       ..dispose();
     _bridge.dispose();
     unawaited(_deletions.cancel());
-    unawaited(_appRequests.close());
     for (final errand in _errands) {
       errand.dispose();
     }

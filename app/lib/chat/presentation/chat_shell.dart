@@ -5,7 +5,6 @@ import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_layer.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
 import 'package:apollo/assistant/presentation/assistant_settings_screen.dart';
-import 'package:apollo/assistant/presentation/live_question_sheet.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/shared_content.dart';
@@ -66,8 +65,6 @@ class _ChatShellState()
   final _bubbleShares = StreamController<SharedContent>.broadcast(sync: true);
   Timer? _destinationUpdate;
   StreamSubscription<SharedContent>? _sharedContentSub;
-  StreamSubscription<AssistantAppRequest>? _assistantRequests;
-  bool _asksAboutLive = false;
   ChatPage? _currentPage;
   bool _onScreen = false;
 
@@ -112,7 +109,9 @@ class _ChatShellState()
     widget.bubbles?.addListener(_syncBubbleNavigation);
     widget.chatController.addListener(_onChatChanged);
     _listenForSharedContent();
-    _listenToAssistant();
+    widget.assistantController
+      ?..addListener(_updateForeground)
+      ..addListener(_showWantedSettings);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncHistory();
     });
@@ -151,9 +150,7 @@ class _ChatShellState()
     widget.bubbles?.removeListener(_syncBubbleNavigation);
     widget.assistantController
       ?..removeListener(_updateForeground)
-      ..removeListener(_askAboutLive)
       ..removeListener(_showWantedSettings);
-    unawaited(_assistantRequests?.cancel());
     unawaited(_sharedContentSub?.cancel());
     unawaited(_bubbleShares.close());
     _destinationUpdate?.cancel();
@@ -191,27 +188,6 @@ class _ChatShellState()
     );
   }
 
-  void _listenToAssistant() {
-    final assistant = widget.assistantController
-      ?..addListener(_updateForeground)
-      ..addListener(_askAboutLive)
-      ..addListener(_showWantedSettings);
-    _assistantRequests = assistant?.appRequests.listen((request) {
-      if (!mounted) return;
-      final (:conversationId, :newConversationId, :notice) = request;
-      final chat = widget.chatController;
-      Navigator.of(context).popUntil((route) => route.isFirst);
-      _selectPage(
-        conversationId == null
-            ? () => chat.startNewConversation(id: newConversationId)
-            : () => chat.openConversation(conversationId),
-      );
-      if (notice == null) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(notice)));
-    });
-  }
-
   void _showWantedSettings() {
     if (!widget.assistantController!.takeSettingsRequest()) return;
     // The closing sheet takes away every page that is open now.
@@ -220,18 +196,6 @@ class _ChatShellState()
         if (mounted) _popToRootThen(context, () => _openSettings(context));
       })
       ..ensureVisualUpdate();
-  }
-
-  void _askAboutLive() {
-    final assistant = widget.assistantController!;
-    if (_asksAboutLive || !assistant.asksInApp) return;
-    _asksAboutLive = true;
-    unawaited(
-      showLiveQuestion(
-        context,
-        assistant,
-      ).whenComplete(() => _asksAboutLive = false),
-    );
   }
 
   void _publishDestinations() {

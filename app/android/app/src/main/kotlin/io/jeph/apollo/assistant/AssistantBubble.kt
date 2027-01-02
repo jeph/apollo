@@ -60,6 +60,11 @@ private fun AssistantBubble.changeHats(orb: AssistantOrb) {
     refresh()
 }
 
+/** Not while Pip is busy with the last one, because drawing another would hold him up. */
+internal fun AssistantBubble.prepareNextHat() {
+    if (!isChangingHats) hats.prepareNext()
+}
+
 internal fun AssistantBubble.openSheet() {
     service?.showSession(bundleOf(RESUME to true), 0)
 }
@@ -115,7 +120,7 @@ internal class AssistantBubble(
             val wasLive = isLive
             field = value
             if (isLive != wasLive) {
-                if (app.assistant.sheet?.shown != true) pop.prepare(view(), belongsHere)
+                if (app.assistant.bubbleSheet?.shown != true) pop.prepare(view(), belongsHere)
                 if (isLive) dismissed = false
             }
             refresh()
@@ -136,7 +141,7 @@ internal class AssistantBubble(
     val kept get() = allowed && memory.showsBubble(isLive, keepsChat)
 
     /** Apollo has nothing else to mute a call with or to hang up. */
-    private val belongsHere
+    val belongsHere
         get() = kept && (isLive || !app.overlayPreferences.activityVisible)
     var dismissed
         get() = memory.dismissed
@@ -177,7 +182,8 @@ internal class AssistantBubble(
 
     /** He keeps his hat on the way into the assistant, also while its window isn't there yet. */
     private val canChangeHats
-        get() = !app.assistant.openings.open && !app.assistant.orb.isPerforming
+        get() = app.assistant.shownSheet == null && !app.assistant.orb.isPerforming
+    val isChangingHats get() = app.assistant.orb.isChangingHats
 
     init {
         // Android keeps only a weak reference, and R8 drops a field that nothing else reads.
@@ -198,7 +204,7 @@ internal class AssistantBubble(
     }
 
     fun refresh() {
-        val sheet = app.assistant.sheet
+        val sheet = app.assistant.bubbleSheet
         // The bubble would be gone for a moment before the sheet shows its own.
         if (sheet?.appearing == true) return
         val behindSheet = sheet?.visible == true && !sheet.landing
@@ -264,7 +270,7 @@ internal class AssistantBubble(
             init {
                 docking = Docking(::home, dismissAll = false, ::remove, ::chats)
                 drawLeader = draw@{ canvas ->
-                    if (app.assistant.sheet?.landing == true) return@draw
+                    if (app.assistant.bubbleSheet?.landing == true) return@draw
                     val isLocked = keyguard.isKeyguardLocked
                     val neededRoom = orb.needsRoom
                     val scale = 1 / density

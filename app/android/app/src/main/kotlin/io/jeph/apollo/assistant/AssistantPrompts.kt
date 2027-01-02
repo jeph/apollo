@@ -28,6 +28,8 @@ internal class AssistantPrompts(private val activity: FragmentActivity) {
     private val refusedOnce
         get() = activity.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
 
+    val asking get() = closed != null
+
     /** Android's settings hide Apollo, and the user comes back from them. */
     var leadsAway = false
         private set

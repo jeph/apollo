@@ -23,6 +23,7 @@ import 'package:apollo/pairing/presentation/pairing_scan_screen.dart';
 import 'package:apollo/pairing/presentation/welcome_screen.dart';
 import 'package:apollo/settings/presentation/settings_screen.dart';
 import 'package:apollo/shared/desktop.dart';
+import 'package:apollo/shared/page_insets.dart';
 import 'package:apollo/updates/domain/update_platform.dart';
 import 'package:apollo/updates/presentation/update_scope.dart';
 import 'package:apollo/updates/presentation/update_screen.dart';
@@ -281,7 +282,9 @@ class _ApolloAppState()
           theme: ApolloTheme.light(),
           darkTheme: ApolloTheme.dark(),
           themeMode: toFlutterThemeMode(widget.appearanceController.mode),
-          builder: widget.windowBuilder,
+          builder: (context, child) => PageInsets(
+            child: widget.windowBuilder?.call(context, child) ?? child!,
+          ),
           home: _buildCurrentScreen(),
         );
       },

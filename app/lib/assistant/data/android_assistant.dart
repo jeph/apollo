@@ -208,12 +208,15 @@ final class AndroidAssistant(
 
   @override
   Future<void> close() => _invoke('close');
+
   @override
   Future<void> dismiss() => _invoke('dismiss');
+
   @override
   Future<void> openSheet() => _invoke('openSheet');
   @override
   Future<void> openApp() => _invoke('openApp');
+
   @override
   Future<void> showMessage(String text) => _invoke('showMessage', text);
 
@@ -243,13 +246,11 @@ final class AndroidAssistant(
         {
           'resume': final bool resume,
           'startsOver': final bool startsOver,
-          'open': true,
+          'isInApp': final bool isInApp,
           'chat': final String? chat,
         },
       ):
-        _reportOpening(resume, startsOver, chat);
-      case ('opened', {'open': false}):
-        _events.add(const AssistantRequestedInApp());
+        _reportOpening(resume, startsOver, chat, isInApp: isInApp);
       case ('leaving', final Map<Object?, Object?> place):
         if (_place(place) case final bubble?) {
           _events.add(AssistantLeaving(bubble));
@@ -266,7 +267,12 @@ final class AndroidAssistant(
     }
   }
 
-  void _reportOpening(bool resume, bool startsOver, String? chat) {
+  void _reportOpening(
+    bool resume,
+    bool startsOver,
+    String? chat, {
+    required bool isInApp,
+  }) {
     _events.add(
       AssistantOpened(
         resume: resume,
@@ -276,6 +282,7 @@ final class AndroidAssistant(
                 (chat == inboxConversationId || isValidConversationId(chat))
             ? chat
             : null,
+        isInApp: isInApp,
       ),
     );
   }
@@ -294,8 +301,9 @@ final class AndroidAssistant(
         'resume': final bool resume,
         'startsOver': final bool startsOver,
         'chat': final String? chat,
+        'isInApp': final bool isInApp,
       }) {
-        _reportOpening(resume, startsOver, chat);
+        _reportOpening(resume, startsOver, chat, isInApp: isInApp);
       }
       return (
         selected: selected,

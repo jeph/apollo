@@ -32,7 +32,13 @@ internal class AssistantHost(private val app: ApolloApplication) {
     private val dismissed get() = bubble.dismissed
     var sheet: AssistantSheet? = null
     var prompts: AssistantPrompts? = null
-    val openSheet get() = sheet?.takeIf { openings.open }
+    var inAppSheet: InAppSheet? = null
+    val openSheet get() = sheet?.takeIf { it.isOpen }
+
+    /** Both need Flutter's only view, so there is never more than one of them. */
+    private val anySheet: BubbleSheet? get() = sheet ?: inAppSheet
+    val bubbleSheet: BubbleSheet? get() = sheet ?: inAppSheet?.takeIf { it.isInFront }
+    val shownSheet get() = bubbleSheet?.takeIf { it.isOpen }
     val inApp get() = prompts?.visible == true
     private val keyguard by lazy {
         requireNotNull(app.getSystemService(KeyguardManager::class.java))
@@ -75,16 +81,16 @@ internal class AssistantHost(private val app: ApolloApplication) {
     }
 
     private fun render(look: AssistantLook) {
-        val handover = openSheet?.handover
+        val handover = shownSheet?.handover
         openSheet?.window?.matchBars(app, look)
         handover?.seat = look.seat
         val previous = bubble.look
         val callEnded = look.endsCallOf(previous)
         bubble.look = look
-        val mood = if (openSheet == null) bubble.mood else look.mood
+        val mood = if (shownSheet == null) bubble.mood else look.mood
         if (orb.mood != mood || previous?.live != look.live) handover?.card?.bubble?.redraw()
         orb.mood = mood
-        if (openSheet != null) bubble.dismissed = false
+        if (shownSheet != null) bubble.dismissed = false
         // Posted, because Dart still waits for the answer to this look.
         if (callEnded || !bubble.holdsChat) main.post(::afterWork)
     }
@@ -129,7 +135,7 @@ internal class AssistantHost(private val app: ApolloApplication) {
             }
 
             "enter", "takeOver", "showFlight", "touchBubble", "giveBack" ->
-                openSheet?.handover?.handle(call, reply) ?: reply.unavailable()
+                shownSheet?.handover?.handle(call, reply) ?: reply.unavailable()
 
             "close", "dismiss", "openSheet", "openApp", "openAppSettings" -> switch(
                 call.method,
@@ -177,24 +183,21 @@ internal class AssistantHost(private val app: ApolloApplication) {
 
     private fun switch(to: String, reply: MethodChannel.Result) {
         when (to) {
-            "close" -> sheet?.hide()
+            "close" -> anySheet?.hide()
 
-            "dismiss" -> sheet?.hide(keepsBubble = false)
+            "dismiss" -> anySheet?.hide(keepsBubble = false)
 
             // Otherwise Android would ask for the PIN when a call ends by itself.
             "openSheet" -> if (unlocked) bubble.openSheet() else return reply.unavailable()
 
             "openAppSettings" -> {
                 access.openAppSettings()
-                sheet?.hide()
+                anySheet?.hide()
             }
 
             "openApp" -> {
                 bubble.pinned = bubble.paired
-                app.startActivity(
-                    Intent.makeMainActivity(ComponentName(app, MainActivity::class.java))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                if (openings.openInApp) inAppSheet?.hide() else app.openApollo()
             }
         }
         reply.success(null)
@@ -207,8 +210,13 @@ internal class AssistantHost(private val app: ApolloApplication) {
     )
 }
 
+private fun Context.openApollo() = startActivity(
+    Intent.makeMainActivity(ComponentName(this, MainActivity::class.java))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+)
+
 private fun AssistantHost.openLink(uri: Uri, reply: MethodChannel.Result) {
-    val sheet = openSheet ?: return reply.unavailable()
+    val sheet = shownSheet ?: return reply.unavailable()
     val opened = sheet.container.context.openLink(uri)
     if (opened) sheet.hide()
     reply.success(opened)
@@ -223,7 +231,7 @@ private fun AssistantHost.show(call: MethodCall, context: Context) {
     val voice = requireNotNull(call.argument<Double>("voice")).toFloat()
     orb.hear(user, voice) {
         bubble.window?.invalidate()
-        openSheet?.handover?.card?.bubble?.redraw()
+        shownSheet?.handover?.card?.bubble?.redraw()
     }
 }
 

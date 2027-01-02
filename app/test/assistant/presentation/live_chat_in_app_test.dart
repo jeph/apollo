@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_live.dart';
+import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/presentation/new_conversation_screen.dart';
@@ -96,7 +97,12 @@ void main() {
       if (!assistant.isLiveChatOn) {
         platform.emit(const BubbleTouched(BubbleGesture.toggleChat));
       }
-      platform.emit(const AssistantRequestedInApp());
+      platform.emit(const AssistantOpened(resume: true, isInApp: true));
+      await AssistantSurface(
+        assistant: assistant,
+        primary: stack.controller,
+      ).openApp();
+      platform.emit(const AssistantClosed());
       await pumpEventQueue();
     });
     await settle(tester);

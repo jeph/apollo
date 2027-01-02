@@ -4,9 +4,11 @@ import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/presentation/assistant_bubble_reporter.dart';
 import 'package:apollo/assistant/presentation/assistant_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_sheet.dart';
+import 'package:apollo/assistant/presentation/assistant_sheet_route.dart';
 import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/chat/presentation/chat_controller.dart';
 import 'package:apollo/notifications/presentation/notice_host.dart';
+import 'package:apollo/shared/page_insets.dart';
 import 'package:flutter/widgets.dart';
 
 class const AssistantLayer({
@@ -35,12 +37,15 @@ class _AssistantLayerState() extends State<AssistantLayer> {
     onOpenList: () => widget.onOpenList(),
   );
   ChatController? _chat;
+  bool _isOverPage = false;
+  AssistantSheetRoute? _route;
 
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onResume: () => unawaited(widget.controller.checkScreenAccess()),
+      onHide: _hide,
     );
     widget.controller.addListener(_changed);
     _reporter = AssistantBubbleReporter(
@@ -49,6 +54,12 @@ class _AssistantLayerState() extends State<AssistantLayer> {
       primary: widget.primary,
     );
     _sync();
+    if (!_isOverPage) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.controller.isInApp) {
+        unawaited(_showOverPage());
+      }
+    });
   }
 
   @override
@@ -68,7 +79,12 @@ class _AssistantLayerState() extends State<AssistantLayer> {
 
   void _changed() {
     final previous = _chat;
+    final wasOver = _isOverPage;
     _sync();
+    if (_isOverPage && widget.controller.heldBubble == null) {
+      unawaited(_showOverPage());
+    }
+    if (wasOver || _isOverPage) _surface.chatChanged();
     if (_chat == previous) return;
     _uncover();
     setState(() {});
@@ -77,9 +93,31 @@ class _AssistantLayerState() extends State<AssistantLayer> {
     _surface.chatChanged();
   }
 
+  void _hide() {
+    final route = _route;
+    if (route == null || !route.isActive) return;
+    route.leave();
+    WidgetsBinding.instance.scheduleForcedFrame();
+  }
+
   void _sync() {
     _surface.report();
-    _chat = _surface.chat;
+    _isOverPage = widget.controller.isInApp;
+    _chat = _isOverPage ? null : _surface.chat;
+  }
+
+  Future<void> _showOverPage() async {
+    if (_route?.isActive ?? false) return;
+    final controller = widget.controller;
+    final route = _route = AssistantSheetRoute(
+      controller: controller,
+      surface: _surface,
+    );
+    final pages = PageInsets.maybeOf(context)?..hold();
+    await Navigator.of(context).push(route);
+    pages?.release();
+    // Something else was opened in Apollo, such as a notification.
+    if (controller.isInApp) await controller.close();
   }
 
   /// Takes away the pages above this one. A pop would show them once more on

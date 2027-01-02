@@ -100,21 +100,22 @@ class AssistantOpeningsTest {
     }
 
     @Test
-    fun shouldAnnounceAnEarlyGestureInsideApolloAfterTheFirstState() {
-        openings.requestedInApp()
+    fun shouldReportAnEarlyOpeningInsideApolloThroughTheFirstState() {
+        openings.opened(resume = false, startsOver = false, inApp = true)
         askForState()
 
-        assertEquals(listOf("state" to null, REQUESTED_IN_APP), log)
+        assertEquals(listOf<Any?>("state" to IN_APP.second), log)
     }
 
     @Test
-    fun shouldTellAGestureInsideApolloFromAnOpening() {
+    fun shouldTellAnOpeningInsideApolloFromOneOverOtherApps() {
         askForState()
         openings.opened(resume = false)
         openings.closed()
-        openings.requestedInApp()
+        openings.opened(resume = false, startsOver = false, inApp = true)
 
-        assertEquals(listOf("state" to null, OPENED, CLOSED, REQUESTED_IN_APP), log)
+        assertEquals(listOf("state" to null, OPENED, CLOSED, IN_APP), log)
+        assertEquals(false to true, openings.open to openings.openInApp)
     }
 
     @Test
@@ -141,14 +142,19 @@ class AssistantOpeningsTest {
     private companion object {
         val OPENED = "opened" to opening(resume = false)
         val RESUMED = "opened" to opening(resume = true, chat = "lunch")
-        val REQUESTED_IN_APP = "opened" to opening(resume = false, open = false)
+        val IN_APP = "opened" to opening(resume = false, isInApp = true)
         val CLOSED = "closed" to null
 
         fun opening(
             resume: Boolean,
             startsOver: Boolean = false,
-            open: Boolean = true,
+            isInApp: Boolean = false,
             chat: String? = null
-        ) = mapOf("resume" to resume, "startsOver" to startsOver, "open" to open, "chat" to chat)
+        ) = mapOf(
+            "resume" to resume,
+            "startsOver" to startsOver,
+            "isInApp" to isInApp,
+            "chat" to chat
+        )
     }
 }

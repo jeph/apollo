@@ -10,18 +10,22 @@ internal class AssistantOpenings(
     private val lastChat: () -> String?,
     private val dismissed: () -> Boolean
 ) {
+    /** Over other apps. */
     var open = false
+        private set
+
+    /** Over the page that is open in Apollo. */
+    var openInApp = false
         private set
     var heard = false
         private set
     private var missed: Opening? = null
 
-    fun opened(resume: Boolean, startsOver: Boolean) {
-        open = true
+    fun opened(resume: Boolean, startsOver: Boolean, inApp: Boolean = false) {
+        open = !inApp
+        openInApp = inApp
         announce(Opening(resume, startsOver || missed?.startsOver == true))
     }
-
-    fun requestedInApp() = announce(Opening(resume = false, startsOver = false))
 
     /** Android draws the [bubble] again. Dart keeps its own right there until it has given it back. */
     fun leaving(bubble: OrbPlace) {
@@ -30,6 +34,7 @@ internal class AssistantOpenings(
 
     fun closed() {
         open = false
+        openInApp = false
         if (heard) send("closed", null) else missed = null
     }
 
@@ -39,9 +44,7 @@ internal class AssistantOpenings(
         val opening = missed
         missed = null
         heard = true
-        if (open || opening == null) return reply(missedDismissal, opening?.let(::arguments))
-        reply(missedDismissal, null)
-        announce(opening)
+        reply(missedDismissal, opening?.let(::arguments))
     }
 
     private fun announce(opening: Opening) {
@@ -51,7 +54,7 @@ internal class AssistantOpenings(
     private fun arguments(opening: Opening) = mapOf(
         RESUME to opening.resume,
         "startsOver" to opening.startsOver,
-        "open" to open,
+        "isInApp" to openInApp,
         "chat" to if (opening.resume) lastChat() else null
     )
 }

@@ -969,6 +969,22 @@ void main() {
       expect(tester.getRect(find.byType(ChatComposer)).bottom, 844 - 336);
     });
 
+    testWidgets('should fit a phone on its side above the keyboard', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(923, 411)
+        ..viewPadding = const FakeViewPadding(top: 52, bottom: 24)
+        ..viewInsets = const FakeViewPadding(bottom: 252);
+
+      await open(tester);
+
+      final rect = tester.getRect(sheet);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(tester.getRect(find.byType(ChatComposer)).top, greaterThan(50));
+      expect(find.text('Live').hitTestable(), findsOne);
+    });
+
     testWidgets('should follow a device that is unfolded and folded again', (
       tester,
     ) async {

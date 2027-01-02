@@ -61,7 +61,7 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
         }
 
         target == GestureTarget.APP -> {
-            host.openings.requestedInApp()
+            host.inAppSheet?.open(resume = args?.getBoolean(RESUME) == true)
             hide()
         }
 
@@ -115,8 +115,7 @@ internal class AssistantSession(context: Context, private val app: ApolloApplica
         lock.close()
         if (captures.staged) captures.close()
         host.sheet?.close()
-        // Pip may already be busy with the last one, and drawing another would hold him up.
-        if (!host.orb.isChangingHats) host.bubble.hats.prepareNext()
+        if (!host.openings.openInApp) host.bubble.prepareNextHat()
     }
 
     override fun onDestroy() {

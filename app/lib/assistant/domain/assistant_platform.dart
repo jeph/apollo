@@ -80,13 +80,13 @@ final class const AssistantOpened({
   /// The chat to open, `inboxConversationId` for the Inbox, or null for what
   /// the sheet showed last.
   final String? conversationId,
+
+  /// Apollo itself is in front and shows the sheet over its own page.
+  final bool isInApp = false,
 }) extends AssistantEvent with ValueEquality {
   @override
-  List<Object?> get fields => [resume, startsOver, conversationId];
+  List<Object?> get fields => [resume, startsOver, conversationId, isInApp];
 }
-
-/// The assistant gesture was used while Apollo itself was in front.
-final class const AssistantRequestedInApp() extends AssistantEvent;
 
 /// The sheet is about to close, and the platform draws the bubble at [bubble]
 /// again. The sheet's own has to stay right there, however the sheet moves, and

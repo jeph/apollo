@@ -66,6 +66,7 @@ class _AssistantSheetState()
   static const _drag = 0.135;
   static const _slide = Duration(milliseconds: 200);
   static const _minCardHeight = 120.0;
+  static const _newChatHeight = 130.0;
   static const _maxControlsShare = 0.6;
 
   // How long the sheet waits for the keyboard, so that both move as one.
@@ -419,13 +420,17 @@ class _AssistantSheetState()
         : math.max<double>(0, safe.bottom - keyboard);
     final bottom = math.max(keyboard, safe.bottom) + gap;
     final spaceBelow = _spaceBelow(context);
+    final room = math.max<double>(0, media.size.height - bottom);
     final size = Size(
       media.size.width - safe.horizontal - 2 * gap,
-      math.max(0, media.size.height - safe.top - sheetMargin - bottom),
+      // A phone on its side only has room for it behind the status bar.
+      math.max(room - safe.top - sheetMargin, math.min(room, _newChatHeight)),
     );
     return PopScope<void>(
       canPop: false,
-      onPopInvokedWithResult: (_, _) => _close(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
       child: KeyboardShortcuts(
         bindings: widget.isLeaving ? const {} : _shortcuts(),
         child: Listener(

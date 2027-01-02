@@ -118,7 +118,8 @@ class _AssistantSheetControlsState() extends State<AssistantSheetControls> {
       key: ObjectKey(chat.page),
       page: chat.page,
       composerFocus: widget.focus,
-      allowScreenshot: true,
+      // There is no other app in sight to take a picture of.
+      allowScreenshot: !_controller.isInApp,
       child: ChatComposer(
         padding: const EdgeInsets.all(8),
         placeholder: _controller.isNewChat

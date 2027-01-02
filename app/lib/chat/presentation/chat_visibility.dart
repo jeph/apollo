@@ -24,6 +24,7 @@ final class ChatVisibility(
   bool _expanded = false;
   String? _assistant;
   bool _assistantOpen = false;
+  bool _isInApp = false;
   String? _live;
   String? _telling;
   String? _screen;
@@ -51,15 +52,19 @@ final class ChatVisibility(
     _schedule();
   }
 
-  /// Without windows, an open assistant covers both the app and the bubble
-  /// panel. [screen] is the chat Hermes may look at the screen for. While the
-  /// screen is in use, Hermes still waits for an answer that has to go out
-  /// first. [live] is the chat of a Live call. It counts as visible, without
-  /// windows only while nothing else is. Only the voice brings the news of the
-  /// chat in [telling].
+  /// Without windows, nothing behind an open assistant counts as visible, also
+  /// when it [isInApp] and a part of the page can be seen.
+  ///
+  /// [screen] is the chat Hermes may look at the screen for. While the screen
+  /// is in use, Hermes still waits for an answer that has to go out first.
+  ///
+  /// [live] is the chat of a Live call. It counts as visible, without windows
+  /// only while nothing else is. Only the voice brings the news of the chat in
+  /// [telling].
   void assistant(
     String? id, {
     required bool open,
+    bool isInApp = false,
     String? screen,
     bool canControlAndroid = false,
     bool isScreenInUse = false,
@@ -68,6 +73,7 @@ final class ChatVisibility(
   }) {
     _assistant = id;
     _assistantOpen = open;
+    _isInApp = isInApp;
     _screen = screen;
     _canControlAndroid = canControlAndroid;
     _isScreenInUse = isScreenInUse;
@@ -110,8 +116,10 @@ final class ChatVisibility(
       for (final row in _rows.values)
         if (surfaces.contains(row.surface) && !open.contains(row.id)) row.id,
     };
-    // Without the sheet, a phone that shows Apollo shows nothing else.
-    final showsOnlyApollo = _foreground && !_assistantOpen && !_hasWindows;
+    // Without a sheet over another app, a phone that shows Apollo shows nothing
+    // else.
+    final isOverApps = _assistantOpen && !_isInApp;
+    final showsOnlyApollo = _foreground && !isOverApps && !_hasWindows;
     final screen = showsOnlyApollo && !_isScreenInUse ? null : _screen;
     final canControl = screen != null && _canControlAndroid;
     final next = (screen: screen, canControl: canControl, telling: _telling);

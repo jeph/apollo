@@ -10,7 +10,8 @@ if TYPE_CHECKING:
 _CHAT = "Fake LLM reply"
 _CHAT_BUBBLE = rf"{_CHAT}( #\d+)?"
 _NAMELESS = "Apollo"
-_HINT = "What you and Apollo say appears here"
+_CHAT_OFF = "Turn chat off"
+_UNSENT = "unsent"
 _GREETING = "Pick up where you left off"
 _REMARK = "It is a lovely day."
 _REPLY = "It is, enjoy the sun."
@@ -114,8 +115,36 @@ def _dropped_without_apollo(play: stage.Stage) -> None:
 
 
 @domain.scene(
+    "card-in-apollo",
+    "Holding the power button in Apollo opens the card over the page there",
+    "Back closes it, and the page is as it was",
+    "Open in Apollo shows the chat of the card there",
+)
+def _card_in_apollo(play: stage.Stage) -> None:
+    play.script_hermes(lines.answers(lines.PARCEL_ANSWER))
+    play.open_apollo()
+    play.type_unsent("Ask anything", _UNSENT)
+    play.open_card()
+    play.must_not_see(_GREETING)
+    play.type_in_card(lines.PARCEL_REQUEST)
+    play.see(lines.PARCEL_ANSWER)
+    play.shoot("card")
+    play.go_back()
+    play.see(_GREETING)
+    play.see(_UNSENT)
+    play.must_not_see(lines.PARCEL_ANSWER)
+    play.shoot("page")
+    play.open_card()
+    play.see(lines.PARCEL_ANSWER)
+    play.tap("Open in Apollo")
+    play.see("Conversations")
+    play.see(lines.PARCEL_ANSWER)
+    play.shoot("apollo")
+
+
+@domain.scene(
     "chat-of-a-call-in-apollo",
-    "Chat in Apollo opens the call's chat before Hermes is asked anything",
+    "Chat in Apollo opens the card there before Hermes is asked anything",
     "What is said appears there at once and stays when the call ends",
 )
 def _chat_in_apollo(play: stage.Stage) -> None:
@@ -130,20 +159,20 @@ def _chat_in_apollo(play: stage.Stage) -> None:
     play.open_apollo()
     play.see(_GREETING)
     play.tap_beside_bubble("Chat")
-    play.see(_HINT)
+    play.see(_CHAT_OFF)
     play.shoot("silent")
     play.cue()
     play.see(_REMARK)
     play.see(_REPLY)
-    play.must_not_see(_HINT)
     play.shoot("spoken")
     play.cue()
     play.see(lines.PARCEL_REQUEST)
     play.see(lines.PARCEL_ANSWER)
     play.see(_REMARK)
     play.shoot("answered")
-    play.tap_beside_bubble("Hang up")
-    play.see_no_bubble()
+    play.tap("Hang up")
+    play.see("Talk live")
+    play.see_microphone_free()
     play.see(_REMARK)
     play.see(lines.PARCEL_ANSWER)
     play.shoot("ended")
@@ -164,8 +193,9 @@ def _small_talk(play: shared_stage.SharedStage) -> None:
     play.tap_beside_bubble("Chat")
     play.cue()
     play.see(_REPLY)
-    play.tap_beside_bubble("Hang up")
-    play.see_no_bubble()
+    play.tap("Hang up")
+    play.see("Talk live")
+    play.see_microphone_free()
     play.see(_REMARK)
     play.see(_REPLY)
     play.must_not_see(_GREETING)
@@ -180,6 +210,7 @@ CHAPTER = domain.Chapter(
         _after_the_x,
         _row_without_the_bubble,
         _dropped_without_apollo,
+        _card_in_apollo,
         _chat_in_apollo,
         _small_talk,
     ),

@@ -30,6 +30,7 @@ _KEY_ASSISTANT = 219
 _KEY_WAKE = 224
 _KEY_SLEEP = 223
 _KEY_HOME = 3
+_KEY_BACK = 4
 _KEY_ANSWER = 5
 _KEY_ENTER = 66
 _LEFT_BUTTON = 1
@@ -182,6 +183,9 @@ class Stage(shared_stage.SharedStage):
         self._press(_KEY_HOME)
         self.pause(2 * shared_stage.BRIEF_SECONDS)
 
+    def go_back(self) -> None:
+        self._press(_KEY_BACK)
+
     def turn_screen_off(self) -> None:
         self._press(_KEY_SLEEP)
 
@@ -254,9 +258,16 @@ class Stage(shared_stage.SharedStage):
         self.shoot(picture)
         self.tap("While using the app")
 
-    def type_in_card(self, text: str) -> None:
-        self.tap("Ask ")
+    def type_unsent(self, field: str, text: str) -> None:
+        self.tap(field)
+        self.wait_until(
+            "the keyboard",
+            lambda: "mInputShown=true" in self.shell("dumpsys input_method"),
+        )
         self.shell(f"input text {shlex.quote(text)}")
+
+    def type_in_card(self, text: str) -> None:
+        self.type_unsent("Ask ", text)
         self.tap("Send message")
 
     def drag_to_the_x(self, bubble: device_domain.Element) -> None:
