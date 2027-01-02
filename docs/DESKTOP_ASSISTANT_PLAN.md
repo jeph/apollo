@@ -477,8 +477,8 @@ Test with the fake voice as much as you like. It costs nothing.
   What Android shows as a toast, such as the end of a quiet call, in a small window that takes no clicks and no keyboard.
 - [ ] **91c. `assistant` — When Hermes may look** `[M]`
   For as long as on Android, also after Pip went onto the X while Hermes works on what the user typed.
-- [ ] **91d. `app` — Notifications on the Mac** `[D]`
-  Find out what answers and approvals need to notify as on Android, and decide with Jeph.
+- [ ] **91d. `app` — Notifications on the Mac** `[M]`
+  While Apollo runs and isn't in front, replies, questions and approvals arrive as macOS notifications, by Android's rules and off at first. Hidden until Task 127. Nothing arrives while Apollo is quit, because that would need Apple's push and a signing profile.
 
 ## Phase 9 — Pilot's logic moves into the shared module
 
@@ -584,7 +584,7 @@ Against the fake Skydive, until Task 115.
 
 The steps show what can run side by side. A task doesn't wait for its step, only for the tasks it needs.
 
-**The longest chain decides how long the plan takes,** so its tasks go first: 65a, 74, 87, 89, 121, 122, 125, 126, 127, 128.
+**The longest chain decides how long the plan takes,** so its tasks go first: 74, 87, 89, 121, 122, 125, 126, 127, 128.
 
 | Step | Tasks |
 | --- | --- |
@@ -739,7 +739,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 113a: 114
 - 114: 49d, 84, 101a, 105, 106, 109, 110, 111, 112, 113
 - 115: 20, 113a, 114
-- 116: 44, 48, 49d, 63, 65b, 67, 68, 69, 71, 76, 88, 89, 91, 91a, 91b, 91c, 114
+- 116: 44, 48, 49d, 63, 65b, 67, 68, 69, 71, 76, 88, 89, 91, 91a, 91b, 91c, 91d, 114
 - 117: 48, 68, 73, 75, 78, 81, 95a, 95b, 98, 101
 - 118: 60a, 116
 - 119: 116
