@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/presentation/window_state.dart';
+import 'package:apollo/desktop/presentation/window_view.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -21,7 +22,7 @@ class const AppWindows({
       view: ViewCollection(
         views: [
           for (final MapEntry(key: window, value: view) in open.entries)
-            View(
+            WindowView(
               key: ValueKey(view.viewId),
               view: view,
               child: WindowStateScope(

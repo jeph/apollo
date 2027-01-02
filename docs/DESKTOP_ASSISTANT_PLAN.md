@@ -541,6 +541,7 @@ Against the fake Skydive, until Task 115.
 - [ ] **122. `docs` — What Windows still needs** `[D]`
   One list in `DESKTOP.md`: each port without a Windows side, what to use, and what has never been tried. Transparent windows come first. A reviewer checks it against the code.
   For Task 49a's windows: the runner sends `focus` on `apollo/windows` before Flutter itself reports the new focus, or the cursor doesn't come back to where it was.
+  For Task 49d: when Windows asks Flutter to draw again without a change of size (`OnWindowRepaint`), a window next to others skips it. See whether anything stays blank, and if so, have the runner send the window's metrics.
 - [ ] **123. `pilot` — The finished Pilot with the real Skydive** `[Q]`
   On the Mac and on the Android emulator, because Android's code has moved too. Compare Android with Task 20a. The plan isn't done without this.
 - [ ] **124. `live` — Live with the real voice** `[Q]`

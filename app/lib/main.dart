@@ -67,6 +67,7 @@ import 'package:apollo/desktop/presentation/app_windows.dart';
 import 'package:apollo/desktop/presentation/assistant_entrances.dart';
 import 'package:apollo/desktop/presentation/desktop_assistant_section.dart';
 import 'package:apollo/desktop/presentation/keyless_window.dart';
+import 'package:apollo/desktop/presentation/window_view.dart';
 import 'package:apollo/live/data/chat_gpt_voice_call.dart';
 import 'package:apollo/live/data/hermes_live_chat.dart';
 import 'package:apollo/live/data/rpc_call_starter.dart';
@@ -640,58 +641,60 @@ Future<void> main() async {
     updates: updates,
   );
 
-  runApp(
-    AttachmentScope(
-      files: files,
-      openPdf: files.openPdf,
-      download: chatController.downloadAttachment,
-      videos: VideoFiles(
-        open: (file, progress) => attachmentStore.video(
-          file,
-          gatewayClient.downloadAttachment,
-          progress,
-        ),
-        save: files.saveVideo,
-        poster: attachmentStore.poster,
-        remember: attachmentStore.rememberPoster,
-        temporaryDirectory: getTemporaryDirectory,
+  final root = AttachmentScope(
+    files: files,
+    openPdf: files.openPdf,
+    download: chatController.downloadAttachment,
+    videos: VideoFiles(
+      open: (file, progress) => attachmentStore.video(
+        file,
+        gatewayClient.downloadAttachment,
+        progress,
       ),
-      playback: playback,
-      recorder: NativeVoiceRecorder(
-        microphone: microphone,
-        pausePlayback: playback.pause,
-        now: _utcNow,
-        temporaryDirectory: voiceDirectory,
-        createRecorder: AudioRecorder.new,
-        onMicrophoneUse: android
-            ? (active) => bubbleChannel.invokeMethod<void>('microphone', active)
+      save: files.saveVideo,
+      poster: attachmentStore.poster,
+      remember: attachmentStore.rememberPoster,
+      temporaryDirectory: getTemporaryDirectory,
+    ),
+    playback: playback,
+    recorder: NativeVoiceRecorder(
+      microphone: microphone,
+      pausePlayback: playback.pause,
+      now: _utcNow,
+      temporaryDirectory: voiceDirectory,
+      createRecorder: AudioRecorder.new,
+      onMicrophoneUse: android
+          ? (active) => bubbleChannel.invokeMethod<void>('microphone', active)
+          : null,
+    ),
+    child: ExternalLinks(
+      launch: launch,
+      child: PhysicalKeyboardScope(
+        connected: android
+            ? watchPhysicalKeyboard(const EventChannel('apollo/keyboard'))
             : null,
-      ),
-      child: ExternalLinks(
-        launch: launch,
-        child: PhysicalKeyboardScope(
-          connected: android
-              ? watchPhysicalKeyboard(const EventChannel('apollo/keyboard'))
-              : null,
-          child: LogScope(
-            history: deviceLog,
-            device:
-                '${config.appName} on ${Platform.operatingSystem} '
-                '${Platform.operatingSystemVersion}',
-            child: AgentNameScope(
-              notifier: agent,
-              child: windows == null
-                  ? app
-                  : AppWindows(
-                      open: windows.open,
-                      states: windows.states,
-                      content: windowContent,
-                      child: app,
-                    ),
-            ),
+        child: LogScope(
+          history: deviceLog,
+          device:
+              '${config.appName} on ${Platform.operatingSystem} '
+              '${Platform.operatingSystemVersion}',
+          child: AgentNameScope(
+            notifier: agent,
+            child: windows == null
+                ? app
+                : AppWindows(
+                    open: windows.open,
+                    states: windows.states,
+                    content: windowContent,
+                    child: app,
+                  ),
           ),
         ),
       ),
     ),
+  );
+  if (parts?.desktop == null) return runApp(root);
+  runWidget(
+    WindowView(view: PlatformDispatcher.instance.implicitView!, child: root),
   );
 }
