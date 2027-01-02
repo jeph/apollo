@@ -450,7 +450,7 @@ Test with the fake voice as much as you like. It costs nothing.
 - [ ] **84. `live` — Start a call** `[M]`
   Until Task 114, the desktop's sheet offers Live but not Pilot. From the sheet and with **Open in Live**, with the introduction and every notice, in words that fit a computer.
 - [x] **85. `live` — Pip during a call** `[M]`
-  Listening, talking, thinking, muted and on hold.
+  Listening, talking, thinking and muted. Nothing puts a call on hold on a computer.
 - [x] **86. `live` — Chat during a call** `[M]`
   Typing, reading along and turning the chat off.
 - [ ] **87. `live` — Ending and interruptions** `[M]`
@@ -560,7 +560,7 @@ Against the fake Skydive, until Task 115.
 
 The steps show what can run side by side. A task doesn't wait for its step, only for the tasks it needs.
 
-**The longest chain decides how long the plan takes,** so its tasks go first: 53, 54, 56, 74, 85, 86, 89, 121, 122, 125, 126, 127, 128.
+**The longest chain decides how long the plan takes,** so its tasks go first: 65a, 74, 87, 89, 121, 122, 125, 126, 127, 128.
 
 | Step | Tasks |
 | --- | --- |
@@ -679,7 +679,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 86: 85
 - 87: 83, 85
 - 88: 75, 84
-- 89: 86, 87
+- 89: 84, 86, 87
 - 90: 70
 - 91: 84, 90
 - 92: 12, 23
@@ -705,7 +705,7 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 111: 51, 99
 - 112: 56, 99
 - 113: 99, 107
-- 114: 84, 101a, 105, 106, 109, 110, 111, 112, 113
+- 114: 49d, 84, 101a, 105, 106, 109, 110, 111, 112, 113
 - 115: 20, 114
 - 116: 44, 48, 49d, 63, 67, 68, 69, 71, 76, 88, 89, 91, 114
 - 117: 48, 68, 73, 75, 78, 81, 98, 101
