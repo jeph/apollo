@@ -406,7 +406,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   A click on Pip opens the sheet. He flies to his seat and back without a flicker or a second Pip.
 - [x] **66. `assistant` — Typing at once** `[M]`
   The text field has the focus when the sheet opens, input methods work, and the app you came from gets the focus back.
-- [ ] **67. `assistant` — Apollo's window beside the sheet** `[M]` `[A]`
+- [x] **67. `assistant` — Apollo's window beside the sheet** `[M]` `[A]`
   Apollo's window stays open behind the sheet, without the focus, and shows every new message, also of the chat in the sheet. Opening the sheet never brings it to the front. A chat counts as read only in the window you are using, and unsent text isn't lost or doubled.
 - [ ] **68. `assistant` — Shortcuts in the sheet** `[M]` `[A]`
   New chat, the nine recent chats, Inbox, next and previous, all chats, search, Settings and Esc, as in [the guide](DESKTOP.md#keyboard-shortcuts). They also work on Android with a keyboard.

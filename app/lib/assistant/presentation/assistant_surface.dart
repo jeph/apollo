@@ -72,12 +72,13 @@ final class AssistantSurface({
       to.startNewConversation(id: from.page.newConversationId);
     }
     if (to.page.draft.isEmpty && to.page.draftAttachments.isEmpty) {
-      to.page
-        ..draft = from.page.draft
-        ..draftAttachments = from.page.draftAttachments;
-      from.page
-        ..draft = ''
-        ..draftAttachments = const [];
+      // Its text field may be on the screen already.
+      to.page.fillDraft(
+        from.page.draft,
+        attachments: from.page.draftAttachments,
+      );
+      // Nor may the one here write its text back, as an input method can.
+      from.page.fillDraft('', attachments: const []);
     }
   }
 }
