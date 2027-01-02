@@ -1,0 +1,4 @@
+*.agsl text eol=lf
+app/pubspec.yaml text eol=lf
+app/shaders/pip/* text eol=lf
+app/shared/src/commonMain/kotlin/io/jeph/apollo/assistant/orb/pip/PipUniforms.kt text eol=lf

@@ -353,6 +353,20 @@ Commit any changes to `schema/wire_schema.json`, `schema/relay_schema.json`, `re
 
 To check for stale files without rewriting them, run both commands with `--check`. If either check fails, rerun the commands above without `--check` and review the generated changes.
 
+### Pip's shaders
+
+Android draws Pip and his hats with the `.agsl` files in `app/android/app/src/main/res/raw`. The Mac and Windows apps need them in Flutter's shader language. After changing one of Android's files, generate them again:
+
+```bash
+(cd app && dart run tool/generate_pip_shaders.dart)
+```
+
+This writes `app/shaders/pip`, the list of shaders in `app/pubspec.yaml`, and `PipUniforms.kt` in `app/shared`, which says where each value for a shader goes. Commit them with your change, and don't edit them by hand. `flutter test` and `./gradlew androidQuality` fail if they are out of date, and so does the command with `--check`.
+
+`flutter test` compiles all of these shaders again after any change to an asset or `app/pubspec.yaml`. That takes about 50 seconds of processor time, spread over the cores.
+
+Not everything in Android's shader language has a counterpart. If something can't be converted, the command names the file and the line.
+
 ### Local Docker stack
 
 Pick a unique task ID in place of `my-task`. Each `apollo-<task-id>` Compose project gets its own network, Hermes volume and loopback ports. You can run several stacks at once.

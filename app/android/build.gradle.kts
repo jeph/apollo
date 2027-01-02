@@ -18,9 +18,23 @@ detekt {
     failOnSeverity = dev.detekt.gradle.extensions.FailOnSeverity.Warning
 }
 
+val flutterSdk =
+    java.util.Properties().run {
+        file("local.properties").inputStream().use(::load)
+        getProperty("flutter.sdk")
+    }
+
+tasks.register<Exec>("checkPipShaders") {
+    group = "verification"
+    description = "Fails if Flutter's shaders for Pip no longer match Android's."
+    workingDir = file("..")
+    commandLine("$flutterSdk/bin/dart", "run", "tool/generate_pip_shaders.dart", "--check")
+}
+
 tasks.register("androidQuality") {
     group = "verification"
     dependsOn(
+        "checkPipShaders",
         "ktlintCheck",
         ":app:ktlintCheck",
         ":shared:ktlintCheck",

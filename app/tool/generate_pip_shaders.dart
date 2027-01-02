@@ -5,36 +5,81 @@ import 'pip_shaders/pip_shaders.dart';
 
 const _sources = 'android/app/src/main/res/raw';
 const _ending = '.agsl';
+const _shaders = 'shaders/pip';
+const _pubspec = 'pubspec.yaml';
+const _kotlin =
+    'shared/src/commonMain/kotlin/io/jeph/apollo/assistant/orb/pip/'
+    'PipUniforms.kt';
 
-/// Turns Android's shaders for Pip and his hats into Flutter's.
+/// Turns Android's shaders for Pip and his hats into Flutter's. With `--check`,
+/// only tells whether that has to be done again.
 void main(List<String> args) {
-  if (args case [final shaders, final kotlin]) {
-    try {
-      _generate(Directory(shaders), File(kotlin));
-    } on AgslException catch (error) {
-      stderr.writeln(error);
-      exitCode = 1;
-    }
-    return;
+  try {
+    final expected = _generate();
+    final current = _read(expected.keys);
+    final outdated = [
+      for (final path in {...expected.keys, ...current.keys})
+        if (expected[path] != current[path]) path,
+    ];
+    if (!args.contains('--check')) return _write(expected, outdated);
+    if (outdated.isEmpty) return;
+    stderr.writeln(
+      'These files no longer match $_sources. '
+      'Run `dart run tool/generate_pip_shaders.dart` in app/:\n'
+      '${outdated.join('\n')}',
+    );
+  } on AgslException catch (error) {
+    stderr.writeln(error);
   }
-  stderr.writeln(
-    'Usage: dart run tool/generate_pip_shaders.dart '
-    '<folder for the shaders> <Kotlin file>',
-  );
-  exitCode = 64;
+  exitCode = 1;
 }
 
-void _generate(Directory folder, File kotlin) {
-  final generated = generatePipShaders(readAgslSources(Directory(_sources)));
-  folder.createSync(recursive: true);
-  for (final MapEntry(key: name, value: text) in generated.shaders.entries) {
-    File('${folder.path}/$name').writeAsStringSync(text);
+/// All generated files by their paths.
+Map<String, String> _generate() {
+  final (:shaders, :kotlin) = generatePipShaders(
+    readAgslSources(Directory(_sources)),
+  );
+  final files = {
+    for (final MapEntry(key: name, value: text) in shaders.entries)
+      '$_shaders/$name': text,
+  };
+  return {
+    ...files,
+    _kotlin: kotlin,
+    _pubspec: listShaders(
+      File(_pubspec).readAsStringSync(),
+      files.keys.where((path) => path.endsWith('.frag')),
+    ),
+  };
+}
+
+/// What [paths] and everything else among the shaders have in them now.
+Map<String, String> _read(Iterable<String> paths) {
+  final folder = Directory(_shaders);
+  return {
+    for (final file in {
+      ...paths,
+      if (folder.existsSync())
+        for (final file in folder.listSync().whereType<File>())
+          '$_shaders/${file.uri.pathSegments.last}',
+    }.map(File.new))
+      if (file.existsSync()) file.path: file.readAsStringSync(),
+  };
+}
+
+void _write(Map<String, String> files, List<String> outdated) {
+  Directory(_shaders).createSync(recursive: true);
+  for (final path in outdated) {
+    final file = File(path);
+    if (files[path] case final text?) {
+      file.writeAsStringSync(text);
+    } else {
+      file.deleteSync();
+    }
   }
-  kotlin.parent.createSync(recursive: true);
-  kotlin.writeAsStringSync(generated.kotlin);
   stdout.writeln(
-    'Generated ${generated.shaders.length} files in ${folder.path} '
-    'and ${kotlin.path} from $_sources.',
+    'Changed ${outdated.length} of ${files.length} files '
+    'generated from $_sources.',
   );
 }
 

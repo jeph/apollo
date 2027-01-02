@@ -317,7 +317,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 
 - [x] **42. `pip/shaders` — Generate Flutter's shaders** `[T]`
   A tool turns Android's shader files into Flutter's. The Android files stay the only source. It fails with the file and line on anything it can't convert. It packs the values and writes down their layout, so that shared Kotlin can fill them in. Start from Task 15's script.
-- [ ] **43. `build` — Shaders in the build** `[T]` `[M]`
+- [x] **43. `build` — Shaders in the build** `[T]` `[M]`
   The app always gets shaders that match their source, and a stale one fails the checks. List them for Mac and Windows only, so that Android's app doesn't grow. All 69 hats load on real Metal, because Flutter's compiler misses some errors.
 - [ ] **44. `pip` — A hat is added in one place** `[T]`
   Dart's list of hats comes from the shared one. A hat without a name, search words or picture fails the checks. Update “Add a hat” in the assistant guide.
@@ -331,7 +331,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
 - [ ] **47. `pip/drawing` — Keep the picture of a hat** `[M]`
   Hats are only drawn again when they turn or sway. Measure a frame with the slowest hat. A second engine without a window compiles new hats, because macOS keeps the result for the whole app. Task 42 saw the main engine wait 34 ms instead of 2.6 s. Start it once, and measure its memory.
 - [ ] **48. `dev` — Same Pip on both** `[M]`
-  Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. From now on this check runs for every change to Pip.
+  Draw the pictures of Task 1 on the Mac and compare them with Android's. Task 15 got by with a tolerance of 2 of 255, without opening a window on the host. It also draws with every generated shader, all 141, on real Metal and fails if one doesn't load, because nothing else notices that. From now on this check runs for every change to Pip.
 - [x] **49. `desktop/domain` — What floats over other apps** `[U]`
   Ports for a floating window, the displays, power saving, reduced motion and the locked screen, in words that fit Mac and Windows. A window has a clickable shape, a position, whether it may take the focus, and whether it is left out of screen pictures.
 - [x] **49a. `desktop/data` — Several windows from one app** `[M]`
