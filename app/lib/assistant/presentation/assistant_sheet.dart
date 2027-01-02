@@ -391,11 +391,11 @@ class _AssistantSheetState()
   void _reconnect() => unawaited(_controller.chat.reconnectNow());
 
   void _followDrag(DragUpdateDetails details) {
-    _position.value -= details.primaryDelta! / _slideDistance;
+    _position.value -= details.delta.dy / _slideDistance;
   }
 
   void _endDrag(DragEndDetails details) {
-    final velocity = details.primaryVelocity!;
+    final velocity = details.velocity.pixelsPerSecond.dy;
     final closes =
         velocity > _closingVelocity ||
         (velocity > -_closingVelocity && _position.value < _closingPosition);
@@ -507,54 +507,68 @@ class _AssistantSheetState()
       supportedDevices: fingers,
       onVerticalDragUpdate: _followDrag,
       onVerticalDragEnd: _endDrag,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showsRow)
-            Padding(
-              padding: const EdgeInsets.only(bottom: _rowGap),
-              child: AssistantChatRow(
-                chat: _controller.chat,
-                openIds: _controller.shelf.ids,
-                bubble: BubbleFlight(
-                  key: _seat,
-                  flight: _flight,
-                  from: _origin,
-                  slide: _position,
-                  slideDistance: () => _remainingSlide,
-                  child: KeyedSubtree(
-                    key: _bubble,
-                    child: bubble(widget.bubble?.lives),
-                  ),
+      child: RawGestureDetector(
+        excludeFromSemantics: true,
+        gestures: {
+          if (isDesktop)
+            MouseDragRecognizer:
+                GestureRecognizerFactoryWithHandlers<MouseDragRecognizer>(
+                  MouseDragRecognizer.new,
+                  (mouse) => mouse
+                    ..onUpdate = _followDrag
+                    ..onEnd = _endDrag,
                 ),
-                draggedBubble: bubble(widget.bubble?.dragged),
-                bubbleLanded: _bubbleLanded,
-                place: _controller.place,
-                call: _controller.isLiveChatOn ? _callRow : null,
-                margin: _floats ? 0 : sheetMargin,
-                onTouchBubble: _controller.touchBubble,
-                onNewChat: _controller.startNewChat,
-                onOpenChat: _controller.openConversation,
-                onCloseChat: _controller.closeChat,
-                onOpenAll: () => _controller.showPlace(AssistantPlace.allChats),
-                onClose: _close,
-                onDismiss: _dismiss,
-                fillsScreen: widget.fillsScreen,
-                isLeaving: widget.isLeaving,
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showsRow)
+              Padding(
+                padding: const EdgeInsets.only(bottom: _rowGap),
+                child: AssistantChatRow(
+                  chat: _controller.chat,
+                  openIds: _controller.shelf.ids,
+                  bubble: BubbleFlight(
+                    key: _seat,
+                    flight: _flight,
+                    from: _origin,
+                    slide: _position,
+                    slideDistance: () => _remainingSlide,
+                    child: KeyedSubtree(
+                      key: _bubble,
+                      child: bubble(widget.bubble?.lives),
+                    ),
+                  ),
+                  draggedBubble: bubble(widget.bubble?.dragged),
+                  bubbleLanded: _bubbleLanded,
+                  place: _controller.place,
+                  call: _controller.isLiveChatOn ? _callRow : null,
+                  margin: _floats ? 0 : sheetMargin,
+                  onTouchBubble: _controller.touchBubble,
+                  onNewChat: _controller.startNewChat,
+                  onOpenChat: _controller.openConversation,
+                  onCloseChat: _controller.closeChat,
+                  onOpenAll: () =>
+                      _controller.showPlace(AssistantPlace.allChats),
+                  onClose: _close,
+                  onDismiss: _dismiss,
+                  fillsScreen: widget.fillsScreen,
+                  isLeaving: widget.isLeaving,
+                ),
+              ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: cardHeight + behindSystemBar,
+              ),
+              child: _buildCard(
+                cardHeight,
+                behindSystemBar: behindSystemBar,
+                keyboardOpen: keyboardOpen,
               ),
             ),
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: cardHeight + behindSystemBar,
-            ),
-            child: _buildCard(
-              cardHeight,
-              behindSystemBar: behindSystemBar,
-              keyboardOpen: keyboardOpen,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

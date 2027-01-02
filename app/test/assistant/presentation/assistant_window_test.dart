@@ -275,34 +275,36 @@ void main() {
         expect(isTyping(tester), isTrue);
       }, variant: computers);
 
-      for (final (name, kind) in const [
-        ('a mouse', PointerDeviceKind.mouse),
-        ('two fingers on a trackpad', PointerDeviceKind.trackpad),
-      ]) {
-        testWidgets('should stay where it is when $name drags it down', (
-          tester,
-        ) async {
-          await open(tester);
-          final resting = clickable;
-          final title = tester.getCenter(find.text('New chat'));
+      testWidgets('should close when a mouse drags it down', (tester) async {
+        await open(tester);
 
-          if (kind == PointerDeviceKind.mouse) {
-            final mouse = await tester.startGesture(title, kind: kind);
-            await mouse.moveBy(const Offset(0, 300));
-            await mouse.up();
-          } else {
-            await tester.trackpadFling(
-              find.text('New chat'),
-              const Offset(0, 300),
-              1000,
-            );
-          }
-          await settle(tester);
+        final mouse = await tester.startGesture(
+          tester.getCenter(find.text('New chat')),
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.moveBy(const Offset(0, 300));
+        await mouse.up();
+        await settle(tester);
 
-          expect(clickable, resting);
-          expect(platform.closes, 0);
-        }, variant: computers);
-      }
+        expect(platform.closes, 1);
+      }, variant: computers);
+
+      testWidgets('should stay where it is when two fingers scroll', (
+        tester,
+      ) async {
+        await open(tester);
+        final resting = clickable;
+
+        await tester.trackpadFling(
+          find.text('New chat'),
+          const Offset(0, 300),
+          1000,
+        );
+        await settle(tester);
+
+        expect(clickable, resting);
+        expect(platform.closes, 0);
+      }, variant: computers);
     });
 
     testWidgets('should close with Esc', (tester) async {
