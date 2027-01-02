@@ -2,9 +2,14 @@ import 'dart:math' as math;
 import 'dart:ui' show KeyData, KeyEventType, PointerDeviceKind;
 
 import 'package:apollo/appearance/presentation/apollo_theme.dart';
+import 'package:apollo/chat/domain/attachment_files.dart';
+import 'package:apollo/chat/domain/chat_attachment.dart';
 import 'package:apollo/chat/domain/chat_models.dart';
 import 'package:apollo/chat/domain/chat_ports.dart';
 import 'package:apollo/chat/domain/chat_prompt_models.dart';
+import 'package:apollo/chat/domain/voice_playback.dart';
+import 'package:apollo/chat/domain/voice_recorder.dart';
+import 'package:apollo/chat/presentation/attachments/attachment_scope.dart';
 import 'package:apollo/chat/presentation/chat_composer.dart';
 import 'package:apollo/chat/presentation/conversation_screen.dart';
 import 'package:apollo/chat/presentation/conversations_screen.dart';
@@ -30,6 +35,17 @@ final _everywhere = TargetPlatformVariant({
   ..._desktop.values,
   ..._mobile.values,
 });
+
+final class _CopiedText extends Fake implements AttachmentFiles {
+  @override
+  Future<List<OutgoingAttachment>?> paste(
+    List<OutgoingAttachment> existing,
+  ) async => null;
+}
+
+final class _Recorder extends Fake implements VoiceRecorder;
+
+final class _Playback extends Fake implements VoicePlayback;
 
 LogicalKeyboardKey get _modifier => switch (defaultTargetPlatform) {
   TargetPlatform.macOS || TargetPlatform.iOS => LogicalKeyboardKey.metaLeft,
@@ -651,7 +667,25 @@ void main() {
     testWidgets(
       'should paste immediately after opening a new chat from a focused draft',
       (tester) async {
-        await launch(tester, 1100);
+        useWindowSize(const Size(1100, 700));
+        await tester.pumpWidget(
+          AttachmentScope(
+            files: _CopiedText(),
+            recorder: _Recorder(),
+            playback: _Playback(),
+            download: stack.controller.downloadAttachment,
+            videos: VideoFiles(
+              open: (_, _) => throw StateError('No video expected'),
+              save: (_, _) => throw StateError('No video expected'),
+              poster: (_) => null,
+              remember: (_, _) => throw StateError('No video expected'),
+              temporaryDirectory: () => throw StateError('No video expected'),
+            ),
+            openPdf: (_) => throw StateError('No PDF expected'),
+            child: buildChatShell(stack),
+          ),
+        );
+        await settleLiveStreams(tester);
         await tester.enterText(_input, 'Keep my draft');
         final messenger = tester.binding.defaultBinaryMessenger;
         addTearDown(
