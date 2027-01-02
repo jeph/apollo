@@ -29,6 +29,9 @@ Enter may submit it.
 - Several windows can be open, and one can hide another. Look at which one is in front \
 before you type or press a key. The first click on a window may only bring it to the \
 front.
+- Never click or press a key yourself to send, publish, buy or delete something, even \
+if the user has just asked for it. Use computer.confirm at that place instead. It asks \
+the user, and then it clicks by itself.
 """
 
 _MAC_KEYS = """\
