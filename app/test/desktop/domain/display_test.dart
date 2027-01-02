@@ -35,5 +35,21 @@ void main() {
       expect(both.translate(_onLaptop, to: 'monitor'), _onMonitor);
       expect(both.translate(_onMonitor, to: 'laptop'), _onLaptop);
     });
+
+    test('should find the display that a spot lies on', () {
+      const beyond = (display: 'laptop', point: (x: 1550.0, y: 200.0));
+
+      expect(both.locate(beyond), (
+        display: 'monitor',
+        point: (x: 100.0, y: 800.0),
+      ));
+      expect(both.locate(_onLaptop), _onLaptop);
+    });
+
+    test('should leave a spot between the displays where it is', () {
+      const above = (display: 'laptop', point: (x: 700.0, y: -30.0));
+
+      expect(both.locate(above), above);
+    });
   });
 }

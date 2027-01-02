@@ -7,6 +7,7 @@ class MainFlutterWindow: NSWindow {
   private var states: WindowStateReporter?
   private var displays: Displays?
   private var plugins: WindowPlugins?
+  private var computerStates: ComputerStates?
   private var computerApps: ComputerApps?
   private var statusIcon: StatusIcon?
   private var shortcut: GlobalShortcut?
@@ -85,6 +86,7 @@ class MainFlutterWindow: NSWindow {
     let input = OwnInput()
     computerHands = ComputerHands(messenger: messenger, input: input)
     userWatch = UserWatch(messenger: messenger, input: input)
+    computerStates = ComputerStates(messenger: messenger)
     computerApps = ComputerApps(messenger: messenger)
     screenShare = ScreenShare(
       messenger: messenger, windows: FloatingWindows(messenger: messenger, views: views))

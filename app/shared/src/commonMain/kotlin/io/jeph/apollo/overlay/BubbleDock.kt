@@ -88,6 +88,19 @@ class BubbleDock(
     }
 
     /**
+     * The user dragged the bubble into the area of another display, which [DockStage] already has.
+     * Every point and touch counts this much more from there.
+     */
+    fun changeArea(dx: Float, dy: Float) {
+        downX += dx
+        downY += dy
+        startX += dx
+        startY += dy
+        drag.shift(dx, dy)
+        stage.lift(stage.bubbleX, stage.bubbleY)
+    }
+
+    /**
      * Whether a touch this far from the middle of the bubble is for it. Once let go, only a finger
      * that catches it is.
      */

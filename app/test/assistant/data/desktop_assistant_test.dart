@@ -2,11 +2,15 @@ import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
+import 'package:apollo/assistant/data/pip_place_store.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/live/data/desktop_microphone.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../live/data/fake_audio_recorder.dart';
 import '../../support/assistant_fakes.dart';
@@ -28,6 +32,8 @@ void main() {
 
     setUp(() {
       answerScreen((_) async => false);
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
       system = FakeRecorderSystem();
       opened = [];
       opens = true;
@@ -42,6 +48,8 @@ void main() {
           displays: displays,
           bubble: MemoryAssistantBubbleRepository(),
           sheet: sheet,
+          place: PipPlaceStore(SharedPreferencesAsync()),
+          computer: FakeComputer(),
           shaders: DrawingShaders(),
           agentName: () => 'Hermes',
         ),

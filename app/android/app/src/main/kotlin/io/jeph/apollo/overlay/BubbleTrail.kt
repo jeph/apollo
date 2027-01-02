@@ -26,16 +26,6 @@ import kotlin.math.exp
 /** The first frame of a flight comes without any time since the last one. */
 private const val MIN_FRAME_MS = 8L
 
-internal enum class DropPurpose(val hint: String, val release: String) {
-    REMOVE_ALL("Drop here or flick down to remove all bubbles", "Release to remove"),
-    REMOVE("Drop here or flick down to remove bubble", "Release to remove"),
-    HANG_UP("Drop here or flick down to hang up", "Release to hang up");
-
-    companion object {
-        fun removing(all: Boolean) = if (all) REMOVE_ALL else REMOVE
-    }
-}
-
 internal open class BubbleTrail(context: Context) : View(context) {
     protected val density get() = resources.displayMetrics.density
     private lateinit var velocity: VelocityTracker

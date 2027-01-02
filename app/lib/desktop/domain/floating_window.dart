@@ -74,6 +74,10 @@ abstract interface class FloatingWindow() {
 
   Future<void> setClickable(List<ClickableArea> areas);
 
+  /// Lets the user feel something at the finger that is on the trackpad, if the
+  /// computer has one that can.
+  Future<void> giveFeedback();
+
   /// Whether pictures and videos of the screen leave the window out.
   Future<void> setHiddenFromPictures({required bool hidden});
 

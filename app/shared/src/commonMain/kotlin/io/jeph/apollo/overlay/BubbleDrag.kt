@@ -89,6 +89,13 @@ class BubbleDrag(private val surface: DragSurface) {
         centerY = y
     }
 
+    /** The bubble goes on in another area, whose corner is this far away in pixels. */
+    internal fun shift(dx: Float, dy: Float) {
+        hold.shift(dx, dy)
+        centerX += dx / density
+        centerY += dy / density
+    }
+
     /** The X appears in the [middle], some way above the [bottom]. */
     fun aim(middle: Float, bottom: Float) {
         targetX = middle / density

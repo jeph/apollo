@@ -55,7 +55,7 @@ void main() {
           'open',
           arguments: {
             'window': 'pip',
-            'order': 2,
+            'order': 3,
             'width': 160.0,
             'height': 180.0,
             'center': {'display': 'laptop', 'x': 300.0, 'y': 200.0},

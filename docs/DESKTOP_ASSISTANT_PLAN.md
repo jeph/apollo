@@ -370,12 +370,12 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   Gets looks, news and loudness from the app, in the way that Task 17 settled. He starts and ends with the assistant.
 - [x] **53a. `pip` — Pip's hats on the desktop** `[M]`
   He changes his hat by himself, by the shared rules from Task 33: the rotation, the holidays and the birthday.
-- [ ] **54. `pip` — Pip at the edge** `[M]`
+- [x] **54. `pip` — Pip at the edge** `[M]`
   Pops up, looks to the middle, remembers his place and pops away.
-- [ ] **55. `pip` — Drag, flick, catch and the X** `[M]`
+- [x] **55. `pip` — Drag, flick, catch and the X** `[M]`
   With a mouse and a trackpad, by the shared rules from Task 34.
   Give a flight the real time between frames. Android counts at least 8 ms for each, which would make Pip too fast on a display above 120 Hz. Pass in the speed at release from Flutter's `VelocityTracker`, which works like Android's.
-- [ ] **56. `pip` — Rest and save power** `[M]`
+- [x] **56. `pip` — Rest and save power** `[M]`
   Sleep, Low Power Mode, reduced motion, a locked screen and a sleeping display. Count frames as on Android.
 
 ## Phase 7 — The assistant on the desktop

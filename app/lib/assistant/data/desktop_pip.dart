@@ -1,13 +1,17 @@
 import 'dart:async';
 
 import 'package:apollo/assistant/data/desktop_sheet.dart';
+import 'package:apollo/assistant/data/docked_pip.dart';
+import 'package:apollo/assistant/data/drop_target.dart';
 import 'package:apollo/assistant/data/pip.dart';
+import 'package:apollo/assistant/data/pip_place_store.dart';
 import 'package:apollo/assistant/data/pip_window.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/call_side.dart';
 import 'package:apollo/assistant/domain/pip_bedtime.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
+import 'package:apollo/desktop/domain/computer_state.dart';
 import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
 import 'package:apollo/live/domain/live_state.dart';
@@ -16,11 +20,6 @@ import 'package:apollo/shared/drawing/kotlin_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 
-const _overhang = 5;
-
-/// How far down the edge he waits.
-const _height = 0.7;
-
 /// Dresses Pip as the app and its settings say, and shows him while he belongs
 /// on the screen.
 final class DesktopPip({
@@ -28,6 +27,8 @@ final class DesktopPip({
   required final Displays _displays,
   required final AssistantBubbleRepository _bubble,
   required final DesktopSheet _sheet,
+  required final PipPlaceStore _place,
+  required final ComputerStateSource _computer,
   required final DrawingShaders _shaders,
   required final String Function() _agentName,
 }) {
@@ -38,9 +39,26 @@ final class DesktopPip({
     displays: _displays,
     pip: figure,
   );
+  late final dropTarget = DropTarget(_windows);
+  late final _docked = DockedPip(
+    displays: _displays,
+    window: window,
+    pip: figure,
+    target: dropTarget,
+    store: _place,
+    onTap: _tap,
+    onDropped: _drop,
+  );
+
+  /// What a click on him does during a call without its chat.
+  void Function()? onCallTap;
+
+  ValueListenable<PipSeat?> get seat => _docked.seat;
+
+  final _isVisible = ValueNotifier<bool>(true);
 
   /// False while nobody can see him, as on a screen that is off.
-  final isVisible = ValueNotifier<bool>(true);
+  ValueListenable<bool> get isVisible => _isVisible;
 
   /// What a screen reader says of him, in the words of Android's bubble.
   final description = ValueNotifier<String>('');
@@ -59,6 +77,9 @@ final class DesktopPip({
   bool _isSheetOpen = false;
   bool _isChangingHat = false;
 
+  /// Dropped on the X, but the call hasn't ended yet.
+  bool _isHangingUp = false;
+
   /// Nothing of him is there before he is first turned on.
   void turn({required bool on}) {
     _isOn = on;
@@ -68,14 +89,30 @@ final class DesktopPip({
       _sheet.events.listen(_follow);
       _bubble.changes.listen((_) => unawaited(_read()));
       unawaited(_read());
+      _computer.changes.listen(_rest);
+      unawaited(_computer.state().then(_rest));
     }
     _update();
+  }
+
+  void _rest(ComputerState computer) {
+    final isSeen = !computer.isLocked && !computer.isScreenOff;
+    final isAnimated = isSeen && !computer.reducesMotion;
+    figure.follow((
+      isAnimated: isAnimated,
+      savesPower: computer.savesPower,
+      isLocked: computer.isLocked,
+    ));
+    if (!isSeen) _docked.letGo();
+    _docked.isAnimated = isAnimated;
+    _isVisible.value = isSeen;
   }
 
   void render(AssistantFrame frame) {
     final wasLive = _frame?.live != null;
     _frame = frame;
     if (frame.live != null && !wasLive) _isDismissed = false;
+    if (frame.live == null && _isHangingUp) return _dismiss();
     _update();
   }
 
@@ -106,9 +143,11 @@ final class DesktopPip({
     return rate;
   }
 
-  /// Where the user would miss it, he keeps his hat.
+  /// Where the user would miss it, he keeps his hat, and also while he is
+  /// dragged or flies.
   bool _mayChangeHat(DateTime now) =>
-      !(_isOut && _isSheetOpen) && figure.isHatDue(now, isSeen: _isOut);
+      !(_isOut && (_isSheetOpen || seat.value == null)) &&
+      figure.isHatDue(now, isSeen: _isOut);
 
   /// He has no timer for it, so he never wakes the computer.
   Future<void> _changeHat() async {
@@ -138,13 +177,32 @@ final class DesktopPip({
   }
 
   /// What the pointer does on him.
-  void onPointer(PointerEvent event) {
-    if (event is PointerUpEvent) press();
-  }
+  void onPointer(PointerEvent event) => _docked.onPointer(event);
 
+  /// What a screen reader does on him.
   void press() {
     figure.touch();
+    _tap();
+  }
+
+  void _tap() {
+    final frame = _frame;
+    if (frame?.live != null && !frame!.isChatOn) return onCallTap?.call();
     unawaited(_sheet.open(resume: true).onError<AssistantFailure>((_, _) {}));
+  }
+
+  void _drop() {
+    _isOut = false;
+    if (_frame?.live == null) return _dismiss();
+    _isHangingUp = true;
+    _sheet.tell(const BubbleTouched(.drop));
+  }
+
+  void _dismiss() {
+    _isHangingUp = false;
+    // The event only comes once an open sheet has slid out.
+    _isDismissed = true;
+    unawaited(_sheet.dismiss());
   }
 
   Future<void> _read() async {
@@ -189,10 +247,11 @@ final class DesktopPip({
     if (mood != _mood) figure.feel(_mood = mood);
     final live = _frame?.live;
     if (live != _live) figure.live(_live = live);
+    _docked.hangsUp = live != null;
     describe();
     if (_belongsHere == _isOut) return;
     _isOut = _belongsHere;
-    unawaited(_isOut ? _show() : _hide());
+    _isOut ? unawaited(_show()) : _docked.hide();
   }
 
   /// The agent may have another name by now.
@@ -212,7 +271,7 @@ final class DesktopPip({
 
   /// A call never goes without him.
   bool get _belongsHere {
-    if (!_isOn) return false;
+    if (!_isOn || _isHangingUp) return false;
     final frame = _frame;
     if (frame?.live != null) return true;
     final keepsChat = frame != null && frame.keepsBubble && frame.title != null;
@@ -221,25 +280,11 @@ final class DesktopPip({
 
   Future<void> _show() async {
     await _dressed.future;
-    final display = (await _displays.layout()).main;
     if (!_isOut) return;
-    final (:top, :right, :bottom, left: _) = display.free;
-    figure.turnFrom(PipEdge.right);
     try {
-      await window.open((
-        display: display.id,
-        point: (
-          x: (right + _overhang - Pip.diameter / 2).roundToDouble(),
-          y: (top + (bottom - top) * _height).roundToDouble(),
-        ),
-      ));
+      await _docked.show();
     } on FloatingWindowFailure {
       _isOut = false;
     }
-  }
-
-  Future<void> _hide() async {
-    await window.close();
-    if (!_isOut) figure.settleLive();
   }
 }

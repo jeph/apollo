@@ -75,6 +75,8 @@ final class PipWindow({
     );
   }
 
+  void giveFeedback() => unawaited(_window?.giveFeedback());
+
   Future<void> setClickable(List<ClickableArea> areas) async =>
       await _window?.setClickable(areas);
 

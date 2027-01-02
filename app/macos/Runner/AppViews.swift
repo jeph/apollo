@@ -66,6 +66,14 @@ final class AppViews: NSObject {
 final class MainViewController: FlutterViewController {
   var views: AppViews?
 
+  override func mouseEntered(with event: NSEvent) {
+    if !ClickCatcher.isPressed { super.mouseEntered(with: event) }
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    if !ClickCatcher.isPressed { super.mouseExited(with: event) }
+  }
+
   private typealias UpdateSemantics = @convention(c) (AnyObject, Selector, UnsafeRawPointer) -> Void
 
   @objc(updateSemantics:)

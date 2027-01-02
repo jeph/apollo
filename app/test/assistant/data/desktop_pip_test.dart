@@ -7,6 +7,7 @@ import 'package:apollo/appearance/domain/appearance_mode.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
 import 'package:apollo/assistant/data/pip.dart';
+import 'package:apollo/assistant/data/pip_place_store.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
 import 'package:apollo/assistant/domain/pip_hat.dart';
@@ -14,7 +15,12 @@ import 'package:apollo/desktop/domain/app_window.dart';
 import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/live/domain/live_state.dart';
 import 'package:apollo/shared/drawing/drawing_shaders.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../support/assistant_fakes.dart';
 import '../../support/desktop_fakes.dart';
@@ -39,15 +45,19 @@ void main() {
     late FakeDisplays displays;
     late MemoryAssistantBubbleRepository bubble;
     late DesktopSheet sheet;
+    late FakeComputer computer;
     late List<String> compiled;
     late Completer<void> compiling;
     late DesktopPip pip;
     final call = const LiveOngoing().bubble;
 
     setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
       windows = FakeFloatingWindows();
       displays = FakeDisplays();
       bubble = MemoryAssistantBubbleRepository();
+      computer = FakeComputer();
       sheet = DesktopSheet(windows: windows, displays: displays);
       compiled = [];
       compiling = Completer()..complete();
@@ -56,6 +66,8 @@ void main() {
         displays: displays,
         bubble: bubble,
         sheet: sheet,
+        place: PipPlaceStore(SharedPreferencesAsync()),
+        computer: computer,
         shaders: DrawingShaders(
           compile: (names, {required inPictures}) async {
             compiled.addAll(names);
@@ -71,9 +83,13 @@ void main() {
         if (window.setup.window == AppWindow.pip && window.isShown) window,
     ];
 
-    /// Loading a shader is real work.
+    /// Loading a shader is real work, and he takes half a second to go.
     Future<void> settle() =>
-        Future<void>.delayed(const Duration(milliseconds: 300));
+        Future<void>.delayed(const Duration(milliseconds: 800));
+
+    /// Pointers only work in a widget test, and [settle] needs real time.
+    void testPointer(String description, Future<void> Function() test) =>
+        testWidgets(description, (tester) async => await tester.runAsync(test));
 
     test('should only come for a chat, and go with it', () async {
       await settle();
@@ -116,8 +132,8 @@ void main() {
 
       final DisplayPlace(:display, :point) = shown().single.center;
       expect(display, 'laptop');
-      expect(point.x, 1500 + 5 - Pip.diameter / 2);
-      expect(point.y, closeTo(40 + 880 * 0.7, 1));
+      expect(point.x, 1473);
+      expect(point.y, 639);
     });
 
     test('should stay away once dismissed, except for a call', () async {
@@ -214,6 +230,117 @@ void main() {
 
       expect(compiled, containsAll(Pip.shadersOf(PipHat.crown)));
       expect(shown(), hasLength(1));
+    });
+
+    group('on the X', () {
+      late List<AssistantEvent> events;
+
+      setUp(() {
+        events = [];
+        sheet.events.listen(events.add);
+      });
+
+      /// He takes a tenth of a second to be held, and is gone at once.
+      Future<void> drop() async {
+        computer.change((
+          savesPower: false,
+          reducesMotion: true,
+          isLocked: false,
+          isScreenOff: false,
+        ));
+        const at = Offset(90, 90);
+        pip
+          ..onPointer(const PointerDownEvent(position: at))
+          ..onPointer(PointerMoveEvent(position: at + const Offset(-715, 175)));
+        final binding = SchedulerBinding.instance;
+        for (var i = 0; i < 20; i++) {
+          binding
+            ..handleBeginFrame(Duration(milliseconds: 16 * i))
+            ..handleDrawFrame();
+        }
+        pip.onPointer(PointerUpEvent(position: at + const Offset(-715, 175)));
+        await settle();
+      }
+
+      testPointer('should be dismissed', () async {
+        pip.render(_frame(hasChat: true));
+        await settle();
+
+        await drop();
+
+        expect(shown(), isEmpty);
+        expect(events, [isA<AssistantDismissed>()]);
+      });
+
+      testPointer(
+        'should not come back while the sheet still slides',
+        () async {
+          bubble.change(() => bubble.alwaysShown = true);
+          await sheet.open(resume: true);
+          await settle();
+          await drop();
+
+          bubble.change(() {});
+          await settle();
+          expect(shown(), isEmpty);
+        },
+      );
+
+      testPointer('should hang up first and stay away afterwards', () async {
+        pip.render(_frame(hasChat: true, live: call));
+        await settle();
+
+        await drop();
+        expect(shown(), isEmpty);
+        expect(events, [const BubbleTouched(.drop)]);
+
+        pip.render(_frame(hasChat: true, live: call));
+        await settle();
+        expect(shown(), isEmpty);
+
+        pip.render(_frame(hasChat: true));
+        await settle();
+        expect(shown(), isEmpty);
+        expect(events.last, isA<AssistantDismissed>());
+      });
+    });
+
+    testPointer('should leave a click during a call to the buttons', () async {
+      var clicks = 0;
+      pip
+        ..onCallTap = (() => clicks++)
+        ..render(_frame(hasChat: true, live: call));
+      await settle();
+
+      pip
+        ..onPointer(const PointerDownEvent(position: Offset(90, 90)))
+        ..onPointer(const PointerUpEvent(position: Offset(90, 90)));
+      await settle();
+
+      expect(clicks, 1);
+      expect(
+        windows.opened.map((window) => window.setup.window),
+        isNot(contains(AppWindow.sheet)),
+      );
+    });
+
+    test('should not be drawn while nobody can see him', () async {
+      await settle();
+      computer.change((
+        savesPower: false,
+        reducesMotion: false,
+        isLocked: true,
+        isScreenOff: false,
+      ));
+      expect(pip.isVisible.value, isFalse);
+
+      computer.change((
+        savesPower: true,
+        reducesMotion: false,
+        isLocked: false,
+        isScreenOff: false,
+      ));
+      expect(pip.isVisible.value, isTrue);
     });
   });
 }

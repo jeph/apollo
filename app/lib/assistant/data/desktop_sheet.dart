@@ -160,6 +160,9 @@ final class DesktopSheet({
     }
   }
 
+  /// Something happened at Pip, whom the assistant follows like the sheet.
+  void tell(AssistantEvent event) => _events.add(event);
+
   /// Closes the sheet and takes Pip away with it.
   Future<void> dismiss() async {
     await close();

@@ -6,8 +6,10 @@ import 'package:apollo/assistant/data/desktop_assistant.dart';
 import 'package:apollo/assistant/data/desktop_pip.dart';
 import 'package:apollo/assistant/data/desktop_screen.dart';
 import 'package:apollo/assistant/data/desktop_sheet.dart';
+import 'package:apollo/assistant/data/pip_place_store.dart';
 import 'package:apollo/assistant/domain/assistant_bubble.dart';
 import 'package:apollo/assistant/domain/assistant_platform.dart';
+import 'package:apollo/desktop/data/mac_computer_state.dart';
 import 'package:apollo/desktop/data/mac_displays.dart';
 import 'package:apollo/desktop/data/mac_floating_windows.dart';
 import 'package:apollo/desktop/data/mac_global_shortcut.dart';
@@ -134,6 +136,8 @@ AssistantParts _macParts(
     displays: displays,
     bubble: bubble,
     sheet: sheet,
+    place: PipPlaceStore(preferences),
+    computer: MacComputerState(const MethodChannel('apollo/computer-state')),
     shaders: DrawingShaders(compile: compileOnSecondEngine),
     agentName: agentName,
   );

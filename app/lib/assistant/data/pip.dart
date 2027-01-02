@@ -176,12 +176,12 @@ external void _touch(Pointer<Void> pip);
 )
 external void _cast(Pointer<Void> pip);
 
-@Native<Void Function(Pointer<Void>, Int32)>(
+@Native<Float Function(Pointer<Void>, Int32)>(
   symbol: 'apollo_pip_pop',
   assetId: apolloShared,
   isLeaf: true,
 )
-external void _pop(Pointer<Void> pip, int move);
+external double _pop(Pointer<Void> pip, int move);
 
 @Native<Bool Function(Pointer<Void>)>(
   symbol: 'apollo_pip_is_leaving',
@@ -379,9 +379,11 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
   /// Waves his wand in a call, because Skydive does something.
   void cast() => _change(() => _cast(handle));
 
-  /// Null stops what he does.
-  void pop(PipPop? move) =>
-      _change(() => _pop(handle, move?.index ?? _nothing));
+  /// Returns how long it takes. Null stops what he does.
+  Duration pop(PipPop? move) {
+    final seconds = _change(() => _pop(handle, move?.index ?? _nothing));
+    return Duration(microseconds: (seconds * 1e6).round());
+  }
 
   /// He pops away, or has and stays gone until [pop] stops that.
   bool get isLeaving => callKotlin(() => _isLeaving(handle));
@@ -409,9 +411,10 @@ final class Pip() extends KotlinDrawing with ChangeNotifier {
     return rate == 0 ? null : rate;
   }
 
-  void _change(void Function() change) {
-    callKotlin(change);
+  T _change<T>(T Function() change) {
+    final result = callKotlin(change);
     notifyListeners();
+    return result;
   }
 
   @override

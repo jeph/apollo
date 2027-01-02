@@ -5,6 +5,10 @@ import AppKit
 /// A Flutter view takes every click in its window, also where nothing is drawn. macOS only finds
 /// the shape of what AppKit draws, so this window draws it below the other one, too faint to see.
 final class ClickCatcher: NSPanel {
+  /// Something in a floating window is pressed. Flutter knows only one mouse, so if any of its views
+  /// then heard that the mouse came or went, that would cancel the press.
+  fileprivate(set) static var isPressed = false
+
   private let catcher: ClickCatcherView
 
   init(shape: ClickableShape, order: Int) {
@@ -55,7 +59,11 @@ private final class ClickCatcherView: NSView {
   }
   weak var panel: FloatingPanel?
   var dragged: (FileDrag) -> Void = { _ in }
-  private var press: (event: NSEvent, mouse: CGPoint)?
+  private var press: (event: NSEvent, mouse: CGPoint)? {
+    didSet { ClickCatcher.isPressed = press != nil }
+  }
+  /// The mouse left during the press, because the window lags behind it or stays.
+  private var exit: NSEvent?
   private var target: NSViewController? { panel?.contentViewController }
 
   init(shape: ClickableShape) {
@@ -93,6 +101,12 @@ private final class ClickCatcherView: NSView {
     // A press that ends far away clicks nothing.
     let away = CGPoint(x: -10_000, y: -10_000)
     press.event.moved(to: away, type: .leftMouseUp).map { target?.mouseUp(with: $0) }
+    leaveAfterPress()
+  }
+
+  private func leaveAfterPress() {
+    exit.map { target?.mouseExited(with: $0) }
+    exit = nil
   }
 
   /// The window can move during a press. To Flutter that would look like a mouse that moves away
@@ -128,6 +142,7 @@ private final class ClickCatcherView: NSView {
   override func mouseUp(with event: NSEvent) {
     sincePress(event).map { target?.mouseUp(with: $0) }
     press = nil
+    leaveAfterPress()
   }
 
   override func rightMouseDown(with event: NSEvent) {
@@ -137,9 +152,24 @@ private final class ClickCatcherView: NSView {
 
   override func rightMouseDragged(with event: NSEvent) { target?.rightMouseDragged(with: event) }
   override func rightMouseUp(with event: NSEvent) { target?.rightMouseUp(with: event) }
-  override func mouseEntered(with event: NSEvent) { target?.mouseEntered(with: event) }
-  override func mouseMoved(with event: NSEvent) { target?.mouseMoved(with: event) }
-  override func mouseExited(with event: NSEvent) { target?.mouseExited(with: event) }
+
+  override func mouseEntered(with event: NSEvent) {
+    exit = nil
+    if !ClickCatcher.isPressed { target?.mouseEntered(with: event) }
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    if !ClickCatcher.isPressed { target?.mouseMoved(with: event) }
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    if press != nil {
+      exit = event
+    } else if !ClickCatcher.isPressed {
+      target?.mouseExited(with: event)
+    }
+  }
+
   override func scrollWheel(with event: NSEvent) { target?.scrollWheel(with: event) }
 
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {

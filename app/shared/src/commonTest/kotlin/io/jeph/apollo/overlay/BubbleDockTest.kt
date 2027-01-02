@@ -270,4 +270,37 @@ class BubbleDockTest {
 
         assertEquals(RIGHT to 400f + 2 * DOCK_INSET, desk.spot)
     }
+
+    @Test
+    fun shouldGoOnUnderTheFingerInTheAreaOfAnotherDisplay() {
+        dock.touch(DOWN, RIGHT - 10, 400f)
+        dock.touch(MOVE, RIGHT + 110, 300f)
+        assertEquals(RIGHT + 120 to 300f, desk.spot)
+
+        desk.width = 500f
+        desk.height = 600f
+        dock.changeArea(dx = -1_020f, dy = 50f)
+        assertEquals(73f to 350f, desk.spot)
+        dock.touch(MOVE, 100f, 350f)
+        assertEquals(110f to 350f, desk.spot)
+        dock.touch(UP, 100f, 350f)
+        desk.advance(frames = 200)
+
+        assertEquals(LEFT to 350f, desk.spot)
+    }
+
+    @Test
+    fun shouldMoveTheXToTheDisplayThatTheBubbleIsDraggedTo() {
+        dock.touch(DOWN, RIGHT, 400f)
+        desk.holdStill()
+        dock.touch(MOVE, RIGHT + 100, 400f)
+        desk.width = 500f
+        desk.height = 600f
+
+        dock.changeArea(dx = -1_020f, dy = 0f)
+        dock.touch(MOVE, 250f, 500f)
+        dock.touch(UP, 250f, 500f)
+
+        assertTrue(desk.isGone)
+    }
 }

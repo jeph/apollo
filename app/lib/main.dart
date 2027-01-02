@@ -28,6 +28,7 @@ import 'package:apollo/assistant/presentation/assistant_surface.dart';
 import 'package:apollo/assistant/presentation/assistant_switch_controller.dart';
 import 'package:apollo/assistant/presentation/assistant_window.dart';
 import 'package:apollo/assistant/presentation/auto_dismiss_controller.dart';
+import 'package:apollo/assistant/presentation/drop_target_view.dart';
 import 'package:apollo/assistant/presentation/pip_view.dart';
 import 'package:apollo/assistant_parts.dart';
 import 'package:apollo/chat/data/copied_files.dart';
@@ -517,6 +518,8 @@ Future<void> main() async {
           onPointer: pip.onPointer,
         ),
       );
+      windowContent[AppWindow.dropTarget] = (_) =>
+          DropTargetView(look: pip.dropTarget.look);
     }
     await assistantController.initialize();
     DesktopAssistantPorts? desktopAssistant;

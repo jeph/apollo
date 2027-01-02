@@ -25,6 +25,11 @@ class BubbleHold(private val surface: DragSurface) {
         if (moves) await(x, y) else cancel()
     }
 
+    internal fun shift(dx: Float, dy: Float) {
+        x += dx
+        y += dy
+    }
+
     fun end() {
         isAwaited = false
     }

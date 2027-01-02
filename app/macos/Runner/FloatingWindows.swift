@@ -56,6 +56,8 @@ final class FloatingWindows: NSObject, NSWindowDelegate {
       (arguments["hidden"] as? Bool).map { panel.isHiddenFromPictures = $0 }
       onPicturesChanged()
     case "setHasDialog": (arguments["hasDialog"] as? Bool).map(panel.setHasDialog)
+    case "giveFeedback":
+      NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     case "show": panel.show()
     case "hide": panel.hide()
     case "takeFocus": panel.takeFocus()

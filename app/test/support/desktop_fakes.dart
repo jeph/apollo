@@ -1,8 +1,27 @@
 import 'dart:async';
 
+import 'package:apollo/desktop/domain/computer_state.dart';
 import 'package:apollo/desktop/domain/display.dart';
 import 'package:apollo/desktop/domain/file_drag.dart';
 import 'package:apollo/desktop/domain/floating_window.dart';
+
+final class FakeComputer implements ComputerStateSource {
+  ComputerState current = (
+    savesPower: false,
+    reducesMotion: false,
+    isLocked: false,
+    isScreenOff: false,
+  );
+  final _changes = StreamController<ComputerState>.broadcast(sync: true);
+
+  @override
+  Stream<ComputerState> get changes => _changes.stream;
+
+  @override
+  Future<ComputerState> state() async => current;
+
+  void change(ComputerState state) => _changes.add(current = state);
+}
 
 final class FakeDisplays implements Displays {
   DisplayLayout current = const DisplayLayout([
@@ -67,6 +86,7 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
   bool isClosed = false;
   bool hasDialog = false;
   int focusRequests = 0;
+  int feedbacks = 0;
 
   void drag(FileDrag drag) => _fileDrags.add(drag);
 
@@ -87,6 +107,9 @@ final class FakeFloatingWindow(final FloatingWindowSetup setup)
   @override
   Future<void> setClickable(List<ClickableArea> areas) async =>
       clickable = areas;
+
+  @override
+  Future<void> giveFeedback() async => feedbacks++;
 
   @override
   Future<void> setHiddenFromPictures({required bool hidden}) async {}

@@ -37,6 +37,19 @@ final class const DisplayLayout(final List<Display> displays)
   Display find(String id) =>
       displays.firstWhere((display) => display.id == id, orElse: () => main);
 
+  /// The same spot, seen from the display that it lies on. Between displays, it
+  /// stays as it is.
+  DisplayPlace locate(DisplayPlace place) {
+    for (final display in displays) {
+      final seen = translate(place, to: display.id);
+      if (seen.point case (:final x, :final y)
+          when x >= 0 && x < display.width && y >= 0 && y < display.height) {
+        return seen;
+      }
+    }
+    return place;
+  }
+
   /// The same spot, seen from another display. It can lie outside that one, as
   /// when a window flies over from its neighbour. Both must be in the layout.
   DisplayPlace translate(DisplayPlace place, {required String to}) {

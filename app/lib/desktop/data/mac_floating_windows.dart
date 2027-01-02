@@ -105,6 +105,9 @@ final class _MacFloatingWindow(
   );
 
   @override
+  Future<void> giveFeedback() => _windows._invoke(_window, 'giveFeedback');
+
+  @override
   Future<void> setHiddenFromPictures({required bool hidden}) =>
       _windows._invoke(_window, 'setHiddenFromPictures', {'hidden': hidden});
 

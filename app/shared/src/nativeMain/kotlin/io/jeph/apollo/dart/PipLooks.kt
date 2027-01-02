@@ -54,10 +54,13 @@ fun turn(pip: COpaquePointer, edge: Int) = forDart(otherwise = Unit) {
     pip.pip().orb.edge = OrbEdge.entries.getOrNull(edge)
 }
 
+/** Returns how many seconds it takes. */
 @CName("apollo_pip_pop")
-fun pop(pip: COpaquePointer, move: Int) = forDart(otherwise = Unit) {
+fun pop(pip: COpaquePointer, move: Int): Float = forDart(otherwise = 0f) {
     val pop = pip.pip().orb.pop
-    PopMove.entries.getOrNull(move)?.let(pop::start) ?: pop.stop()
+    val next = PopMove.entries.getOrNull(move)
+    if (next == null) pop.stop() else pop.start(next)
+    next?.seconds ?: 0f
 }
 
 @CName("apollo_pip_is_leaving")
