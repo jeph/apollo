@@ -524,7 +524,9 @@ Against the fake Skydive, until Task 115.
 - [ ] **112. `pilot` — Pip waves his wand** `[M]`
   The same wand as on Android, whenever Skydive acts.
 - [x] **113. `pilot` — What Skydive can't touch** `[M]`
-  Apollo itself, the locked screen, and password fields while macOS protects the keyboard.
+  Apollo itself and the locked screen. Password fields were refused too, until Task 113a.
+- [ ] **113a. `pilot` — Skydive may type passwords on the Mac** `[M]`
+  As on Android. The user's own keys still stop it, and nothing typed gets into a log.
 - [ ] **114. `pilot` — A whole Pilot session** `[M]`
   Start it from the sheet with its introduction and notices. Every scene of Task 12 that fits a computer runs against the fake, and every way to end it leaves nothing on the screen.
 - [ ] **115. `pilot` — First sessions with the real Skydive** `[Q]`
@@ -584,8 +586,8 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 | 11 | 55, 56, 65a, 95b |
 | 12 | 69, 71, 74, 82, 112 |
 | 13 | 72, 83, 85, 114 |
-| 14 | 73, 86, 87, 115 |
-| 15 | 89, 117 |
+| 14 | 73, 86, 87, 113a |
+| 15 | 89, 115, 117 |
 | 16 | 116, 121 |
 | 17 | 118, 119, 120, 122, 123, 124 |
 | 18 | 125 |
@@ -714,8 +716,9 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - 111: 51, 99
 - 112: 56, 99
 - 113: 99, 107
+- 113a: 114
 - 114: 49d, 84, 101a, 105, 106, 109, 110, 111, 112, 113
-- 115: 20, 114
+- 115: 20, 113a, 114
 - 116: 44, 48, 49d, 63, 67, 68, 69, 71, 76, 88, 89, 91, 114
 - 117: 48, 68, 73, 75, 78, 81, 95a, 95b, 98, 101
 - 118: 60a, 116
@@ -750,4 +753,5 @@ The steps show what can run side by side. A task doesn't wait for its step, only
 - **2027-01-02.** The real sessions of Task 20a showed two faults in today's Android Pilot: it loses the results of finished steps when the user touches the screen, and it scrolls sideways the wrong way round. Both are fixed on purpose in Task 95, in commits of their own.
 - **2027-01-02.** Jeph allowed the remaining real-service tests to go past 80% of the weekly allowance. The command's default stays the same.
 - **2027-01-02.** Jeph agreed to two changes of Android's Pilot, so that it behaves as on the Mac: the first picture waits until the sheet is gone (Task 95a), and no answer to a question that doesn't fit on the screen means no (Task 95b).
+- **2027-01-02.** Jeph wants Skydive to type into password fields on the Mac as well, as it does on Android (Task 113a). Its limits on Android stay as they are.
 - **2027-01-02.** The final audit waits for Task 123 as well as Task 124, so turning on the Mac assistant requires the finished Pilot to have worked with real Skydive on both platforms.
