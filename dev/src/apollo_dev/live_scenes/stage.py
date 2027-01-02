@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import re
 import shlex
@@ -24,6 +25,8 @@ CALLER = "5551234"
 PIN = "1234"
 WAIT_SECONDS = 60.0
 BRIEF_SECONDS = 1.0
+_GOING_DOWN_SECONDS = 10.0
+_BOOT_SECONDS = 600.0
 
 _ACCESSIBILITY = f"{APP}/io.jeph.apollo.control.ApolloAccessibilityService"
 _ASSISTANT_ROLE = "android.app.role.ASSISTANT"
@@ -110,7 +113,12 @@ class Stage:
         self.allow_bubble(is_allowed=True)
         self.set_preference(app_preferences.OPENS_IN_LIVE, value=False)
         self.set_preference(app_preferences.QUIET_MINUTES, value=2)
-        for text in (app_preferences.AGENT_NAME, app_preferences.LAST_VIEW):
+        self.set_preference(app_preferences.KEEPS_BUBBLE, value=False)
+        for text in (
+            app_preferences.AGENT_NAME,
+            app_preferences.LAST_VIEW,
+            app_preferences.HAT,
+        ):
             self._run_as_app(app_preferences.forget_assistant_text_command(text))
         self._run_as_app(f"rm -f {app_preferences.APP_FILE}")
         for preference, value in (preferences or {}).items():
@@ -231,6 +239,24 @@ class Stage:
             f"the screen at {turned}",
             lambda: f"mCurrentRotation={turned}" in self.shell("dumpsys window"),
         )
+
+    def restart_device(self) -> None:
+        # The device may be gone before it can answer.
+        with contextlib.suppress(device_domain.DeviceError):
+            self.shell("svc power reboot")
+        self.pause(_GOING_DOWN_SECONDS)
+        self.wait_until("that the device is up", self._has_started, _BOOT_SECONDS)
+        self.wake()
+        self.wait_until(
+            "that Android can open the card",
+            lambda: "mBound=true mService=android" in self._assistant_service(),
+        )
+
+    def _has_started(self) -> bool:
+        try:
+            return self.shell("getprop sys.boot_completed").strip() == "1"
+        except device_domain.DeviceError:
+            return False
 
     def set_offline(self, *, is_offline: bool) -> None:
         mode = "enable" if is_offline else "disable"
@@ -438,6 +464,10 @@ class Stage:
     def new_unread_chats(self) -> int:
         """Count chats that only now have news, as the bubble sees them."""
         return len(self._news() - self._old_news)
+
+    def wears(self, hat: str) -> bool:
+        stored = self._run_as_app(f"cat {app_preferences.ASSISTANT_FILE}")
+        return f'name="{app_preferences.HAT}">{hat}<' in stored
 
     def windows_called(self, title: str) -> tuple[tuple[int, int, int, int], ...]:
         """Find Apollo's windows without the reader that turns mobile control off."""

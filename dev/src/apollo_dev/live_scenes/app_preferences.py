@@ -12,6 +12,8 @@ INTRODUCED = "apollo.live.introduced"
 CONTROLS_DEVICE = "apollo.android_control.enabled"
 AGENT_NAME = "apollo.agent_name"
 LAST_VIEW = "view"
+KEEPS_BUBBLE = "always"
+HAT = "pip.hat"
 
 _ENTRY = b"\x0a"
 _KEY = b"\x0a"

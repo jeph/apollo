@@ -760,7 +760,7 @@ uv run --project dev apollo-dev pip compare --tolerance 2 /tmp/pip-after /tmp/pi
 
 ### Play Live calls and Pilot on the emulator
 
-`apollo-dev live run` plays Live calls and Pilot sessions on a task's emulator by itself and checks what the device shows, what the voice says and what Hermes gets. For Pilot, it opens a practice page in Chrome that reports each touch and what is typed, and also checks which results Skydive gets back. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. For a change to Pilot, those are all that start with `pilot-`. A release doesn't need a run of all of them, which takes over an hour.
+`apollo-dev live run` plays Live calls, Pilot sessions and the assistant without a call on a task's emulator by itself and checks what the device shows, what the voice says and what Hermes gets. For Pilot, it opens a practice page in Chrome that reports each touch and what is typed, and also checks which results Skydive gets back. The fake voice and the fake model are scripted, so nothing leaves your computer. Run the scenes that your change touches. For a change to Pilot, those are all that start with `pilot-`. A release doesn't need a run of all of them, which takes over an hour.
 
 ```bash
 uv run --project dev apollo-dev live list
