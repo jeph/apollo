@@ -408,7 +408,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   The assistant's sheet in a floating window on the display with the pointer, resting near the bottom as on a wide Android screen. Android keeps its single view.
 - [x] **65. `assistant` — Open and close the sheet** `[M]`
   The shortcut, Esc and a click outside, with an empty seat for Pip until Task 65a.
-- [ ] **65a. `assistant` — Open and close with Pip** `[M]`
+- [x] **65a. `assistant` — Open and close with Pip** `[M]`
   A click on Pip opens the sheet. He flies to his seat and back without a flicker or a second Pip.
 - [ ] **65b. `assistant` — The shortcut ends a call** `[M]`
   Pressed while the call's own chat is open, it hangs up, as Android's power button does. Otherwise it goes on closing the sheet.
@@ -422,7 +422,7 @@ Each task moves code with its tests and changes no behaviour. Android's pictures
   The row, all chats and the Inbox with hover, scrolling and dragging a chat or Pip onto the X.
 - [x] **70. `assistant` — Files and screenshots** `[M]`
   Choose, drop and paste files. They land in the window they were dropped on, and dialogs open at the sheet. **Screenshot** takes a picture without Apollo in it. Videos also play while Apollo's own window is closed. In Task 17, all of this went to Apollo's window.
-- [ ] **71. `assistant` — When Apollo itself is in front** `[M]`
+- [x] **71. `assistant` — When Apollo itself is in front** `[M]`
   The shortcut and Pip open the sheet over Apollo too, instead of a new chat in Apollo. The button with two arrows opens the same chat in Apollo and closes the sheet. **Open in Live** starts a call without leaving Apollo.
 - [ ] **72. `assistant` — The sheet over Apollo on Android** `[A]`
   The power button opens the sheet over the page that is open in Apollo, as on the desktop. Android's Flutter can show its view in only one window, so here the sheet is drawn inside Apollo's own view. Try it with the keyboard, Back, rotation, split screen, a foldable, a locked device, and a call that starts there. Over other apps, nothing changes.
@@ -576,6 +576,7 @@ Against the fake Skydive, until Task 115.
   The assistant appears in the Mac's settings, off until the user turns it on.
 - [ ] **128. `app` — On Jeph's own Mac and phone** `[H]`
   Only with Jeph: echo over speakers, headphones, a real microphone, several displays, how smooth it feels, and battery use on both. Before a release.
+  With the signed release and the macOS firewall on: does the first Live call ask about incoming connections or the local network? Live needs `com.apple.security.network.server`, and the VM can't answer this, because its app isn't signed with a Developer ID.
 
 ---
 
